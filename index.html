@@ -1467,16 +1467,9 @@ const scannerUniverse=[
  ['GLD','SPDR Gold Shares','ssga.com','us']
 ];
 const stockScannerUniverse=[
- ['NVDA','NVIDIA','nvidia.com','us'],['TSLA','Tesla','tesla.com','us'],['AMD','Advanced Micro Devices','amd.com','us'],
- ['AAPL','Apple','apple.com','us'],['MSFT','Microsoft','microsoft.com','us'],['AMZN','Amazon','amazon.com','us'],
- ['META','Meta Platforms','meta.com','us'],['GOOGL','Alphabet','google.com','us'],['AVGO','Broadcom','broadcom.com','us'],
- ['PLTR','Palantir','palantir.com','us'],['COIN','Coinbase','coinbase.com','us'],['MSTR','Strategy','strategy.com','us'],
- ['HOOD','Robinhood','robinhood.com','us'],['SMCI','Super Micro Computer','supermicro.com','us'],['NFLX','Netflix','netflix.com','us'],
- ['ARM','Arm Holdings','arm.com','us'],['ORCL','Oracle','oracle.com','us'],['CRM','Salesforce','salesforce.com','us'],
- ['SHOP','Shopify','shopify.com','us'],['UBER','Uber','uber.com','us'],['SOFI','SoFi Technologies','sofi.com','us'],
- ['SNOW','Snowflake','snowflake.com','us'],['NET','Cloudflare','cloudflare.com','us'],['CRWD','CrowdStrike','crowdstrike.com','us'],
- ['PANW','Palo Alto Networks','paloaltonetworks.com','us'],['MU','Micron','micron.com','us'],['QCOM','Qualcomm','qualcomm.com','us'],
- ['INTC','Intel','intel.com','us'],['DIS','Disney','thewaltdisneycompany.com','us'],['JPM','JPMorgan Chase','jpmorganchase.com','us']
+ ['NVDA','NVIDIA','nvidia.com','us'],['AAPL','Apple','apple.com','us'],['MSFT','Microsoft','microsoft.com','us'],
+ ['AMZN','Amazon','amazon.com','us'],['META','Meta Platforms','meta.com','us'],['GOOGL','Alphabet','google.com','us'],
+ ['AMD','Advanced Micro Devices','amd.com','us'],['TSLA','Tesla','tesla.com','us']
 ];
 const cryptoScanMap={BTCUSD:'BTCUSDT',ETHUSD:'ETHUSDT',SOLUSD:'SOLUSDT',XRPUSD:'XRPUSDT',DOGEUSD:'DOGEUSDT'};
 let scannerBusy=false,scannerLastRun=0,scannerHits=[],scannerFailures=0,scannerErrorSamples=[],activeStrategyFilter="all";
@@ -1570,7 +1563,8 @@ function scoreDaytrade(data,isFuture=false){
  const relVolOk=relVol!==null&&relVol>=1.1;
  const mtfOk=side==='LONG'?(m15Up&&m60Up):(m15Down&&m60Down);
  const structureOk=side==='LONG'?(m5Up&&(breakoutUp||pullbackLong)):(m5Down&&(breakoutDown||pullbackShort));
- const candidate=score>=78&&edge>=22&&mtfOk&&structureOk&&relVolOk&&rr>=1.8&&dist<=.60;
+ const trendPullbackOk=side==='LONG'?pullbackLong:pullbackShort;
+ const candidate=score>=82&&edge>=28&&mtfOk&&structureOk&&trendPullbackOk&&relVolOk&&rr>=2.0&&dist<=.40;
  const reason=(side==='LONG'?'Bullish':'Bearish')+' 5m-struktur · 15m '+(side==='LONG'?(m15Up?'bekräftad':'ej bekräftad'):(m15Down?'bekräftad':'ej bekräftad'))+' · 1h '+(side==='LONG'?(m60Up?'bekräftad':'ej bekräftad'):(m60Down?'bekräftad':'ej bekräftad'))+' · RSI '+rsi.toFixed(0)+' · relativ volym '+(relVol===null?'saknas':relVol.toFixed(1)+'×')+'.';
  const strategyTags=[];
  if((m5Up&&m15Up&&m60Up)||(m5Down&&m15Down&&m60Down))strategyTags.push('trend');
@@ -1581,7 +1575,7 @@ function scoreDaytrade(data,isFuture=false){
  return {side,score,edge,price:last.close,entry,stop,tp1,target,rr,rsi,atr,vwap,relVol,dist,reason,factors,time:last.time,candidate,confirmed:false,change:(last.close-prev.close)/prev.close*100,longScore,shortScore,opposingScore,strategyTags,interval:'5m',multiTimeframe:{m5:side==='LONG'?m5Up:m5Down,m15:side==='LONG'?m15Up:m15Down,m60:side==='LONG'?m60Up:m60Down},volumeConfirmed:relVolOk};
 }
 function runMarketWalkForward(data,isFuture=false){
- const minTrades=30;
+ const minTrades=35;
  if(!Array.isArray(data)||data.length<900)return {qualifies:false,n:0,winRate:null,expectancyR:null,profitFactor:null,maxDrawdownR:null,note:'För kort historik för separat out-of-sample-test.'};
  const start=Math.max(660,Math.floor(data.length*.65)),step=Math.max(2,Math.floor(data.length/650));
  const trades=[];
@@ -1625,7 +1619,7 @@ function runMarketWalkForward(data,isFuture=false){
  const expectancyR=trades.reduce((a,t)=>a+t.r,0)/trades.length,profitFactor=grossLoss>0?grossWin/grossLoss:(grossWin>0?99:0),winRate=wins.length/trades.length*100;
  let equity=0,peak=0,maxDrawdownR=0;
  for(const t of trades){equity+=t.r;peak=Math.max(peak,equity);maxDrawdownR=Math.max(maxDrawdownR,peak-equity);}
- const qualifies=trades.length>=minTrades&&expectancyR>=.15&&profitFactor>=1.20&&maxDrawdownR<=8&&winRate>=50;
+ const qualifies=trades.length>=minTrades&&expectancyR>=.25&&profitFactor>=1.50&&maxDrawdownR<=6&&winRate>=55;
  return {qualifies,n:trades.length,winRate,expectancyR,profitFactor,maxDrawdownR,note:qualifies?'Out-of-sample-testet klarade de interna minimikraven före faktiska spread-/slippage-skillnader.':'Historiskt out-of-sample-test klarade inte alla minimikrav; visa som bevakning, inte godkänd setup.'};
 }
 async function scanOne(item){
@@ -1727,7 +1721,7 @@ async function runScanner(){
    batch.forEach(x=>{if(x?.scanError)scannerFailures++;else if(x)found.push(x);});
    statusEl.textContent=`Skannat ${Math.min(i+5,scannerUniverse.length)}/${scannerUniverse.length} instrument · ${found.length} kandidater`;
   }
-  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority'));captureScannerIdeas();mvAlarmCheck();
+  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority')).slice(0,3);captureScannerIdeas();mvAlarmCheck();
   if(!scannerHits.length){
    grid.innerHTML=`<div class="scan-empty">Inga setups klarade nuvarande filter. ${scannerFailures?`Datafel: ${scannerFailures}/${scannerUniverse.length}.`:'Det kan vara helt rätt att avvakta när marknaden saknar tydligt momentum.'}<details style="margin-top:12px"><summary style="cursor:pointer;color:#a9c5e7">Visa datakällor/fel</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#ffb1b8;margin-top:8px">${scannerErrorSamples.slice(0,12).join('\\n').replace(/</g,'&lt;')}</pre></details></div>`;
   }else{
@@ -1777,13 +1771,13 @@ async function runStockScanner(){
  if(statusEl)statusEl.textContent='Skannar '+stockScannerUniverse.length+' bolag på 5m / 15m / 1h…';
  if(btn)btn.disabled=true;const found=[];stockScannerFailures=0;
  try{
-  for(let i=0;i<stockScannerUniverse.length;i+=4){
+  for(let i=0;i<stockScannerUniverse.length;i+=2){
    if(window.mvKillSwitchActive)break;
-   const batch=await Promise.all(stockScannerUniverse.slice(i,i+4).map(scanOne));
+   const batch=await Promise.all(stockScannerUniverse.slice(i,i+2).map(scanOne));
    batch.forEach(x=>{if(x?.scanError)stockScannerFailures++;else if(x&&x.candidate)found.push(x);});
-   if(statusEl)statusEl.textContent='Skannat '+Math.min(i+4,stockScannerUniverse.length)+'/'+stockScannerUniverse.length+' bolag · '+found.length+' kvalificerade kandidater';
+   if(statusEl)statusEl.textContent='Skannat '+Math.min(i+2,stockScannerUniverse.length)+'/'+stockScannerUniverse.length+' bolag · '+found.length+' kvalificerade kandidater';
   }
-  stockScannerHits=found.sort((a,b)=>mvCompareScanner(a,b,'priority'));
+  stockScannerHits=found.sort((a,b)=>mvCompareScanner(a,b,'priority')).slice(0,3);
   captureScannerIdeas(stockScannerHits);renderDynamicIdeas();
   stockScannerLastRun=Date.now();
   if(statusEl)statusEl.textContent='Klart · '+stockScannerHits.length+' kandidater · '+stockScannerFailures+' datafel · 5m/15m/1h · endast aktier';
@@ -1985,8 +1979,9 @@ function horizonWalkForward(bars,horizon){
  if(!trades.length)return {qualifies:false,n:0,winRate:null,profitFactor:null,expectancyR:null,note:'Inga historiska signaler i out-of-sample-perioden.'};
  const wins=trades.filter(x=>x.r>0),losses=trades.filter(x=>x.r<=0),grossWin=wins.reduce((a,x)=>a+x.r,0),grossLoss=Math.abs(losses.reduce((a,x)=>a+x.r,0));
  const winRate=wins.length/trades.length*100,profitFactor=grossLoss?grossWin/grossLoss:grossWin?99:0,expectancyR=trades.reduce((a,x)=>a+x.r,0)/trades.length;
- const qualifies=trades.length>=minTrades&&winRate>=50&&profitFactor>=1.2&&expectancyR>0;
- return {qualifies,n:trades.length,winRate,profitFactor,expectancyR,note:qualifies?'Godkänt dagligt out-of-sample-test efter kostnadsavdrag.':'Klarade inte kravet: minst 50% winrate, positiv expectancy och PF ≥1,20.'};
+ const strictMinTrades=horizon==='swing'?20:12;
+ const qualifies=trades.length>=strictMinTrades&&winRate>=55&&profitFactor>=1.50&&expectancyR>=.25;
+ return {qualifies,n:trades.length,winRate,profitFactor,expectancyR,note:qualifies?'Godkänt dagligt out-of-sample-test efter kostnadsavdrag.':'Klarade inte det strikta kravet: minst 55% winrate, expectancy ≥0,25R och PF ≥1,50.'};
 }
 async function scanHorizonOne(row,horizon){
  const id=row[0],name=row[1],market=row[2],errors=[];
