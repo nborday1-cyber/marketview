@@ -998,7 +998,7 @@ function connectStream(pair,interval,token){
   const last=candles[candles.length-1];
   if(last&&last.time===c.time)candles[candles.length-1]=c;else candles.push(c);
   if(chartFallbackMode){drawCanvasFallback(candles);}
-  else{candleSeries.update(c);volumeSeries.update({time:c.time,value:c.volume,color:c.close>=c.open?'rgba(25,201,149,.35)':'rgba(240,100,112,.35)'});}
+  else{candleSeries.update(c);if(volumeSeries)volumeSeries.update({time:c.time,value:c.volume,color:c.close>=c.open?'rgba(25,201,149,.35)':'rgba(240,100,112,.35)'});try{chart.timeScale().scrollToRealTime();}catch(e){}}
   const change=(c.close-c.open)/c.open*100;
   document.getElementById('chartSubtitle').textContent='Binance Spot · '+pair+' · LIVE · '+(c.closed?'candle stängd':'candle pågår');
   document.getElementById('dataBadge').textContent='● LIVE';
@@ -1225,7 +1225,15 @@ function connectAlpaca(symbol,timeframe,token){
   if(token!==loadToken)return;
   let msgs;try{msgs=JSON.parse(event.data)}catch(e){return}
   for(const m of msgs){
-   if(m.T==='success'&&m.msg==='authenticated'){ws.send(JSON.stringify({action:'subscribe',bars:[symbol]}));continue;}
+   if(m.T==='success'&&m.msg==='authenticated'){ws.send(JSON.stringify({action:'subscribe',trades:[symbol],bars:[symbol]}));continue;}
+   if(m.T==='t'){
+    const sec=({'1Min':60,'5Min':300,'15Min':900,'1Hour':3600,'1Day':86400})[timeframe]||60,ts=Math.floor(new Date(m.t).getTime()/1000),bucket=Math.floor(ts/sec)*sec,price=+m.p,qty=+(m.s||0),last=candles[candles.length-1];
+    if(!Number.isFinite(price)||price<=0)continue;
+    let c;if(last&&last.time===bucket){c={...last,high:Math.max(last.high,price),low:Math.min(last.low,price),close:price,volume:last.volume+qty};candles[candles.length-1]=c;}else{c={time:bucket,open:last?.close||price,high:price,low:price,close:price,volume:qty};candles.push(c);}
+    if(chartFallbackMode)drawCanvasFallback(candles);else{candleSeries.update(c);if(volumeSeries)volumeSeries.update({time:c.time,value:c.volume,color:c.close>=c.open?'rgba(25,201,149,.35)':'rgba(240,100,112,.35)'});try{chart.timeScale().scrollToRealTime();}catch(e){}}
+    document.getElementById('dataBadge').textContent='● IEX TICK LIVE';document.getElementById('chartSubtitle').textContent='Alpaca IEX · '+symbol+' · tickuppdaterad';status('Senaste IEX-affär: '+fmt(price)+' · '+new Date(ts*1000).toLocaleTimeString('sv-SE'));
+    continue;
+   }
    if(m.T==='b'){
     const minute={time:Math.floor(new Date(m.t).getTime()/1000),open:+m.o,high:+m.h,low:+m.l,close:+m.c,volume:+m.v};
     const bucketSec=({'1Min':60,'5Min':300,'15Min':900,'1Hour':3600,'1Day':86400})[timeframe]||60;
@@ -1233,7 +1241,7 @@ function connectAlpaca(symbol,timeframe,token){
     const last=candles[candles.length-1];
     if(last&&last.time===c.time){c.open=last.open;c.high=Math.max(last.high,minute.high);c.low=Math.min(last.low,minute.low);c.volume=last.volume+minute.volume;candles[candles.length-1]=c;}
     else candles.push(c);
-    candleSeries.update(c);volumeSeries.update({time:c.time,value:c.volume,color:c.close>=c.open?'rgba(25,201,149,.35)':'rgba(240,100,112,.35)'});
+    candleSeries.update(c);if(volumeSeries)volumeSeries.update({time:c.time,value:c.volume,color:c.close>=c.open?'rgba(25,201,149,.35)':'rgba(240,100,112,.35)'});try{chart.timeScale().scrollToRealTime();}catch(e){}
     document.getElementById('dataBadge').textContent='● IEX LIVE';document.getElementById('chartSubtitle').textContent='Alpaca IEX · '+symbol+' · live från IEX';
     status('Senaste IEX-pris: '+fmt(c.close)+' · '+new Date(minute.time*1000).toLocaleTimeString('sv-SE'));
    }
