@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MarketView 10.17 – Horizon Intelligence</title>
+<title>MarketView 10.18 – Trading Workspace</title>
 <style>
 :root{--bg:#080c12;--panel:#101722;--panel2:#192535;--line:#253448;--muted:#91a2b8;--text:#edf3fb;--green:#19c995;--red:#f06470;--blue:#6aa9ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% -12%,#17283a 0,transparent 36%),var(--bg);color:var(--text);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -361,7 +361,7 @@ table{max-width:100%}
 <section class="panel scanner" id="marketScanner">
  <div class="scanner-head">
   <div><h2>⚡ Trading Intelligence · 5m / 15m</h2><div class="scanner-meta">Flera regelbaserade strategifamiljer · förklarade signaler · sorterat efter setupstyrka</div></div>
-  <div class="scan-refresh"><span id="scannerStatus" class="scan-status">Förbereder scanning…</span><button id="refreshScanner" type="button">↻ Uppdatera</button></div>
+  <div class="scan-refresh"><span id="scannerStatus" class="scan-status">Förbereder scanning…</span><label class="mv-sort-control">Sortera <select id="scannerSort" aria-label="Sortera scannersignaler"><option value="priority">Prioriterad</option><option value="score">Signalstyrka</option><option value="rr">Risk/reward</option><option value="volume">Relativ volym</option><option value="fresh">Senaste data</option></select></label><button id="refreshScanner" type="button">↻ Uppdatera</button></div>
  </div>
   <div class="strategy-bar" id="strategyFilters" role="group" aria-label="Filtrera strategier">
    <button type="button" class="strategy-filter active" data-strategy="all">Alla strategier</button>
@@ -426,9 +426,9 @@ table{max-width:100%}
   <button class="horizon-tab active" type="button" data-horizon="daytrade" role="tab" aria-selected="true">Day trades</button>
   <button class="horizon-tab" type="button" data-horizon="swing" role="tab" aria-selected="false">Swing trades</button>
   <button class="horizon-tab" type="button" data-horizon="longterm" role="tab" aria-selected="false">Long-term investments</button>
-  <button class="horizon-tab" type="button" data-horizon="all" role="tab" aria-selected="false">Alla</button>
+  
  </div>
- <div class="horizon-meta" id="horizonSummary">Daytrade-kandidater från 5-minutersscannern. Klicka på ett kort för att öppna diagrammet med positionens nivåer.</div>
+ <div class="horizon-toolbar"><div class="horizon-meta" id="horizonSummary">Daytrade-kandidater från 5-minutersscannern. Klicka på ett kort för att öppna diagrammet med positionens nivåer.</div><label class="mv-sort-control">Sortera <select id="horizonSort" aria-label="Sortera horisontförslag"><option value="score">Teknisk styrka</option><option value="confirmed">Bekräftade först</option><option value="rr">Risk/reward</option><option value="long">Long först</option><option value="short">Short först</option><option value="name">Namn A–Ö</option></select></label></div>
  <div class="horizon-grid" id="horizonGrid"><div class="scan-empty">Kör daytrade-scannern för att fylla listan. Swing och långsiktiga analyser startas med knappen ovan.</div></div>
  <div class="disclaimer" style="padding:0 16px 16px">Poängen är tekniska trend-/momentumfilter, inte sannolikhet för vinst. Saknad data ger inget påhittat förslag. Detta är analysstöd, inte personlig finansiell rådgivning.</div>
 </section>
@@ -1378,12 +1378,33 @@ async function scanOne(item){
   return signal?{id,name,domain,region,provider,dataAgeSec,dataTimestamp:analysisBar.time,regime:getMarketRegime(data),...signal}:null;
  }catch(e){scannerErrorSamples.push(id+': '+String(e.message||e).slice(0,180));return {scanError:true};}
 }
+function mvCompareScanner(a,b,mode='priority'){
+ const score=x=>Number(x.score)||0,rr=x=>Number(x.rr)||0,vol=x=>Number.isFinite(Number(x.relVol))?Number(x.relVol):-1,age=x=>Number.isFinite(Number(x.dataAgeSec))?Number(x.dataAgeSec):Infinity;
+ if(mode==='name')return String(a.name||a.id).localeCompare(String(b.name||b.id),'sv');
+ if(mode==='long')return Number(b.side==='LONG')-Number(a.side==='LONG')||score(b)-score(a);
+ if(mode==='short')return Number(b.side==='SHORT')-Number(a.side==='SHORT')||score(b)-score(a);
+ if(mode==='score')return score(b)-score(a)||Number(b.confirmed)-Number(a.confirmed)||rr(b)-rr(a);
+ if(mode==='rr')return rr(b)-rr(a)||Number(b.confirmed)-Number(a.confirmed)||score(b)-score(a);
+ if(mode==='volume')return vol(b)-vol(a)||score(b)-score(a);
+ if(mode==='fresh')return age(a)-age(b)||Number(b.confirmed)-Number(a.confirmed)||score(b)-score(a);
+ return Number(b.confirmed)-Number(a.confirmed)||score(b)-score(a)||rr(b)-rr(a)||age(a)-age(b);
+}
 function applyStrategyFilter(){
  const cards=[...document.querySelectorAll('#scannerGrid [data-scan]')];let visible=0;
  cards.forEach(card=>{const tags=(card.dataset.strategies||'').split(',').filter(Boolean);const paused=(card.dataset.paused||'').split(',').filter(Boolean);const show=activeStrategyFilter==='all'||(tags.includes(activeStrategyFilter)&&!paused.includes(activeStrategyFilter));card.hidden=!show;if(show)visible++;});
  const summary=document.getElementById('strategySummary');if(summary)summary.textContent=activeStrategyFilter==='all'?`${scannerHits.length} kandidater totalt · filtrera på strategifamilj för att jämföra setups.`:`${visible} av ${scannerHits.length} kandidater matchar ${({trend:'Trend',breakout:'Utbrott',pullback:'Pullback / retest',vwap:'VWAP',momentum:'Momentum'})[activeStrategyFilter]||activeStrategyFilter}.`;
 }
 document.querySelectorAll('.strategy-filter').forEach(btn=>btn.addEventListener('click',()=>{activeStrategyFilter=btn.dataset.strategy;document.querySelectorAll('.strategy-filter').forEach(b=>b.classList.toggle('active',b===btn));applyStrategyFilter();}));
+document.getElementById('scannerSort')?.addEventListener('change',()=>{
+ const mode=document.getElementById('scannerSort').value;
+ scannerHits.sort((a,b)=>mvCompareScanner(a,b,mode));
+ const grid=document.getElementById('scannerGrid');
+ if(grid){
+  const nodes=new Map([...grid.querySelectorAll('[data-scan]')].map(node=>[node.dataset.scan,node]));
+  scannerHits.slice(0,18).forEach(item=>{const node=nodes.get(item.id);if(node)grid.appendChild(node);});
+ }
+ renderDynamicIdeas();renderHorizonCards();
+});
 async function runScanner(){
  if(window.mvKillSwitchActive){const st=document.getElementById('scannerStatus');if(st)st.textContent='SPÄRRAD · Emergency Kill Switch är aktiv';return;}
  if(scannerBusy)return;scannerBusy=true;
@@ -1398,7 +1419,7 @@ async function runScanner(){
    batch.forEach(x=>{if(x?.scanError)scannerFailures++;else if(x)found.push(x);});
    statusEl.textContent=`Skannat ${Math.min(i+5,scannerUniverse.length)}/${scannerUniverse.length} instrument · ${found.length} kandidater`;
   }
-  scannerHits=found.sort((a,b)=>(Number(b.confirmed)-Number(a.confirmed))||b.score-a.score||b.rr-a.rr||a.dataAgeSec-b.dataAgeSec);captureScannerIdeas();
+  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority'));captureScannerIdeas();
   if(!scannerHits.length){
    grid.innerHTML=`<div class="scan-empty">Inga setups klarade nuvarande filter. ${scannerFailures?`Datafel: ${scannerFailures}/${scannerUniverse.length}.`:'Det kan vara helt rätt att avvakta när marknaden saknar tydligt momentum.'}<details style="margin-top:12px"><summary style="cursor:pointer;color:#a9c5e7">Visa datakällor/fel</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#ffb1b8;margin-top:8px">${scannerErrorSamples.slice(0,12).join('\\n').replace(/</g,'&lt;')}</pre></details></div>`;
   }else{
@@ -1541,18 +1562,33 @@ async function scanHorizonOne(row,horizon){
 function renderHorizonCards(){
  const host=document.getElementById('horizonGrid'),summary=document.getElementById('horizonSummary');if(!host)return;
  let rows=[];if(activeHorizon==='daytrade')rows=scannerHits.map(x=>({...x,horizon:'daytrade',entry:x.trigger,price:x.price,target:x.target,action:x.confirmed?'SETUP BEKRÄFTAD':'BEVAKA'}));else if(activeHorizon==='swing')rows=horizonResults.swing.map(x=>({...x,horizon:'swing'}));else if(activeHorizon==='longterm')rows=horizonResults.longterm.map(x=>({...x,horizon:'longterm'}));else rows=[...scannerHits.map(x=>({...x,horizon:'daytrade'})),...horizonResults.swing.map(x=>({...x,horizon:'swing'})),...horizonResults.longterm.map(x=>({...x,horizon:'longterm'}))];
- rows.sort((a,b)=>b.score-a.score);summary.textContent=rows.length?`${rows.length} instrument med tillgänglig analys · sorterade efter teknisk styrka. Daytrade använder 5m, swing 1d/1y och långsiktigt 1d/5y.`:'Inga giltiga analyser ännu. Kör daytrade-scannern eller analysera swing och långsiktigt.';
+ const sortMode=document.getElementById('horizonSort')?.value||'score';
+ const score=x=>Number(x.score)||0;
+ const rr=x=>{const entry=Number(x.entry??x.price),stop=Number(x.stop),target=Number(x.target);return entry>0&&Math.abs(entry-stop)>0?Math.abs(target-entry)/Math.abs(entry-stop):-1;};
+ rows.sort((a,b)=>{
+  if(sortMode==='name')return String(a.name||a.id).localeCompare(String(b.name||b.id),'sv');
+  if(sortMode==='confirmed')return Number(b.confirmed===true)-Number(a.confirmed===true)||score(b)-score(a);
+  if(sortMode==='rr')return rr(b)-rr(a)||score(b)-score(a);
+  if(sortMode==='long')return Number(b.side==='LONG')-Number(a.side==='LONG')||score(b)-score(a);
+  if(sortMode==='short')return Number(b.side==='SHORT')-Number(a.side==='SHORT')||score(b)-score(a);
+  return score(b)-score(a)||Number(b.confirmed===true)-Number(a.confirmed===true);
+ });
+ summary.textContent=rows.length?`${rows.length} instrument med tillgänglig analys · sorterade efter teknisk styrka. Daytrade använder 5m, swing 1d/1y och långsiktigt 1d/5y.`:'Inga giltiga analyser ännu. Kör daytrade-scannern eller analysera swing och långsiktigt.';
  if(!rows.length){host.innerHTML='<div class="scan-empty">Inga giltiga rekommendationer att visa just nu. Kontrollera datakällor eller kör analysen igen.</div>';return;}
  host.innerHTML=rows.map(x=>{const f=v=>Number(v).toLocaleString('sv-SE',{maximumFractionDigits:4});const label=x.horizon==='daytrade'?'DAY TRADE':x.horizon==='swing'?'SWING':'LONG-TERM';const tone=x.side==='LONG'?'#75e4bd':'#ff9eaa';return `<article class="horizon-card" data-horizon-symbol="${x.id}" data-horizon-kind="${x.horizon}" tabindex="0" role="button"><div class="horizon-card-head"><div><h4>${x.name}</h4><small>${x.id} · ${x.market||x.region||''} · ${label}</small></div><span class="scan-kind ${x.side==='LONG'?'long':'short'}">${x.side} · ${x.action||'BEVAKA'}</span></div><div class="daytrade-score"><span style="width:${x.score}%;background:${tone}"></span></div><p>${x.reason||x.trend||'Regelbaserad teknisk analys.'} · Teknisk styrka ${x.score}/100. ${x.horizon==='daytrade'?'5m-data':x.horizon==='swing'?'Daglig data, cirka 1 års historik':'Daglig data, upp till 5 års historik'}.</p><div class="horizon-levels"><div><span>Referenspris</span><b>${f(x.price)}</b></div><div><span>Stop / invalidation</span><b style="color:#ff9eaa">${f(x.stop)}</b></div><div><span>Målscenario</span><b style="color:#83e5c4">${f(x.target)}</b></div></div><small style="display:block;margin-top:8px">${x.trend||'Signalstyrka'} · ${x.side==='LONG'?'Positivt':'Negativt'} bias · Klicka för diagram och nivåer.</small></article>`;}).join('');
  host.querySelectorAll('[data-horizon-symbol]').forEach(card=>{const open=async()=>{const row=catalog.find(r=>r[0]===card.dataset.horizonSymbol);const x=rows.find(z=>z.id===card.dataset.horizonSymbol&&z.horizon===card.dataset.horizonKind);if(!row||!x)return;activateWorkspaceTab('overview');mvClearTradePlan();await loadInstrument(row,card.dataset.horizonKind==='daytrade'?'5m':'1d');const ok=mvSetTradePlan({side:x.side,entry:x.entry||x.price,stop:x.stop,target:x.target,symbol:x.id});if(ok){document.getElementById('priceChart')?.scrollIntoView({behavior:'smooth',block:'center'});status(`${card.dataset.horizonKind.toUpperCase()} ${x.side} · ${x.id} · stop ${fmt(x.stop)} · mål ${fmt(x.target)}`);}else status('Positionen kunde inte ritas: nivåerna är ogiltiga.');};card.addEventListener('click',open);card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});});
 }
 async function runHorizonScans(){if(horizonBusy)return;horizonBusy=true;const statusEl=document.getElementById('horizonStatus'),btn=document.getElementById('refreshHorizons');if(btn)btn.disabled=true;const universe=horizonUniverse();try{for(const horizon of ['swing','longterm']){const out=[];for(let i=0;i<universe.length;i+=5){const batch=await Promise.all(universe.slice(i,i+5).map(r=>scanHorizonOne(r,horizon)));batch.forEach(x=>{if(x)out.push(x);});if(statusEl)statusEl.textContent=`${horizon==='swing'?'Swing':'Long-term'} · ${Math.min(i+5,universe.length)}/${universe.length} instrument · ${out.length} analyserade`;}horizonResults[horizon]=out.sort((a,b)=>b.score-a.score);}if(statusEl)statusEl.textContent=`Klart · ${horizonResults.swing.length} swing · ${horizonResults.longterm.length} long-term`;renderHorizonCards();}catch(e){if(statusEl)statusEl.textContent='Analysen avbröts: '+e.message;}finally{horizonBusy=false;if(btn)btn.disabled=false;}}
-document.querySelectorAll('.horizon-tab').forEach(b=>b.addEventListener('click',()=>{activeHorizon=b.dataset.horizon;document.querySelectorAll('.horizon-tab').forEach(t=>{const on=t===b;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on));});renderHorizonCards();}));document.getElementById('refreshHorizons')?.addEventListener('click',runHorizonScans);
+document.querySelectorAll('.horizon-tab').forEach(b=>b.addEventListener('click',()=>{activeHorizon=b.dataset.horizon;document.querySelectorAll('.horizon-tab').forEach(t=>{const on=t===b;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on));});renderHorizonCards();}));
+document.getElementById('horizonSort')?.addEventListener('change',renderHorizonCards);
+document.getElementById('refreshHorizons')?.addEventListener('click',runHorizonScans);
 
 function renderDynamicIdeas(){
  const box=document.getElementById('recommendationsDynamic');if(!box)return;
  if(!scannerHits.length){box.innerHTML='<div id="ideasEmpty">Inga aktier har just nu en bekräftad setup nära en viktig nivå. Förslagen uppdateras när scannern hittar en relevant signal.</div>';return;}
- box.innerHTML=scannerHits.map(x=>{
+ const sortMode=document.getElementById('ideasSort')?.value||'priority';
+ const rows=scannerHits.slice().sort((a,b)=>mvCompareScanner(a,b,sortMode));
+ box.innerHTML=rows.map(x=>{
   const fmtv=v=>Number(v).toLocaleString('sv-SE',{maximumFractionDigits:2,minimumFractionDigits:2});
   return `<article class="idea-card" data-idea="${x.id}">
    <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><div><h4>${x.name}</h4><div class="muted">${x.id} · ${x.region==='se'?'Stockholm':'USA'} · signalstyrka ${x.score}/100</div></div><span class="scan-kind ${x.side==='LONG'?'long':'short'}">${x.side==='LONG'?'Möjligt köp':'Möjligt sälj'}</span></div>
@@ -1831,6 +1867,43 @@ function renderIntelligence(){
  document.getElementById('btRun')?.addEventListener('click',()=>{const strat=document.getElementById('btStrategy')?.value||'ema',cost=Number(document.getElementById('btCost')?.value??0.10),hold=Math.max(1,Math.min(50,Number(document.getElementById('btHold')?.value)||4));const r=runStrategyBacktest(candles,strat,cost,hold),box=document.getElementById('btResults');if(!box)return;const f=v=>Number(v).toFixed(2)+'%';box.innerHTML=`<div class="intel-stat"><span>Historiska trades</span><b>${r.trades.length}</b></div><div class="intel-stat"><span>Vinnande trades</span><b>${r.trades.length?f(r.win):'—'}</b></div><div class="intel-stat"><span>Profit factor</span><b>${r.pf==='—'||r.pf==='∞'?r.pf:Number(r.pf).toFixed(2)}</b></div><div class="intel-stat"><span>Netto snitt / trade</span><b>${r.trades.length?f(r.avg):'—'}</b></div><div class="intel-stat"><span>Total avkastning</span><b>${r.trades.length?f(r.totalReturn):'—'}</b></div><div class="intel-stat"><span>Max drawdown</span><b>${r.trades.length?f(r.maxDD):'—'}</b></div><div class="intel-stat"><span>Expectancy / trade</span><b>${r.trades.length?f(r.expectancy):'—'}</b></div>`;});
  document.getElementById('runIntelEngine')?.addEventListener('click',()=>{renderTradingIntelligence();renderAgentPanels();renderLearningPanel();});
  document.getElementById('saveAgentProposal')?.addEventListener('click',saveLearningProposal);document.getElementById('refreshLearning')?.addEventListener('click',renderLearningPanel);
+ const intelGrid=host.querySelector('.intel-grid');
+ if(intelGrid){
+  const cards=[...intelGrid.children];
+  const groups=[
+   {id:'analysis',label:'Analys & regim',title:'Marknadsanalys',desc:'Regim, trendförändringar, samlad analys och oberoende agentbedömningar.',items:[2,3,5,6]},
+   {id:'strategies',label:'Strategier',title:'Strategiutveckling',desc:'Strategibibliotek, testmiljö och jämförelse mellan strategier.',items:[4,11,12]},
+   {id:'market',label:'Nyheter & likviditet',title:'Marknadskontext',desc:'Nyhetsflöde och tekniska likviditetsnivåer för valt instrument.',items:[8,9]},
+   {id:'journal',label:'Journal & simulering',title:'Lärande och paper trading',desc:'Följ upp analyser, simulera positioner och jämför förväntat med faktiskt utfall.',items:[7,10,13]},
+   {id:'safety',label:'Säkerhet & konto',title:'Säkerhet och anslutningar',desc:'Datakvalitet, nödstopp och kontostatus. Inga riktiga ordrar skickas.',items:[0,1]}
+  ];
+  const workspace=document.createElement('section');workspace.className='intel-subworkspace';
+  const nav=document.createElement('nav');nav.className='intel-subnav';nav.setAttribute('role','tablist');nav.setAttribute('aria-label','Trading Intelligence-sektioner');
+  const pages=document.createElement('div');pages.className='intel-pages';
+  groups.forEach((group,index)=>{
+   const button=document.createElement('button');button.type='button';button.className='intel-subtab'+(index===0?' active':'');button.dataset.intelTab=group.id;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(index===0));button.textContent=group.label;nav.appendChild(button);
+   const page=document.createElement('section');page.className='intel-subpage'+(index===0?' active':'');page.dataset.intelPage=group.id;page.setAttribute('role','tabpanel');page.setAttribute('aria-hidden',String(index!==0));
+   const heading=document.createElement('div');heading.className='intel-section-heading';heading.innerHTML='<h3>'+group.title+'</h3><p>'+group.desc+'</p>';page.appendChild(heading);
+   const pageGrid=document.createElement('div');pageGrid.className='intel-grid';page.appendChild(pageGrid);
+   group.items.forEach(cardIndex=>{if(cards[cardIndex])pageGrid.appendChild(cards[cardIndex]);});
+   pages.appendChild(page);
+   button.addEventListener('click',()=>{
+    nav.querySelectorAll('.intel-subtab').forEach(tab=>{const active=tab===button;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active));});
+    pages.querySelectorAll('.intel-subpage').forEach(panel=>{const active=panel.dataset.intelPage===group.id;panel.classList.toggle('active',active);panel.setAttribute('aria-hidden',String(!active));});
+   });
+  });
+  const assigned=new Set(groups.flatMap(g=>g.items));
+  const leftovers=cards.filter((card,index)=>!assigned.has(index));
+  if(leftovers.length){
+   const group={id:'more',label:'Övrigt',title:'Övriga verktyg',desc:'Övriga MarketView-moduler.'};
+   const button=document.createElement('button');button.type='button';button.className='intel-subtab';button.dataset.intelTab=group.id;button.setAttribute('role','tab');button.setAttribute('aria-selected','false');button.textContent=group.label;nav.appendChild(button);
+   const page=document.createElement('section');page.className='intel-subpage';page.dataset.intelPage=group.id;page.setAttribute('role','tabpanel');page.setAttribute('aria-hidden','true');
+   const heading=document.createElement('div');heading.className='intel-section-heading';heading.innerHTML='<h3>'+group.title+'</h3><p>'+group.desc+'</p>';page.appendChild(heading);
+   const pageGrid=document.createElement('div');pageGrid.className='intel-grid';page.appendChild(pageGrid);leftovers.forEach(card=>pageGrid.appendChild(card));pages.appendChild(page);
+   button.addEventListener('click',()=>{nav.querySelectorAll('.intel-subtab').forEach(tab=>{const active=tab===button;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active));});pages.querySelectorAll('.intel-subpage').forEach(panel=>{const active=panel.dataset.intelPage===group.id;panel.classList.toggle('active',active);panel.setAttribute('aria-hidden',String(!active));});});
+  }
+  workspace.append(nav,pages);intelGrid.replaceWith(workspace);
+ }
  renderTradingIntelligence();renderAgentPanels();renderLearningPanel();
  async function refreshNordnetStatus(){const pill=document.getElementById('nordnetStatus'),info=document.getElementById('nordnetInfo');if(!pill||!info)return;try{const r=await fetch('/api/nordnet/status',{cache:'no-store'}),j=await r.json();if(!r.ok)throw Error(j.message||j.error||'Nordnet kan bara anslutas från den lokala MarketView-servern.');pill.textContent=j.connected?'Ansluten':'Ej ansluten';info.textContent=j.message+(j.configured?' API-konfiguration hittad.':' Lägg till API-uppgifter i local/nordnet.env när du har behörighet.');}catch(e){pill.textContent='Ej tillgänglig';info.textContent=e.message+' Öppna MarketView via Starta MarketView.command på datorn.';}}
  document.getElementById('nordnetConnect')?.addEventListener('click',async()=>{const pill=document.getElementById('nordnetStatus'),info=document.getElementById('nordnetInfo'),btn=document.getElementById('nordnetConnect');btn.disabled=true;btn.textContent='Ansluter…';try{const r=await fetch('/api/nordnet/connect',{method:'POST',cache:'no-store'}),j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'Anslutningen misslyckades');pill.textContent='Ansluten';info.textContent='Ansluten. Konton: '+(j.accounts||[]).map(a=>a.alias+' ('+a.type+')').join(', ')+'. Endast läsning är aktiverad.';}catch(e){pill.textContent='Ej ansluten';info.textContent=e.message;}finally{btn.disabled=false;btn.textContent='Anslut / kontrollera Nordnet';}});
@@ -1860,7 +1933,7 @@ function buildWorkspaceTabs(){
   const b=document.createElement('button');b.type='button';b.className='workspace-tab'+(i===0?' active':'');b.dataset.tab=id;b.textContent=label;b.onclick=()=>activateWorkspaceTab(id);nav.appendChild(b);
   const pane=document.createElement('section');pane.className='workspace-pane'+(i===0?' active':'');pane.dataset.pane=id;panes[id]=pane;
  });
- const ideas=document.createElement('section');ideas.className='panel';ideas.id='recommendPanel';ideas.innerHTML='<div class="watchhead"><div><h3>Tradeförslag vid viktiga nivåer</h3><span class="scanner-meta">Endast aktier som passerar radarns tekniska kriterier visas</span></div><span class="badge">Dynamisk lista</span></div><div id="recommendationsDynamic"><div id="ideasEmpty">Väntar på första scanning…</div></div><div class="scan-foot">Förslagen baseras på dagsdata, stöd/motstånd, RSI och candlestick-bekräftelse. Det är möjliga scenarier – inte personliga rekommendationer.</div>';
+ const ideas=document.createElement('section');ideas.className='panel';ideas.id='recommendPanel';ideas.innerHTML='<div class="watchhead"><div><h3>Tradeförslag vid viktiga nivåer</h3><span class="scanner-meta">Prioriterade setups från aktuell scanning</span></div><label class="mv-sort-control">Sortera <select id="ideasSort" aria-label="Sortera tradeförslag"><option value="priority">Prioriterad</option><option value="score">Signalstyrka</option><option value="rr">Risk/reward</option><option value="long">Long först</option><option value="short">Short först</option><option value="name">Namn A–Ö</option></select></label></div><div id="recommendationsDynamic"><div id="ideasEmpty">Väntar på första scanning…</div></div><div class="scan-foot">Förslagen baseras på tekniska nivåer och signalfilter. Detta är möjliga scenarier, inte personliga rekommendationer.</div>';
  panes.overview.append(searchPanel,chartPanel);
  panes.scanner.append(scanner);
  panes.ideas.append(ideas);
@@ -1872,6 +1945,7 @@ function buildWorkspaceTabs(){
  const frag=document.createDocumentFragment();frag.append(nav,...Object.values(panes));main.replaceChildren(frag);oldAside.remove();
 }
 buildWorkspaceTabs();
+document.getElementById('ideasSort')?.addEventListener('change',renderDynamicIdeas);
 
 document.getElementById('refreshScanner').onclick=runScanner;
 runScanner();
@@ -2081,4 +2155,87 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 })();
 
 </script>
+<style id="mv-layout-refine-v2">
+/* MarketView 10.18 · deliberate navigation, calmer hierarchy and focused workspaces */
+.workspace-tabs{
+ position:sticky;top:76px;z-index:18;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
+ gap:7px;max-width:1640px;margin:0 auto 16px;padding:9px;
+ border:1px solid rgba(103,155,205,.27);border-radius:15px;
+ background:rgba(6,15,29,.94);backdrop-filter:blur(20px);
+ box-shadow:0 12px 32px rgba(0,0,0,.32);
+}
+.workspace-tab{min-width:0;min-height:44px;padding:10px 9px;border-radius:10px;text-align:center;white-space:nowrap;font-size:12px;letter-spacing:.01em}
+.workspace-tab.active{background:linear-gradient(135deg,rgba(32,119,111,.42),rgba(40,78,132,.42));border-color:rgba(80,211,182,.55);color:#e2fff7;box-shadow:inset 0 1px rgba(255,255,255,.07),0 4px 14px rgba(23,163,137,.12)}
+.workspace-pane{max-width:1640px;margin:0 auto;padding:5px 0 28px}
+.workspace-pane:not(.active){display:none!important}
+.workspace-pane.active{display:block!important}
+.workspace-pane>.panel,.workspace-pane>.scanner,.workspace-pane>.lower{margin-bottom:16px!important}
+.workspace-pane>.panel,.workspace-pane>.scanner,.workspace-pane>.lower>.panel{border-radius:15px}
+.workspace-pane>.lower{gap:16px}
+.workspace-pane>.lower>.panel{padding:21px!important}
+.workspace-pane .scanner-head{gap:14px}
+.scan-refresh{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.mv-sort-control{display:inline-flex;align-items:center;gap:7px;color:#91a9c2;font-size:11px;font-weight:650;white-space:nowrap}
+.mv-sort-control select{min-width:128px;padding:8px 10px;border:1px solid #34516e;border-radius:9px;background:#0d1b2c;color:#e3edf8;font-size:12px}
+.mv-sort-control select:focus{outline:2px solid rgba(84,231,255,.45);outline-offset:2px}
+.horizon-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 16px 0}
+.horizon-toolbar .horizon-meta{padding:3px 0;flex:1 1 260px}
+.horizon-toolbar .mv-sort-control{padding:5px 0}
+.horizon-tabs{display:flex;gap:8px;flex-wrap:wrap;padding:14px 18px 12px}
+.horizon-tab{min-width:118px}
+.horizon-panel .scanner-head{background:linear-gradient(110deg,rgba(22,79,91,.25),rgba(17,35,62,.32))}
+.horizon-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;padding:16px}
+.horizon-card{padding:17px;border-radius:14px;min-height:100%;transition:transform .18s,border-color .18s,box-shadow .18s}
+.horizon-card:hover{transform:translateY(-2px);border-color:#54c9c0;box-shadow:0 12px 28px rgba(0,0,0,.2)}
+#recommendPanel{border-radius:15px;overflow:hidden}
+#recommendPanel .watchhead{align-items:center;gap:12px;flex-wrap:wrap}
+#recommendationsDynamic{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:17px}
+.idea-card{border:1px solid #2a4565;border-radius:14px;padding:17px;background:linear-gradient(145deg,rgba(19,38,61,.96),rgba(9,19,34,.98))}
+.idea-card h4{font-size:15px}
+.intel-wrap{gap:16px}
+.intel-subworkspace{display:grid;gap:15px;min-width:0}
+.intel-subnav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:9px;border:1px solid rgba(99,151,202,.24);border-radius:14px;background:rgba(8,19,35,.9);box-shadow:0 10px 28px rgba(0,0,0,.2)}
+.intel-subtab{min-width:0;min-height:42px;padding:9px 10px;border:1px solid transparent;border-radius:9px;background:transparent;color:#9eb3ca;font-size:12px;font-weight:700;line-height:1.3}
+.intel-subtab:hover{background:rgba(76,132,180,.14);border-color:rgba(109,166,213,.25)}
+.intel-subtab.active{color:#dffff5;border-color:rgba(74,203,177,.48);background:linear-gradient(135deg,rgba(25,112,102,.34),rgba(33,69,117,.34));box-shadow:inset 0 1px rgba(255,255,255,.06)}
+.intel-subpage{display:none!important;min-width:0;animation:paneIn .2s ease}
+.intel-subpage.active{display:block!important}
+.intel-section-heading{padding:5px 3px 12px}
+.intel-section-heading h3{margin:0;color:#e9f4ff;font-size:18px;letter-spacing:-.3px}
+.intel-section-heading p{margin:5px 0 0;color:#91a6bf;font-size:12px;line-height:1.55}
+.intel-subpage>.intel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.intel-subpage .intel-card{min-width:0;margin:0!important;border-radius:14px}
+.intel-subpage .intel-card.intel-full{grid-column:1/-1}
+.intel-card h3{line-height:1.35}
+.intel-card p{max-width:100%}
+.workspace-pane[data-pane="intelligence"]>.intel-wrap>.scanner-head{padding:20px 22px}
+.workspace-pane[data-pane="intelligence"]>.intel-wrap>.scanner-head h2{font-size:21px}
+@media(max-width:1120px){
+ .workspace-tabs{grid-template-columns:repeat(4,minmax(0,1fr));top:70px}
+ .intel-subnav{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ .workspace-pane{padding-left:0;padding-right:0}
+ .workspace-tabs{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;top:60px;margin-bottom:12px}
+ .workspace-tab{flex:0 0 auto;min-width:125px}
+ .horizon-grid,#recommendationsDynamic{grid-template-columns:1fr}
+ .horizon-toolbar{padding:10px 12px 0}
+ .horizon-toolbar .mv-sort-control{width:100%;justify-content:space-between}
+ .horizon-toolbar .mv-sort-control select{flex:1;max-width:65%}
+ .scan-refresh{justify-content:flex-start}
+ .scan-refresh .mv-sort-control{order:3;width:100%;justify-content:space-between}
+ .scan-refresh .mv-sort-control select{flex:1;max-width:70%}
+ .intel-subnav{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+ .intel-subtab{flex:0 0 auto;min-width:132px}
+ .intel-subpage>.intel-grid{grid-template-columns:1fr}
+ .intel-subpage .intel-card.intel-full{grid-column:auto}
+}
+@media(max-width:480px){
+ .workspace-tab{min-width:116px;padding:9px 10px;font-size:11px}
+ .horizon-tabs{padding:10px 12px}
+ .horizon-tab{flex:1 1 auto;min-width:0}
+ .intel-section-heading h3{font-size:16px}
+ .workspace-pane>.lower{grid-template-columns:1fr}
+}
+</style>
 </body></html>
