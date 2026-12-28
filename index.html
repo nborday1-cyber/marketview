@@ -2495,6 +2495,11 @@ function mvDirectionGroup(rows,kind){
  }
  return [...map.values()].sort((a,b)=>a.time-b.time);
 }
+function mvDirectionBarEndTime(time,tf){
+ const sec=({'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400,'1w':604800})[tf];
+ if(tf==='1mo'){const d=new Date(time*1000);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1)/1000;}
+ return Number(time)+(sec||3600);
+}
 function mvDirectionTrimOpenBar(rows,seconds){
  const d=(rows||[]).slice().sort((a,b)=>a.time-b.time),last=d[d.length-1];
  if(last&&last.time+seconds>Date.now()/1000)d.pop();
@@ -2585,7 +2590,7 @@ function mvDirectionRender(items){
   if(!d)return '<article class="mv-direction-card is-missing"><div class="mv-direction-card-top"><div><b>'+def.label+'</b><small>'+def.style+'</small></div><span class="mv-direction-state neutral">SAKNAR DATA</span></div><p>'+mvIndEsc(x.error||'Otillräcklig eller för gammal data.')+'</p></article>';
   const state=d.direction==='UP'?'<span class="mv-direction-state up">↑ FLER SIGNALER UPP</span>':d.direction==='DOWN'?'<span class="mv-direction-state down">↓ FLER SIGNALER NER</span>':'<span class="mv-direction-state neutral">↔ BLANDAT / AVVAKTA</span>';
   const reasons=(d.direction==='DOWN'?d.downReasons:d.direction==='UP'?d.upReasons:[]).slice(0,2).map(x=>mvIndEsc(x.label)).join(' · ');
-  const age=Math.max(0,(Date.now()/1000-d.time)/60),ageText=age<60?Math.round(age)+' min sedan':age<1440?Math.round(age/60)+' tim sedan':Math.round(age/1440)+' dagar sedan';
+  const age=Math.max(0,(Date.now()/1000-mvDirectionBarEndTime(d.time,x.def.key))/60),ageText=age<60?Math.round(age)+' min sedan':age<1440?Math.round(age/60)+' tim sedan':Math.round(age/1440)+' dagar sedan';
   const hit=d.history?.hit==null?'För få testfall':d.history.hit+'% · n='+d.history.count;
   return '<article class="mv-direction-card"><div class="mv-direction-card-top"><div><b>'+def.label+'</b><small>'+def.style+'</small></div>'+state+'</div>'+
    '<div class="mv-direction-bars"><div class="mv-direction-bar-row"><span>Uppåt-stöd</span><div class="mv-direction-track"><i class="up" style="width:'+d.upShare+'%"></i></div><b>'+d.upShare+'/100</b></div>'+
@@ -2615,7 +2620,7 @@ async function mvDirectionRefresh(row=selected){
    const sets={'1m':oneBars,'5m':fiveBars,'15m':aggregateCandles(fiveBars,900),'1h':hourBars,'4h':aggregateCandles(hourBars,14400),'1d':dayBars,'1w':mvDirectionTrimCalendar(mvDirectionGroup(dayBars,'week'),'week'),'1mo':mvDirectionTrimCalendar(mvDirectionGroup(dayBars,'month'),'month')};
    const errors={'1m':one.error,'5m':five.error,'15m':five.error,'1h':hour.error,'4h':hour.error,'1d':day.error,'1w':day.error,'1mo':day.error};
    const items=MV_DIRECTION_TFS.map(def=>{
-    const bars=sets[def.key]||[],last=bars[bars.length-1],age=last?(Date.now()/1000-last.time)/60:Infinity;
+    const bars=sets[def.key]||[],last=bars[bars.length-1],age=last?(Date.now()/1000-mvDirectionBarEndTime(last.time,def.key))/60:Infinity;
     if(!last||bars.length<55)return {def,error:errors[def.key]||'För få historiska candles ('+bars.length+').'};
     if(age>def.maxAge)return {def,error:'Senaste datan är '+Math.round(age)+' minuter gammal. Vi visar ingen riktning förrän färskare data finns.'};
     const data=mvDirectionCore(bars);if(!data)return {def,error:'Tekniska värden kunde inte beräknas.'};
