@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MarketView 11.3 – Mobile & All Trade Ideas</title>
+<title>MarketView 11.4 – Mobile Workspace Tabs</title>
 <style>
 :root{--bg:#080c12;--panel:#101722;--panel2:#192535;--line:#253448;--muted:#91a2b8;--text:#edf3fb;--green:#19c995;--red:#f06470;--blue:#6aa9ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% -12%,#17283a 0,transparent 36%),var(--bg);color:var(--text);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -494,6 +494,33 @@ button{min-height:42px}
  .intel-card{transition:none!important;transform:none!important}
  *{scroll-behavior:auto!important}
 }
+</style><style id="mv-mobile-tabs-v114">
+/* Mobile navigation: keep every workspace tab distinct like desktop */
+@media(max-width:760px){
+ .workspace-tabs{
+  display:flex!important;flex-flow:row nowrap!important;align-items:stretch!important;
+  gap:7px!important;padding:7px!important;margin:0 0 12px!important;
+  width:100%;max-width:100%;overflow-x:auto!important;overflow-y:hidden!important;
+  white-space:nowrap;scrollbar-width:thin;-webkit-overflow-scrolling:touch;
+  border-radius:12px!important;position:relative;z-index:4;
+ }
+ .workspace-tabs .workspace-tab{
+  display:inline-flex!important;align-items:center;justify-content:center;
+  flex:0 0 auto!important;width:auto!important;min-width:max-content;
+  min-height:44px!important;padding:10px 14px!important;margin:0!important;
+  white-space:nowrap!important;border:1px solid rgba(108,150,203,.22)!important;
+  border-radius:9px!important;font-size:12px!important;line-height:1.2;
+ }
+ .workspace-tabs .workspace-tab.active{border-color:rgba(76,197,173,.58)!important}
+ .workspace-pane{width:100%;min-width:0;overflow:visible}
+ .workspace-pane.active{display:block!important}
+ .workspace-pane:not(.active){display:none!important}
+ .workspace-pane>.panel,.workspace-pane>.scanner,.workspace-pane>.lower,
+ .workspace-pane>.mv-signal-section{width:100%;max-width:100%;min-width:0}
+}
+@media(max-width:390px){
+ .workspace-tabs .workspace-tab{padding:9px 11px!important;font-size:11px!important}
+}
 </style></head>
 <style id="mv-10-23-premium-beginner">
 :root{--mv-cyan:#69e6ef;--mv-violet:#9b8cff;--mv-gold:#e9c987;--mv-glass:rgba(9,18,33,.88)}
@@ -620,7 +647,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 </style>
 
 <body>
-<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">11.3</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
+<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">11.4</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
 <div id="settingsOverlay" style="display:none;position:fixed;inset:0;background:#000a;z-index:20;padding:18px;overflow:auto">
  <section class="panel" style="max-width:620px;margin:6vh auto;padding:20px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div class="sectiontitle">Anslut marknadsdata</div><div class="sectiondesc">API-nycklar sparas endast lokalt i den här webbläsaren.</div></div><button id="closeSettings" type="button">Stäng</button></div>
