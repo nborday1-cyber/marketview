@@ -4049,9 +4049,24 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   // Expand the chart's price scale to include all trade levels before mapping them to pixels.
   const priceLines=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];
   ensureTradeScale(priceLines);
-  // Draw price levels directly over the chart as a reliable fallback.
+  // The chart recalculates its price scale after anchor series are added.
+  // Wait one paint before converting trade prices to pixel coordinates.
   if(!chartFallbackMode&&candleSeries&&typeof candleSeries.priceToCoordinate==='function'){
-   priceLines.forEach(level=>{const y=candleSeries.priceToCoordinate(level.price);if(!Number.isFinite(y))return;const line=document.createElement('div');line.style.cssText='position:absolute;left:0;right:0;top:'+Math.round(y)+'px;border-top:2px dashed '+level.color+';z-index:21;';const tag=document.createElement('span');tag.textContent=level.label+' '+fmt(level.price);tag.style.cssText='position:absolute;right:8px;top:-19px;padding:3px 6px;border-radius:4px;background:'+level.color+';color:#08111c;font-size:10px;font-weight:900;';line.appendChild(tag);o.appendChild(line);});
+   const renderTradeLevels=()=>{
+    const current=$('mvTradePlanOverlay');if(!current||!current.isConnected)return;
+    current.querySelectorAll('[data-mv-trade-level]').forEach(n=>n.remove());
+    priceLines.forEach(level=>{
+     const y=candleSeries.priceToCoordinate(level.price);
+     if(!Number.isFinite(y))return;
+     const line=document.createElement('div');line.dataset.mvTradeLevel='1';
+     line.style.cssText='position:absolute;left:0;right:0;top:'+Math.round(y)+'px;height:0;border-top:3px solid '+level.color+';z-index:100;pointer-events:none;filter:drop-shadow(0 1px 2px #000);';
+     const tag=document.createElement('span');tag.textContent=level.label+' '+fmt(level.price);
+     tag.style.cssText='position:absolute;right:8px;top:-19px;padding:3px 7px;border-radius:4px;background:'+level.color+';color:#08111c;font-size:10px;font-weight:950;white-space:nowrap;box-shadow:0 1px 5px #0009;';
+     line.appendChild(tag);current.appendChild(line);
+    });
+   };
+   requestAnimationFrame(()=>{renderTradeLevels();requestAnimationFrame(renderTradeLevels);});
+   setTimeout(renderTradeLevels,120);
   }
   return true;
  }
