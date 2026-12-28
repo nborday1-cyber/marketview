@@ -1983,7 +1983,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 search.addEventListener('keydown',e=>{if(e.key==='Enter'){let row=catalog.find(r=>r.join(' ').toLowerCase().includes(search.value.trim().toLowerCase()));if(row){loadInstrument(row);results.style.display='none';}}});
 document.querySelectorAll('.chartTf').forEach(b=>b.onclick=()=>loadInstrument(selected,b.dataset.range));
 document.getElementById('fitChart').onclick=()=>{if(chart){chart.timeScale().fitContent();chart.priceScale('right').applyOptions({autoScale:true});requestAnimationFrame(mvRenderTradePlan);}else if(chartFallbackMode)drawCanvasFallback(candles);};
-document.getElementById('runAnalysis').onclick=renderAnalysis;
+document.getElementById('runAnalysis').onclick=()=>{renderAnalysis();document.getElementById('analysisPanel')?.scrollIntoView({behavior:'smooth',block:'start'});};
 document.getElementById('tradeSignalsToggle').onclick=()=>{tradeSignalsEnabled=!tradeSignalsEnabled;applyTradeSignalOverlay();};
 mvInitTools();
 
