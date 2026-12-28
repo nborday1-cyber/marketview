@@ -832,7 +832,8 @@ setTimeout(()=>{if(!window.__mvInstrumentLoadStarted){window.__mvInstrumentLoadS
 function symbolFor(row){return ({BTCUSD:'BTCUSDT',ETHUSD:'ETHUSDT',SOLUSD:'SOLUSDT',DOGEUSD:'DOGEUSDT',XRPUSD:'XRPUSDT'})[row[0]]||null;}
 function fmt(v){return Number(v).toLocaleString('sv-SE',{maximumFractionDigits:v<1?6:v<100?4:2});}
 function status(t){document.getElementById('chartStatus').textContent=t;}
-function disconnect(){if(socket){socket.onclose=null;socket.close();socket=null;}}
+let mvYahooRefreshTimer=null,mvYahooRefreshBusy=false;
+function disconnect(){if(socket){socket.onclose=null;socket.close();socket=null;}if(mvYahooRefreshTimer){clearInterval(mvYahooRefreshTimer);mvYahooRefreshTimer=null;}mvYahooRefreshBusy=false;}
 function clearAnalysis(){analysisLines.forEach(x=>{try{if(candleSeries)candleSeries.removePriceLine(x)}catch(e){}});analysisLines=[];tradeLines.forEach(x=>{try{if(candleSeries)candleSeries.removePriceLine(x)}catch(e){}});tradeLines=[];currentTradeSetup=null;if(candleSeries&&candleSeries.setMarkers)candleSeries.setMarkers([]);scenarioSeries.forEach(x=>{try{if(chart)chart.removeSeries(x)}catch(e){}});scenarioSeries=[];indicatorSeries.forEach(x=>{try{if(chart)chart.removeSeries(x)}catch(e){}});indicatorSeries=[];}
 function initChart(){
  const host=document.getElementById('priceChart');
@@ -1110,6 +1111,37 @@ function normalizeYahoo(json){
  const unique=[];for(const candle of rows){if(unique.length&&unique[unique.length-1].time===candle.time)unique[unique.length-1]=candle;else unique.push(candle);}
  return unique;
 }
+async function mvRefreshYahooChart(row,newRange,token){
+ if(mvYahooRefreshBusy||token!==loadToken||selected?.[0]!==row[0])return;
+ mvYahooRefreshBusy=true;
+ try{
+  const ticker=yahooMap[row[0]]||row[0];
+  const url='/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+encodeURIComponent(yahooRange(newRange))+'&interval='+encodeURIComponent(yahooInterval(newRange))+'&includePrePost=false';
+  const res=await fetch(url,{cache:'no-store'});
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(body.error||'HTTP '+res.status);
+  if(token!==loadToken||selected?.[0]!==row[0])return;
+  let fresh=normalizeYahoo(body);
+  if(newRange==='4h')fresh=aggregateCandles(fresh,14400);
+  if(!fresh.length)return;
+  const byTime=new Map(candles.map(c=>[c.time,c]));
+  fresh.forEach(c=>byTime.set(c.time,c));
+  const merged=[...byTime.values()].sort((a,b)=>a.time-b.time).slice(-500);
+  if(merged.length<2)return;
+  const before=candles.at(-1)?.time+':'+candles.at(-1)?.close;
+  const after=merged.at(-1)?.time+':'+merged.at(-1)?.close;
+  if(before!==after){candles=merged;drawCandles(candles);}
+  const stamp=new Date(merged.at(-1).time*1000).toLocaleString('sv-SE');
+  const badge=document.getElementById('dataBadge');
+  if(badge)badge.textContent='YAHOO · PERIODISK';
+  status('Senaste datapunkt: '+stamp+' · Yahoo Finance · automatisk uppdatering var 60:e sekund. Börsens realtids-/fördröjningsstatus beror på datalicens.');
+ }catch(e){console.warn('MarketView Yahoo refresh:',e);}
+ finally{mvYahooRefreshBusy=false;}
+}
+function mvStartYahooRefresh(row,newRange,token){
+ if(mvYahooRefreshTimer)clearInterval(mvYahooRefreshTimer);
+ mvYahooRefreshTimer=setInterval(()=>mvRefreshYahooChart(row,newRange,token),60000);
+}
 async function loadYahoo(row,newRange,token){
  const ticker=yahooMap[row[0]]||row[0];
  const url='/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+encodeURIComponent(yahooRange(newRange))+'&interval='+encodeURIComponent(yahooInterval(newRange))+'&includePrePost=false';
@@ -1129,10 +1161,11 @@ async function loadYahoo(row,newRange,token){
  if(candles.length<2)throw new Error('För få giltiga candles för att rita grafen ('+candles.length+').');
  drawCandles(candles);
  const isIndex=row[2]==='INDEX'||row[2]==='RATES',isSweden=marketKind(row)==='sweden';
- document.getElementById('chartSubtitle').textContent=(isIndex?'Index':'Yahoo Finance')+' · '+ticker+' · '+candles.length+' candles';
- document.getElementById('dataBadge').textContent=isSweden?'FÖRDRÖJD / OKÄND':'HISTORIK / OKÄND';
- status('Senaste datapunkt: '+new Date(candles[candles.length-1].time*1000).toLocaleString('sv-SE')+' · Yahoo Finance reservkälla. Uppdateringsfrekvens och fördröjning garanteras inte.');
+ document.getElementById('chartSubtitle').textContent=(isIndex?'Index':'Yahoo Finance')+' · '+ticker+' · '+candles.length+' candles · '+(row[2]||'börsmappad symbol');
+ document.getElementById('dataBadge').textContent='YAHOO · PERIODISK';
+ status('Senaste datapunkt: '+new Date(candles[candles.length-1].time*1000).toLocaleString('sv-SE')+' · Yahoo Finance · '+ticker+' · automatisk uppdatering var 60:e sekund. Kursen kan vara fördröjd jämfört med TradingView beroende på börsens datalicens.');
  document.getElementById('analysisBadge').textContent='REDO';
+ mvStartYahooRefresh(row,newRange,token);
  /* teknisk analys visas först när användaren begär den */
 }
 function aggregateCandles(data,seconds){
