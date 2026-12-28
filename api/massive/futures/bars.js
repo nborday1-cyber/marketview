@@ -83,8 +83,8 @@ export default async function handler(req, res) {
     const barsUrl = new URL(base + "/aggs/" + encodeURIComponent(chosen.ticker));
     barsUrl.searchParams.set("resolution", resolution);
     barsUrl.searchParams.set("window_start.gte", from);
-    barsUrl.searchParams.set("limit", ["1min", "5min", "15min", "1hour"].includes(resolution) ? "10000" : "2000");
-    barsUrl.searchParams.set("sort", "window_start.asc");
+    barsUrl.searchParams.set("limit", ["1min", "5min", "15min", "1hour"].includes(resolution) ? "50000" : "2000");
+    barsUrl.searchParams.set("sort", "window_start.desc");
     barsUrl.searchParams.set("apiKey", apiKey);
     const barsData = await getJson(barsUrl.toString());
     const bars = (barsData.results || []).map(row => {
