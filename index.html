@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MarketView 10.23 – Market Compass & Paper Bot</title>
+<title>MarketView 10.24 – Precision Trade Engine</title>
 <style>
 :root{--bg:#080c12;--panel:#101722;--panel2:#192535;--line:#253448;--muted:#91a2b8;--text:#edf3fb;--green:#19c995;--red:#f06470;--blue:#6aa9ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% -12%,#17283a 0,transparent 36%),var(--bg);color:var(--text);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -1620,7 +1620,7 @@ function runMarketWalkForward(data,isFuture=false){
  let equity=0,peak=0,maxDrawdownR=0;
  for(const t of trades){equity+=t.r;peak=Math.max(peak,equity);maxDrawdownR=Math.max(maxDrawdownR,peak-equity);}
  const qualifies=trades.length>=minTrades&&expectancyR>=.25&&profitFactor>=1.50&&maxDrawdownR<=6&&winRate>=55;
- return {qualifies,n:trades.length,winRate,expectancyR,profitFactor,maxDrawdownR,note:qualifies?'Out-of-sample-testet klarade de interna minimikraven före faktiska spread-/slippage-skillnader.':'Historiskt out-of-sample-test klarade inte alla minimikrav; visa som bevakning, inte godkänd setup.'};
+ return {qualifies,n:trades.length,winRate,expectancyR,profitFactor,maxDrawdownR,note:qualifies?'Out-of-sample-testet klarade 55% winrate, PF 1,50, expectancy 0,25R och drawdown-gränsen före faktiska spread-/slippage-skillnader.':'Historiskt out-of-sample-test klarade inte alla minimikrav; visa som bevakning, inte godkänd setup.'};
 }
 async function scanOne(item){
  const [id,name,domain,region,product]=item;
@@ -1682,6 +1682,7 @@ async function scanOne(item){
 }
 function mvCompareScanner(a,b,mode='priority'){
  const score=x=>Number(x.score)||0,rr=x=>Number(x.rr)||0,vol=x=>Number.isFinite(Number(x.relVol))?Number(x.relVol):-1,age=x=>Number.isFinite(Number(x.dataAgeSec))?Number(x.dataAgeSec):Infinity;
+ const quality=x=>{const v=x.validation||{};return (Number(v.winRate)||0)*.35+Math.min(3,Number(v.profitFactor)||0)*10+Math.min(1,Number(v.expectancyR)||0)*20-(Number(v.maxDrawdownR)||0)*2;};
  if(mode==='name')return String(a.name||a.id).localeCompare(String(b.name||b.id),'sv');
  if(mode==='long')return Number(b.side==='LONG')-Number(a.side==='LONG')||score(b)-score(a);
  if(mode==='short')return Number(b.side==='SHORT')-Number(a.side==='SHORT')||score(b)-score(a);
@@ -1689,7 +1690,7 @@ function mvCompareScanner(a,b,mode='priority'){
  if(mode==='rr')return rr(b)-rr(a)||Number(b.confirmed)-Number(a.confirmed)||score(b)-score(a);
  if(mode==='volume')return vol(b)-vol(a)||score(b)-score(a);
  if(mode==='fresh')return age(a)-age(b)||Number(b.confirmed)-Number(a.confirmed)||score(b)-score(a);
- return Number(b.confirmed)-Number(a.confirmed)||score(b)-score(a)||rr(b)-rr(a)||age(a)-age(b);
+ return Number(b.confirmed)-Number(a.confirmed)||quality(b)-quality(a)||score(b)-score(a)||rr(b)-rr(a)||age(a)-age(b);
 }
 function applyStrategyFilter(){
  const cards=[...document.querySelectorAll('#scannerGrid [data-scan]')];let visible=0;
