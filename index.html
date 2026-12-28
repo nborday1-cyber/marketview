@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MarketView 11.4 – Mobile Workspace Tabs</title>
+<title>MarketView 11.5 – Mobile Navigation Fix</title>
 <style>
 :root{--bg:#080c12;--panel:#101722;--panel2:#192535;--line:#253448;--muted:#91a2b8;--text:#edf3fb;--green:#19c995;--red:#f06470;--blue:#6aa9ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% -12%,#17283a 0,transparent 36%),var(--bg);color:var(--text);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -647,7 +647,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 </style>
 
 <body>
-<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">11.4</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
+<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">11.5</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
 <div id="settingsOverlay" style="display:none;position:fixed;inset:0;background:#000a;z-index:20;padding:18px;overflow:auto">
  <section class="panel" style="max-width:620px;margin:6vh auto;padding:20px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div class="sectiontitle">Anslut marknadsdata</div><div class="sectiondesc">API-nycklar sparas endast lokalt i den här webbläsaren.</div></div><button id="closeSettings" type="button">Stäng</button></div>
@@ -3274,6 +3274,41 @@ function buildWorkspaceTabs(){
  const frag=document.createDocumentFragment();frag.append(nav,...Object.values(panes));main.replaceChildren(frag);oldAside.remove();
 }
 buildWorkspaceTabs();
+(function mvApplyMobileTabsLate(){
+ const css=`
+ @media(max-width:760px){
+  nav.workspace-tabs{
+   display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
+   justify-content:flex-start!important;align-items:center!important;
+   width:100%!important;max-width:100%!important;min-height:58px!important;
+   height:auto!important;gap:8px!important;padding:7px!important;margin:0 0 14px!important;
+   overflow-x:auto!important;overflow-y:hidden!important;white-space:nowrap!important;
+   box-sizing:border-box!important;scrollbar-width:thin!important;
+   -webkit-overflow-scrolling:touch!important;
+  }
+  nav.workspace-tabs>.workspace-tab{
+   display:inline-flex!important;position:static!important;visibility:visible!important;
+   opacity:1!important;flex:0 0 auto!important;float:none!important;
+   width:auto!important;min-width:max-content!important;max-width:none!important;
+   height:44px!important;min-height:44px!important;margin:0!important;
+   padding:0 14px!important;white-space:nowrap!important;
+   border:1px solid rgba(108,150,203,.35)!important;border-radius:10px!important;
+   font-size:12px!important;line-height:1!important;
+  }
+  nav.workspace-tabs>.workspace-tab.active{
+   background:linear-gradient(135deg,rgba(35,119,115,.42),rgba(41,81,132,.42))!important;
+   border-color:#4cc5ad!important;color:#c7fff0!important;
+  }
+  .workspace-pane{width:100%!important;max-width:100%!important;min-width:0!important}
+  .workspace-pane.active{display:block!important}
+  .workspace-pane:not(.active){display:none!important}
+ }
+ @media(max-width:390px){nav.workspace-tabs>.workspace-tab{padding:0 11px!important;font-size:11px!important}}
+ `;
+ let style=document.getElementById('mv-mobile-tabs-late-v115');
+ if(!style){style=document.createElement('style');style.id='mv-mobile-tabs-late-v115';document.head.appendChild(style);}
+ style.textContent=css;
+})();
 mvPaperRender();
 mvChartInitIndicatorMenu();
 document.getElementById('mvDirectionRefresh')?.addEventListener('click',()=>mvDirectionRefresh(selected));
