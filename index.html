@@ -1630,29 +1630,48 @@ function runMarketWalkForward(data,isFuture=false){
 }
 async function scanOne(item){
  const [id,name,domain,region,product]=item;
+ const sourceErrors=[];
  try{
   let data=[],provider='Yahoo Finance',sourceMeta=null,providerMeta=null;
+  const fetchYahoo=async()=>{
+   const ticker=yahooMap[id]||id;
+   const res=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range=1mo&interval=5m&includePrePost=false',{cache:'no-store'});
+   const payload=await res.json().catch(()=>({}));
+   if(!res.ok)throw new Error(payload.error||'Yahoo HTTP '+res.status);
+   const meta=payload?.chart?.result?.[0]?.meta||{};
+   const bars=normalizeYahoo(payload);
+   if(region==='us'){
+    const regular=meta.currentTradingPeriod?.regular,now=Math.floor(Date.now()/1000);
+    if(regular&&!(now>=regular.start&&now<regular.end))throw new Error('MARKET_CLOSED · den ordinarie amerikanska sessionen är stängd; ingen ny 5m-signal visas.');
+   }
+   providerMeta=meta;
+   return bars;
+  };
   if(region==='future'&&massiveKey()){
-   const payload=await fetchMassiveFuturesBars(product,'5min',45);
-   data=payload.bars;sourceMeta=payload;provider='Massive Futures · '+payload.contract;
+   try{
+    const payload=await fetchMassiveFuturesBars(product,'5min',45);
+    data=payload.bars;sourceMeta=payload;provider='Massive Futures · '+payload.contract;
+   }catch(e){sourceErrors.push('Massive: '+String(e.message||e));}
   }else if(region==='crypto'){
    provider='Binance Spot';
    const symbol=cryptoScanMap[id],res=await fetch('/api/binance/klines?symbol='+symbol+'&interval=5m&limit=1000',{cache:'no-store'});
    const body=await res.json();if(!res.ok)throw new Error(body.error||'Binance HTTP '+res.status);
    data=body.map(k=>({time:Math.floor(+k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5],closeTime:+k[6]}));
   }else if(region==='us'&&alpacaKey()&&alpacaSecret()){
-   data=await fetchAlpacaScannerBars(id);provider='Alpaca IEX';
-  }else{
-   const ticker=yahooMap[id]||id,res=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range=1mo&interval=5m&includePrePost=false',{cache:'no-store'});
-   const payload=await res.json();if(!res.ok)throw new Error(payload.error||'Yahoo HTTP '+res.status);
-   providerMeta=payload?.chart?.result?.[0]?.meta||{};data=normalizeYahoo(payload);
-   if(region==='us'){
-    const regular=providerMeta.currentTradingPeriod?.regular,now=Math.floor(Date.now()/1000);
-    if(regular&&!(now>=regular.start&&now<regular.end))throw new Error('MARKET_CLOSED · den ordinarie amerikanska sessionen är stängd; ingen ny 5m-signal visas.');
-   }
+   try{data=await fetchAlpacaScannerBars(id);provider='Alpaca IEX';}
+   catch(e){sourceErrors.push('Alpaca IEX: '+String(e.message||e));}
   }
-  if(data.length<660)throw new Error('För få datapunkter för 5m/15m/1h-kontroll ('+data.length+' candles; minst 660 krävs).');
-  const quality=mvValidateCandles(data);if(!quality.ok)throw new Error('DATA_QUALITY_BLOCK · '+quality.errors.join('; '));
+  let quality=data.length?mvValidateCandles(data):{ok:false,errors:['Ingen primär data returnerades.']};
+  if(region!=='crypto'&&(!data.length||data.length<660||!quality.ok)&&provider!=='Yahoo Finance'){
+   if(data.length)sourceErrors.push(provider+': '+(!quality.ok?quality.errors.join('; '):'för få 5m-candles ('+data.length+'/660).'));
+   data=await fetchYahoo();
+   provider='Yahoo Finance'+(sourceErrors.length?' · reservkälla':'');
+   quality=mvValidateCandles(data);
+  }else if(region!=='crypto'&&!data.length){
+   data=await fetchYahoo();provider='Yahoo Finance';quality=mvValidateCandles(data);
+  }
+  if(data.length<660)throw new Error('För få datapunkter för 5m/15m/1h-kontroll ('+data.length+' candles; minst 660 krävs).'+(sourceErrors.length?' Källfel: '+sourceErrors.join(' | '):''));
+  if(!quality.ok)throw new Error('DATA_QUALITY_BLOCK · '+quality.errors.join('; '));
   const nowSec=Math.floor(Date.now()/1000),analysisBar=data[data.length-2];
   const dataAgeSec=Math.max(0,nowSec-(analysisBar.time+300)),maxAgeSec=15*60;
   if(dataAgeSec>maxAgeSec)throw new Error('STALE_DATA · senaste stängda 5m-candle är '+Math.round(dataAgeSec/60)+' min gammal; signalen spärras.');
@@ -1661,8 +1680,9 @@ async function scanOne(item){
   const liquidityVerified=region!=='future'||sourceMeta?.liquidityVerified===true;
   const confirmed=!!(signal.candidate&&validation.qualifies&&liquidityVerified);
   const validationText=validation.n?(' · OOS '+validation.n+' trades, win '+validation.winRate.toFixed(0)+'%, PF '+validation.profitFactor.toFixed(2)):(' · OOS '+validation.note);
-  const liquidityText=region==='future'?(liquidityVerified?' · likvid kontraktsvolym verifierad':' · kontraktslikviditet ej verifierad'):'';
-  return {id,name,domain,region,product,provider,providerMeta,sourceMeta,dataAgeSec,dataTimestamp:analysisBar.time,regime:getMarketRegime(data),...signal,rawConfirmed:signal.candidate,confirmed,validation,liquidityVerified,reason:signal.reason+validationText+liquidityText};
+  const liquidityText=region==='future'?(liquidityVerified?' · kontraktsvolym verifierad':' · kontraktslikviditet ej verifierad'):'';
+  const fallbackText=sourceErrors.length?' · Reservkälla använd efter: '+sourceErrors.join(' | '):'';
+  return {id,name,domain,region,product,provider,providerMeta,sourceMeta,dataAgeSec,dataTimestamp:analysisBar.time,regime:getMarketRegime(data),...signal,rawConfirmed:signal.candidate,confirmed,validation,liquidityVerified,reason:signal.reason+validationText+liquidityText+fallbackText};
  }catch(e){scannerErrorSamples.push(id+': '+String(e.message||e).slice(0,220));return {scanError:true};}
 }
 function mvCompareScanner(a,b,mode='priority'){
