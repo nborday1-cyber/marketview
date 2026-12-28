@@ -2617,7 +2617,7 @@ async function mvDirectionRefresh(row=selected){
    ]);
    if(token!==mvDirectionToken||selected?.[0]!==row[0])return [];
    const oneBars=mvDirectionTrimOpenBar(one.bars||[],60),fiveBars=mvDirectionTrimOpenBar(five.bars||[],300),hourBars=mvDirectionTrimOpenBar(hour.bars||[],3600),dayBars=mvDirectionTrimOpenBar(day.bars||[],86400);
-   const sets={'1m':oneBars,'5m':fiveBars,'15m':aggregateCandles(fiveBars,900),'1h':hourBars,'4h':aggregateCandles(hourBars,14400),'1d':dayBars,'1w':mvDirectionTrimCalendar(mvDirectionGroup(dayBars,'week'),'week'),'1mo':mvDirectionTrimCalendar(mvDirectionGroup(dayBars,'month'),'month')};
+   const sets={'1m':oneBars,'5m':fiveBars,'15m':mvDirectionTrimOpenBar(aggregateCandles(fiveBars,900),900),'1h':hourBars,'4h':mvDirectionTrimOpenBar(aggregateCandles(hourBars,14400),14400),'1d':dayBars,'1w':mvDirectionTrimCalendar(mvDirectionGroup(dayBars,'week'),'week'),'1mo':mvDirectionTrimCalendar(mvDirectionGroup(dayBars,'month'),'month')};
    const errors={'1m':one.error,'5m':five.error,'15m':five.error,'1h':hour.error,'4h':hour.error,'1d':day.error,'1w':day.error,'1mo':day.error};
    const items=MV_DIRECTION_TFS.map(def=>{
     const bars=sets[def.key]||[],last=bars[bars.length-1],age=last?(Date.now()/1000-mvDirectionBarEndTime(last.time,def.key))/60:Infinity;
