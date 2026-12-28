@@ -16,10 +16,10 @@ export default async function handler(req,res) {
       res.setHeader("Content-Type","text/event-stream; charset=utf-8");
       res.setHeader("Cache-Control","no-cache, no-transform");
       res.setHeader("Connection","keep-alive");
-      res.status(200).send("data: "+JSON.stringify(item)+"\\n\\n");
+      res.status(200).send("retry: 5000\\n"+"data: "+JSON.stringify(item)+"\\n\\n");
       return;
     } catch(e) { errors.push(String(e.message||e)); }
   }
   res.setHeader("Content-Type","text/event-stream; charset=utf-8");
-  res.status(200).send("event: error\\ndata: "+JSON.stringify({error:errors.join(" | ")})+"\\n\\n");
+  res.status(200).send("retry: 10000\\n"+"event: error\\n"+"data: "+JSON.stringify({error:errors.join(" | ")})+"\\n\\n");
 }
