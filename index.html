@@ -3799,7 +3799,8 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   const result=r?.chart?.result?.[0];if(!result)throw new Error(r?.chart?.error?.description||'Ingen kursdata');
   const meta=result.meta||{},q=result.indicators?.quote?.[0]||{},ts=result.timestamp||[];
   let i=ts.length-1;while(i>=0&&(q.close?.[i]==null||!Number.isFinite(Number(q.close[i]))))i--;
-  const candleLast=i>=0?Number(q.close[i]):NaN;\n  const last=symbol==='NQ=F'&&Number.isFinite(candleLast)?candleLast:meta.regularMarketPrice!=null&&Number.isFinite(Number(meta.regularMarketPrice))?Number(meta.regularMarketPrice):candleLast;
+  const candleLast=i>=0?Number(q.close[i]):NaN;
+  const last=symbol==='NQ=F'&&Number.isFinite(candleLast)?candleLast:meta.regularMarketPrice!=null&&Number.isFinite(Number(meta.regularMarketPrice))?Number(meta.regularMarketPrice):candleLast;
   if(!Number.isFinite(last))throw new Error('Saknar senaste pris');
   const prev=[meta.chartPreviousClose,meta.previousClose,meta.regularMarketPreviousClose].map(Number).find(x=>Number.isFinite(x)&&x>0);
   let pct=meta.regularMarketChangePercent!=null&&Number.isFinite(Number(meta.regularMarketChangePercent))?Number(meta.regularMarketChangePercent):prev?(last-prev)/prev*100:NaN;
