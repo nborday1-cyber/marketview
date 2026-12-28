@@ -413,6 +413,10 @@ table{max-width:100%}
 #mvChartFindTrade,#mvChartTechnical{background:#102b3e!important;border:1px solid #47708f!important;color:#e8f4ff!important;border-radius:8px!important;padding:8px 11px!important;font-size:11px!important;font-weight:800!important}
 #mvChartFindTrade:hover,#mvChartTechnical:hover{border-color:#5de1c0!important;background:#123d42!important}
 #mvChartInsight{z-index:25}
+</style><style id="mv-chart-single-trade-toggle">
+#mvChartFindTrade{background:#102b3e!important;border:1px solid #47708f!important;color:#e8f4ff!important;border-radius:8px!important;padding:8px 12px!important;font-size:11px!important;font-weight:850!important;cursor:pointer!important;display:inline-flex!important;visibility:visible!important;opacity:1!important}
+#mvChartFindTrade.active{background:#14513f!important;border-color:#39d6a4!important;color:#d9fff1!important;box-shadow:0 0 0 2px #39d6a433!important}
+#mvChartFindTrade:hover{border-color:#5de1c0!important}
 </style></head>
 <style id="mv-10-23-premium-beginner">
 :root{--mv-cyan:#69e6ef;--mv-violet:#9b8cff;--mv-gold:#e9c987;--mv-glass:rgba(9,18,33,.88)}
@@ -3622,63 +3626,47 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 <script id="mv-chart-live-upgrade-script">
 (()=>{
  const $=id=>document.getElementById(id);
- const money=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:Math.abs(v)<1?6:Math.abs(v)<100?4:2}):'—';
- let lastPrice=NaN,lastIdea=null;
- const ensureUI=()=>{
-  const host=$('priceChart'),toolbar=$('runAnalysis')?.parentElement;if(!host||!toolbar)return;
-  let trade=$('mvChartFindTrade'),technical=$('mvChartTechnical');
-  if(!trade){trade=document.createElement('button');trade.type='button';trade.id='mvChartFindTrade';trade.textContent='✦ Hitta trade';trade.className='chartTf';trade.addEventListener('click',()=>renderOnChart('trade'));$('fitChart')?.insertAdjacentElement('afterend',trade);}
-  if(!technical){technical=document.createElement('button');technical.type='button';technical.id='mvChartTechnical';technical.textContent='⌁ Teknisk analys';technical.className='chartTf';technical.addEventListener('click',()=>renderOnChart('analysis'));trade.insertAdjacentElement('afterend',technical);}
-  let panel=$('mvChartInsight');
-  if(!panel){panel=document.createElement('div');panel.id='mvChartInsight';panel.hidden=true;host.appendChild(panel);}
-  let price=$('mvLivePriceCard');
-  if(!price){price=document.createElement('div');price.id='mvLivePriceCard';price.className='mv-live-price-card';price.innerHTML='<div><div class="mv-live-price-state" id="mvLivePriceState">SENASTE KURS</div><div class="mv-live-price-main" id="mvLivePriceValue">—</div></div><div class="mv-live-price-meta"><div class="mv-live-price-change mv-live-price-flat" id="mvLivePriceChange">—</div><div class="mv-live-price-state" id="mvLivePriceTime">VÄNTAR</div></div>';host.appendChild(price);}
-  const old=$('mvChartIdeaBtn');if(old)old.remove();const oldPanel=$('mvChartIdeaPanel');if(oldPanel)oldPanel.remove();
-  refreshPrice();
- };
- const refreshPrice=()=>{
-  const last=candles?.[candles.length-1],prev=candles?.[candles.length-2]||last;if(!last||!Number.isFinite(+last.close))return;
-  const price=+last.close,pct=+prev.close?(price-+prev.close)/+prev.close*100:0,age=Math.max(0,Date.now()/1000-(+last.time||0)),sec=({'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400})[range]||3600,stale=age>Math.max(sec*2,900),badge=($('dataBadge')?.textContent||'').toUpperCase(),live=badge.includes('LIVE')||badge.includes('IEX');
-  $('mvLivePriceValue').textContent=money(price);const ch=$('mvLivePriceChange');ch.textContent=(pct>0?'+':'')+pct.toFixed(2)+'%';ch.className='mv-live-price-change '+(pct>0?'mv-live-price-up':pct<0?'mv-live-price-down':'mv-live-price-flat');
-  $('mvLivePriceState').textContent=live?'● LIVE PRIS':stale?'FÖRDRÖJD DATA':'SENASTE KURS';$('mvLivePriceTime').textContent=age<60?'NU':Math.floor(age/60)+' MIN SEDAN';lastPrice=price;
- };
- const getIdea=()=>{
-  if(!Array.isArray(candles)||candles.length<65)return {error:'För lite historik. Ladda minst 65 candles.'};
+ let active=false,activeSymbol='';
+ const fmt=v=>Number(v).toLocaleString('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:Math.abs(v)<1?6:Math.abs(v)<100?4:2});
+ function ensureButton(){
+  const fit=$('fitChart');if(!fit)return;
+  let btn=$('mvChartFindTrade');
+  if(!btn){btn=document.createElement('button');btn.id='mvChartFindTrade';btn.type='button';btn.className='chartTf';btn.textContent='✦ Hitta trade: AV';fit.insertAdjacentElement('afterend',btn);btn.addEventListener('click',toggleTrade);}
+  btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));btn.textContent=active?'✦ Hitta trade: PÅ':'✦ Hitta trade: AV';
+  const old=$('mvChartTechnical');if(old)old.remove();
+  const panel=$('mvChartInsight');if(panel)panel.remove();
+  const oldBtn=$('mvChartIdeaBtn');if(oldBtn)oldBtn.remove();
+  const oldPanel=$('mvChartIdeaPanel');if(oldPanel)oldPanel.remove();
+ }
+ function makePlan(){
+  if(!Array.isArray(candles)||candles.length<65)return {error:'För lite prisdata för att skapa en trade. Minst 65 candles behövs.'};
   const bars=candles.slice(0,-1),a=mvIndAnalyze(bars,range);
-  if(!a||a.signal==='NO_DATA')return {error:a?.quality||'Analysdata saknas.'};
-  const long=a.buyScore>=a.sellScore,side=long?'LONG':'SHORT',score=long?a.buyScore:a.sellScore,other=long?a.sellScore:a.buyScore,edge=score-other,price=bars.at(-1).close,atr=+a.metrics?.atr;
-  if(!(atr>0&&Number.isFinite(price)))return {error:'ATR saknas. Risknivåer kan inte beräknas.'};
-  const tail=bars.slice(-8),swingLow=Math.min(...tail.map(x=>x.low)),swingHigh=Math.max(...tail.map(x=>x.high)),entry=price;
-  const stop=long?Math.min(entry-atr*.9,swingLow-atr*.12):Math.max(entry+atr*.9,swingHigh+atr*.12),risk=Math.abs(entry-stop);
-  let target=long?entry+risk*2:entry-risk*2;
-  const obstacles=long?[a.levels?.priorHigh,a.metrics?.bollinger?.upper].filter(x=>Number.isFinite(x)&&x>entry).sort((x,y)=>x-y):[a.levels?.priorLow,a.metrics?.bollinger?.lower].filter(x=>Number.isFinite(x)&&x<entry).sort((x,y)=>y-x);
-  if(obstacles.length){const d=Math.abs(obstacles[0]-entry);if(d>=risk*1.35&&d<risk*2)target=obstacles[0];}
-  const rr=Math.abs(target-entry)/risk,passed=long?a.buyPassed:a.sellPassed;
-  const candidate=score>=58&&edge>=8&&passed>=3&&rr>=1.35;
-  const reasons=(a.checks||[]).filter(x=>x[long?'buy':'sell']===true).map(x=>x.name),against=(a.checks||[]).filter(x=>x[long?'sell':'buy']===true).map(x=>x.name);
-  return {a,side,score,other,edge,entry,stop,target,rr,atr,candidate,reasons,against,barTime:bars.at(-1).time,price};
- };
- const renderOnChart=mode=>{
-  ensureUI();const panel=$('mvChartInsight');if(!panel)return;
-  const symbol=selected?.[0]||'Instrument',name=selected?.[1]||symbol,idea=getIdea();lastIdea=idea;panel.hidden=false;
-  if(idea.error){panel.innerHTML='<button class="mv-ci-close" type="button" aria-label="Stäng">×</button><b>'+mode.toUpperCase()+'</b><p>'+idea.error+'</p>';$('mvChartInsight').querySelector('.mv-ci-close').onclick=()=>panel.hidden=true;return;}
-  const a=idea.a,m=a.metrics||{},isLong=idea.side==='LONG',fmt=money;
-  const metric=(label,value)=>'<div class="mv-ci-level"><small>'+label+'</small><b>'+value+'</b></div>';
-  const technical='<div class="mv-ci-reason"><b>Teknisk bild:</b> '+(m.ema20>m.ema50?'EMA20 över EMA50 – positiv trendstruktur.':'EMA20 under/kring EMA50 – svagare trendstruktur.')+' RSI '+(m.rsi??0).toFixed(1)+', MACD '+(m.macd>=0?'positiv':'negativ')+', ADX '+(m.adx==null?'saknas':m.adx.toFixed(1))+'.</div>'+(mode==='analysis'?'<div class="mv-ci-checks">'+(a.checks||[]).map(x=>'<div><span>'+x.name+'</span><b class="'+(x.buy===true?'mv-ci-good':x.sell===true?'mv-ci-bad':'mv-ci-neutral')+'">'+(x.buy===true?'LONG ✓':x.sell===true?'SHORT ✓':'NEUTRAL')+'</b><small>'+x.detail+'</small></div>').join('')+'</div>':'');
-  const trade='<div class="mv-ci-reason">'+(idea.candidate?(isLong?'LONG-kandidaten':'SHORT-kandidaten')+' har starkare tekniskt stöd på den valda tidsramen. Detta är ett potentiellt scenario, inte en garanti.':'Marknaden lutar '+(isLong?'uppåt':'nedåt')+', men signalen är inte tillräckligt tydlig för att klassas som en stark setup. Nivåerna är endast ett bevakningsscenario.')+'</div>';
-  const action=mode==='trade'?(idea.candidate?'<button type="button" id="mvChartApplyPlan">Markera LONG/SHORT på grafen</button>':'<span class="mv-ci-sub">Ingen tillräckligt stark setup just nu – avvakta hellre än att tvinga fram en trade.</span>'):technical;
-  panel.innerHTML='<div class="mv-ci-head"><div><b>'+(mode==='trade'?'POTENTIELL TRADE':'TEKNISK ANALYS')+' · '+symbol+'</b><small>'+name+' · '+range+' · stängd candle '+new Date(idea.barTime*1000).toLocaleString('sv-SE')+'</small></div><button class="mv-ci-close" type="button" aria-label="Stäng">×</button></div>'+
-   '<div class="mv-ci-grid">'+metric('RIKTNING',idea.side)+metric('TEKNISK STYRKA',idea.score+'/100')+metric('ÖVERTAG','+'+idea.edge+' poäng')+metric('ENTRY',fmt(idea.entry))+metric('STOP-LOSS',fmt(idea.stop))+metric('TAKE PROFIT',fmt(idea.target))+metric('RISK / REWARD','1 : '+idea.rr.toFixed(2))+metric('RSI 14',m.rsi==null?'—':m.rsi.toFixed(1))+metric('ADX 14',m.adx==null?'—':m.adx.toFixed(1))+metric('ATR 14',fmt(idea.atr))+'</div>'+trade+technical+
-   '<div class="mv-ci-reason"><b>Stödjer riktningen:</b> '+(idea.reasons.join(' · ')||'Få tydliga bekräftelser')+'<br><b>Motverkar riktningen:</b> '+(idea.against.join(' · ')||'Inga starka mot-signaler')+'</div><div class="mv-ci-actions">'+action+'<span class="mv-ci-sub">Teknisk styrka är inte samma sak som vinstsannolikhet.</span></div>';
-  panel.querySelector('.mv-ci-close').onclick=()=>panel.hidden=true;
-  $('mvChartApplyPlan')?.addEventListener('click',()=>{
-   const ok=mvSetTradePlan({side:idea.side,entry:idea.entry,stop:idea.stop,target:idea.target,symbol});
-   if(ok){$('mvChartApplyPlan').textContent='Position markerad på grafen';$('mvChartApplyPlan').disabled=true;}
-   else{$('mvChartApplyPlan').textContent='Kunde inte rita positionen';}
-  });
- };
- const install=()=>{ensureUI();};
- install();setInterval(()=>{install();refreshPrice();},1500);
+  if(!a||a.signal==='NO_DATA'||!a.metrics)return {error:a?.quality||'Analysmotorn saknar data.'};
+  const side=a.buyScore>=a.sellScore?'LONG':'SHORT',score=side==='LONG'?a.buyScore:a.sellScore,opposite=side==='LONG'?a.sellScore:a.buyScore;
+  const entry=+bars.at(-1).close,atr=+a.metrics.atr;
+  if(!(entry>0&&atr>0))return {error:'Pris eller ATR saknas – kan inte räkna ut stop-loss.'};
+  const recent=bars.slice(-10),low=Math.min(...recent.map(x=>x.low)),high=Math.max(...recent.map(x=>x.high));
+  const stop=side==='LONG'?Math.min(entry-atr*1.1,low-atr*.08):Math.max(entry+atr*1.1,high+atr*.08);
+  const risk=Math.abs(entry-stop);let target=side==='LONG'?entry+risk*2:entry-risk*2;
+  const levels=side==='LONG'?[a.levels?.priorHigh,a.metrics?.bollinger?.upper].filter(x=>Number.isFinite(x)&&x>entry).sort((x,y)=>x-y):[a.levels?.priorLow,a.metrics?.bollinger?.lower].filter(x=>Number.isFinite(x)&&x<entry).sort((x,y)=>y-x);
+  if(levels.length){const dist=Math.abs(levels[0]-entry);if(dist>=risk*1.3&&dist<risk*2)target=levels[0];}
+  return {side,entry,stop,target,score,opposite,edge:score-opposite,rr:Math.abs(target-entry)/risk,symbol:selected?.[0]||'BTCUSD',time:bars.at(-1).time};
+ }
+ function toggleTrade(){
+  ensureButton();
+  if(active){if(typeof mvClearTradePlan==='function')mvClearTradePlan();active=false;activeSymbol='';ensureButton();if(typeof status==='function')status('Tradeförslag borttaget från grafen.');return;}
+  const plan=makePlan();
+  if(plan.error){if(typeof status==='function')status('Hitta trade: '+plan.error);alert(plan.error);return;}
+  if(typeof mvSetTradePlan!=='function'){if(typeof status==='function')status('Tradeverktyget kunde inte laddas. Ladda om sidan.');return;}
+  const ok=mvSetTradePlan({side:plan.side,entry:plan.entry,stop:plan.stop,target:plan.target,symbol:plan.symbol});
+  if(!ok){if(typeof status==='function')status('Kunde inte rita tradeplanen. Kontrollera att grafen är laddad.');return;}
+  active=true;activeSymbol=plan.symbol;ensureButton();
+  requestAnimationFrame(()=>{if(typeof mvRenderTradePlan==='function')mvRenderTradePlan();requestAnimationFrame(()=>{if(typeof mvRenderTradePlan==='function')mvRenderTradePlan();});});
+  if(typeof status==='function')status(plan.side+' · Entry '+fmt(plan.entry)+' · Stop '+fmt(plan.stop)+' · Mål '+fmt(plan.target)+' · R:R 1:'+plan.rr.toFixed(2)+' · Teknisk styrka '+plan.score+'/100 (övertag '+plan.edge+'p).');
+ }
+ function sync(){ensureButton();if(active&&activeSymbol!==(selected?.[0]||'')){if(typeof mvClearTradePlan==='function')mvClearTradePlan();active=false;activeSymbol='';ensureButton();}}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureButton);else ensureButton();
+ setInterval(sync,800);
 })();
 </script>
 
