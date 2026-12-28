@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MarketView 10.19 – Nasdaq, Gold & Stock Signals</title>
+<title>MarketView 10.20 – Live Watchlist</title>
 <style>
 :root{--bg:#080c12;--panel:#101722;--panel2:#192535;--line:#253448;--muted:#91a2b8;--text:#edf3fb;--green:#19c995;--red:#f06470;--blue:#6aa9ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% -12%,#17283a 0,transparent 36%),var(--bg);color:var(--text);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -2466,6 +2466,15 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 .mv-live-foot{display:flex;justify-content:space-between;gap:8px;padding:9px 13px 12px;border-top:1px solid rgba(107,142,179,.13);color:#7891ac;font-size:9px;line-height:1.4}
 @media(max-width:900px){.mv-live-panel{order:-2}}
 @media(max-width:640px){.mv-live-panel{width:100%}.mv-live-foot{flex-wrap:wrap}}
+/* Keep the live tape on the right edge beside the active workspace. */
+.layout{display:grid!important;grid-template-columns:minmax(0,1fr) 350px;gap:18px;align-items:start}
+.layout>.main{min-width:0}
+.layout>.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media(max-width:1040px){
+ .layout{grid-template-columns:minmax(0,1fr)!important}
+ .layout>.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){.layout>.side{grid-template-columns:minmax(0,1fr)}}
 </style>
 <script id="mv-live-tape-script">
 (()=> {
@@ -2509,7 +2518,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    const q=x.quote||{},change=Number(q.changePct),tone=Number.isFinite(change)?(change>0?'mv-live-up':change<0?'mv-live-down':'mv-live-neutral'):'mv-live-neutral';
    const changeText=Number.isFinite(change)?(change>0?'+':'')+change.toFixed(2)+'%':'Väntar på data';
    const price=q.price==null?'—':fmtPrice(Number(q.price),q.currency||'');
-   const state=q.state||'';
+   const state=x.error?'SENASTE KURS · UPPDATERING FEL':q.state||'';
    return '<div class="mv-live-row" data-symbol="'+esc(x.symbol)+'"><div class="mv-live-main"><div class="mv-live-name">'+esc(x.name||nameFor(x.symbol))+'</div><div class="mv-live-symbol">'+esc(x.label||x.symbol)+'</div></div><div><div class="mv-live-price">'+price+'</div><div class="mv-live-change '+tone+'">'+changeText+'</div><div class="mv-live-state">'+esc(state)+'</div></div><button type="button" class="mv-live-remove" data-remove="'+esc(x.symbol)+'" aria-label="Ta bort '+esc(x.symbol)+'">×</button></div>';
   }).join('');
  };
