@@ -3826,7 +3826,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 (()=>{
  const $=id=>document.getElementById(id);
  const fmt=v=>Number(v).toLocaleString('sv-SE',{maximumFractionDigits:Math.abs(v)<1?6:Math.abs(v)<100?4:2});
- let enabled=false,lastKey='',lastPlan=null;
+ let enabled=true,lastKey='',lastPlan=null;
  const families={
   trend:['EMA 20 / EMA 50 trend','Pris över / under EMA 20','Lång trend · EMA 200'],
   momentum:['RSI 14 momentum','MACD 12/26/9'],
@@ -3923,6 +3923,15 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   // If strict multi-timeframe confirmation is absent, surface a clearly labelled
   // single-timeframe technical idea when the indicator engine itself has a valid setup.
   // Never label this as MTF-confirmed and never manufacture a direction from neutral data.
+  if(!plan&&current.metrics?.atr>0){
+   const buy=Number(current.buyScore)||0,sell=Number(current.sellScore)||0,delta=Math.abs(buy-sell),side=buy>sell?'LONG':'SHORT',score=Math.max(buy,sell);
+   // A lower-confidence candidate is surfaced separately from a confirmed signal.
+   // Require a minimum directional edge; otherwise the honest result remains WAIT.
+   if(score>=50&&delta>=4){
+    const entry=last.close,risk=Math.max(Number(current.metrics.atr)*1.25,entry*.0015),stop=side==='LONG'?entry-risk:entry+risk,target=side==='LONG'?entry+2*risk:entry-2*risk;
+    if(entry>0&&stop>0&&target>0){plan={side,entry,stop,target,rr:2,atr,confirmed:false,source:'ranked-indicator-candidate',signalScore:score,oppositeScore:Math.min(buy,sell),scoreGap:delta};decision='PRELIMINÄR KANDIDAT';reasons.push('Bästa riktningen enligt indikatorpoängen just nu. Lägre bekräftelse än en full BUY/SELL-signal; invänta prisreaktion vid entry.');}
+   }
+  }
   if(!plan&&current.plan&&(current.signal==='BUY'||current.signal==='SELL')){
    const side=current.signal==='BUY'?'LONG':'SHORT',entry=Number(current.plan.entry),stop=Number(current.plan.stop),target=Number(current.plan.target2||current.plan.target1),valid=entry>0&&stop>0&&target>0&&(side==='LONG'?stop<entry&&target>entry:stop>entry&&target<entry);
    if(valid){plan={side,entry,stop,target,rr:2,atr,confirmed:false,source:'single-timeframe',signalScore:side==='LONG'?current.buyScore:current.sellScore};decision='TEKNISK IDÉ · EJ MTF-BEKRÄFTAD';reasons.push('Det valda tidsintervallet har en BUY/SELL-signal med giltiga risknivåer, men högre tidsramar bekräftar inte fullt ut. Detta är en bevakningsidé, inte en bekräftad setup.');}
@@ -3941,7 +3950,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  function renderEngine(r){
   const host=$('mvAdaptiveEngine');if(!host)return;
   if(r.error){host.innerHTML='<div class="mv-ai-empty">'+esc(r.error)+'</div>';return;}
-  const side=r.plan?.side||r.base.side,sideLabel=r.plan?'SETUP BEKRÄFTAD':side==='WAIT'?'AVVAKTA':side+' · EJ BEKRÄFTAD';
+  const side=r.plan?.side||r.base.side,sideLabel=r.plan?(r.plan.confirmed?'SETUP BEKRÄFTAD':'PRELIMINÄR TRADEIDÉ · EJ BEKRÄFTAD'):side==='WAIT'?'AVVAKTA':side+' · EJ BEKRÄFTAD';
   const tone=r.plan?'good':side==='SHORT'?'bad':'neutral';
   const mtf=r.mtf.length?r.mtf.map(x=>'<span class="mv-ai-tf '+(x.side===side&&side!=='WAIT'?'good':x.side==='WAIT'?'neutral':'bad')+'">'+x.tf+' · '+x.side+'</span>').join(''):'<span class="mv-ai-tf neutral">Högre TF · otillräcklig historik</span>';
   const fam=r.base.groups.map(g=>'<div class="mv-ai-row"><span>'+esc(g.name)+'</span><b class="'+(g.net>.15?'good':g.net<-.15?'bad':'neutral')+'">'+(g.net>.15?'LONG':g.net<-.15?'SHORT':'NEUTRAL')+'</b><small>'+Math.round(g.weight*100)+'% vikt</small></div>').join('');
@@ -3951,7 +3960,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   '<div class="mv-ai-meter"><i style="width:'+r.quality+'%"></i></div>'+
   '<div class="mv-ai-muted">Datakontroll: '+(r.validation.ok?'OK':'BLOCKERAD')+' · '+r.validation.count+' candles · '+(r.validation.warnings?.length||0)+' varningar</div>'+
   '<div class="mv-ai-grid"><section><h4>Strategikonsensus</h4>'+fam+'</section><section><h4>Multi-timeframe</h4><div class="mv-ai-tfs">'+mtf+'</div><div class="mv-ai-muted">Baserat på aktuella candles och endast tidsramar som kan aggregeras med tillräckligt underlag.</div></section></div>'+
-  (p?'<div class="mv-ai-plan"><b>'+(p.confirmed?'MTF-BEKRÄFTAD TRADEPLAN · ':'TEKNISK IDÉ · EJ MTF-BEKRÄFTAD · ')+p.side+'</b><div class="mv-ai-levels"><span>Entry <strong>'+fmt(p.entry)+'</strong></span><span>Stop <strong>'+fmt(p.stop)+'</strong></span><span>Target <strong>'+fmt(p.target)+'</strong></span><span>R:R <strong>1 : 2</strong></span></div></div>':'<div class="mv-ai-reasons"><b>Varför ingen trade?</b><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>')+
+  (p?'<div class="mv-ai-plan"><b>'+(p.confirmed?'MTF-BEKRÄFTAD TRADEPLAN · ':'PRELIMINÄR TRADEIDÉ · EJ MTF-BEKRÄFTAD · ')+p.side+'</b><div class="mv-ai-levels"><span>Entry <strong>'+fmt(p.entry)+'</strong></span><span>Stop <strong>'+fmt(p.stop)+'</strong></span><span>Target <strong>'+fmt(p.target)+'</strong></span><span>R:R <strong>1 : 2</strong></span></div></div>':'<div class="mv-ai-reasons"><b>Varför ingen trade?</b><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>')+
   '<h4>Historisk kontroll · EMA20/50 separat test</h4>'+test+
   '<div class="mv-ai-muted">'+esc(r.test.reason)+' · Senaste pris '+fmt(r.price)+'. Entry utgår från senaste candle-stängning, inte en order.</div>';
  }
@@ -3959,8 +3968,9 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  function overlayFor(p){
   const host=$('priceChart');if(!host)return false;
   let o=$('mvTradePlanOverlay');if(!o){o=document.createElement('div');o.id='mvTradePlanOverlay';o.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:20;overflow:hidden';host.appendChild(o);}o.replaceChildren();
-  const badge=document.createElement('div');badge.textContent=p.side+' · '+(selected?.[0]||'')+' · '+range+' | ENTRY '+fmt(p.entry)+' | SL '+fmt(p.stop)+' | TP '+fmt(p.target)+' | '+(p.confirmed?'MTF BEKRÄFTAD':'TEKNISK IDÉ · EJ MTF-BEKRÄFTAD');
+  const badge=document.createElement('div');badge.textContent=p.side+' · '+(selected?.[0]||'')+' · '+range+' | ENTRY '+fmt(p.entry)+' | SL '+fmt(p.stop)+' | TP '+fmt(p.target)+' | '+(p.confirmed?'MTF BEKRÄFTAD':'PRELIMINÄR IDÉ');
   badge.style.cssText='position:absolute;top:12px;left:12px;max-width:calc(100% - 24px);padding:8px 11px;border-radius:7px;background:'+(p.side==='LONG'?'#125b46':'#812c3d')+';color:white;font-size:11px;font-weight:900;box-shadow:0 3px 14px #0008;white-space:normal';o.appendChild(badge);
+  const levels=document.createElement('div');levels.textContent='ENTRY '+fmt(p.entry)+'   ·   STOP '+fmt(p.stop)+'   ·   TARGET '+fmt(p.target)+'   ·   R:R 1:2';levels.style.cssText='position:absolute;top:48px;left:12px;max-width:calc(100% - 24px);padding:7px 10px;border-radius:6px;background:rgba(9,17,29,.94);border:1px solid '+(p.side==='LONG'?'#24d6a0':'#ff657b')+';color:#eaf2ff;font-size:10px;font-weight:850;box-shadow:0 3px 12px #0008;white-space:normal';o.appendChild(levels);
   if(chartFallbackMode){
    const data=(candles||[]).slice(-120);if(data.length<2)return true;
    const rect=host.getBoundingClientRect(),height=Math.max(360,rect.height||570),top=24,bottom=62,max=Math.max(...data.map(x=>x.high)),min=Math.min(...data.map(x=>x.low)),pad=(max-min)*.08||1,hi=max+pad,low=min-pad,plotH=height-top-bottom,y=v=>top+(hi-v)/(hi-low)*plotH,ye=y(p.entry),ys=y(p.stop),yt=y(p.target);
@@ -4003,10 +4013,10 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  function install(){
   const fit=$('fitChart');if(fit&&!$('mvChartFindTrade')){const b=document.createElement('button');b.id='mvChartFindTrade';b.type='button';b.className='chartTf';b.addEventListener('click',toggle);fit.insertAdjacentElement('afterend',b);}
   const panel=$('analysisPanel');if(panel&&!$('mvAdaptiveEngine')){const box=document.createElement('section');box.id='mvAdaptiveEngine';box.className='mv-ai-engine';box.innerHTML='<div class="mv-ai-muted">Adaptive Intelligence analyserar marknadsläge, strategikonsensus och tillgängliga tidsramar när prisdata laddats.</div>';panel.appendChild(box);}
-  const btn=$('mvChartFindTrade');if(btn&&!enabled)btn.textContent='✦ Hitta trade: AV';
+  const btn=$('mvChartFindTrade');if(btn){btn.textContent=enabled?'✦ Hitta trade: PÅ · automatisk analys':'✦ Hitta trade: AV';btn.classList.toggle('active',enabled);btn.setAttribute('aria-pressed',String(enabled));}
  }
  document.addEventListener('DOMContentLoaded',install);install();
- setInterval(()=>{install();if(!Array.isArray(candles)||candles.length<100)return;const symbol=selected?.[0]||'',time=candles[candles.length-1]?.time,key=[symbol,range,time].join('|');if(key!==lastKey){const r=analyze();renderEngine(r);if(enabled)refreshPlan();lastKey=key;}},1800);
+ setInterval(()=>{install();if(!Array.isArray(candles)||candles.length<100)return;const symbol=selected?.[0]||'',time=candles[candles.length-1]?.time,key=[symbol,range,time].join('|');if(key!==lastKey){const r=analyze();renderEngine(r);if(enabled)refreshPlan();else lastKey=key;}},1800);
  window.addEventListener('resize',()=>{if(enabled&&lastPlan)requestAnimationFrame(()=>draw(lastPlan));});
  window.addEventListener('beforeunload',()=>{enabled=false;});
 })();
