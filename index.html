@@ -2258,7 +2258,8 @@ async function scanHorizonOne(row,horizon){
   const approved=!!validation.qualifies;
   const action=approved?result.action:'AVVAKTA · EJ OOS-GODKÄND';
   const reason=approved?(result.trend||'Regelbaserad teknisk analys.'):(result.trend||'Blandad trend')+' · Historiskt out-of-sample-test klarade inte kvalitetskraven. Visas som bevakning, inte köp/sälj.';
-  const snapshotBar=bars.at(-1);\n  return {ok:true,data:{id,name,market,...result,confirmed:approved,action,reason,validation,winRate:validation.winRate,provider,barsCount:bars.length,dataTimestamp:Number(snapshotBar?.time)||0,snapshotBar,horizon,snapshotKey:id+'::'+horizon,rr:Math.abs(result.target-result.entry)/Math.abs(result.entry-result.stop),strategy:horizon==='swing'?'Swing · daily':'Long-term · daily',sourceWarning:errors.join(' | ')}};
+  const snapshotBar=bars.at(-1);
+  return {ok:true,data:{id,name,market,...result,confirmed:approved,action,reason,validation,winRate:validation.winRate,provider,barsCount:bars.length,dataTimestamp:Number(snapshotBar?.time)||0,snapshotBar,horizon,snapshotKey:id+'::'+horizon,rr:Math.abs(result.target-result.entry)/Math.abs(result.entry-result.stop),strategy:horizon==='swing'?'Swing · daily':'Long-term · daily',sourceWarning:errors.join(' | ')}};
  }catch(e){
   return {ok:false,id,name,market,provider,error:String(e.message||e).slice(0,320),sourceWarning:errors.join(' | ')};
  }
