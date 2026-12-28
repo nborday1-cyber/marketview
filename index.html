@@ -667,7 +667,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
   <input id="marketSearch" type="search" placeholder="Sök företag eller ticker, t.ex. Volvo, Apple, NVDA…  (Ctrl + K)" autocomplete="off" style="flex:1;min-width:220px;background:#0e141b;border:1px solid #354354;color:#e8edf4;border-radius:6px;padding:11px 12px;font:inherit">
   <span style="font-size:11px;color:#91a0b1" id="searchCount">Sök bland företag och marknader</span>
  </div>
- <div class="quickchips"><span style="font-size:11px;color:#91a0b1;padding:6px 2px">Populära:</span><button type="button" data-pick="AAPL">Apple</button><button type="button" data-pick="NVDA">NVIDIA</button><button type="button" data-pick="VOLV_B">Volvo</button><button type="button" data-pick="INVE_B">Investor</button><button type="button" data-pick="BTCUSD">Bitcoin</button><button type="button" data-pick="NQ=F">Nasdaq 100</button><button type="button" data-pick="GC=F">Guld</button><button type="button" data-pick="CL=F">Olja</button><button type="button" data-pick="SI=F">Silver</button></div>
+ <div class="quickchips"><span style="font-size:11px;color:#91a0b1;padding:6px 2px">Populära:</span><button type="button" data-pick="AAPL">Apple</button><button type="button" data-pick="NVDA">NVIDIA</button><button type="button" data-pick="VOLV_B">Volvo</button><button type="button" data-pick="INVE_B">Investor</button><button type="button" data-pick="BTCUSD">Bitcoin</button><button type="button" data-pick="NDX">Nasdaq 100</button><button type="button" data-pick="GC=F">Guld</button><button type="button" data-pick="CL=F">Olja</button><button type="button" data-pick="SI=F">Silver</button></div>
  <div id="searchResults" style="display:none;max-height:280px;overflow:auto;margin-top:12px;border-top:1px solid #27313d"></div>
  <div class="statgrid"><div class="statbox"><small>MARKNADER</small><b>Aktier · Index · Krypto</b></div><div class="statbox"><small>SÖK PÅ</small><b>Bolagsnamn eller ticker</b></div><div class="statbox"><small>DIAGRAM</small><b>Crypto live · aktier via API</b></div></div>
 </section>
@@ -786,7 +786,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
    <button type="submit" aria-label="Spara ticker">+</button>
   </form>
   <div class="mv-live-presets">
-   <button type="button" data-mv-preset="NQ=F">US100 · NQ</button>
+   <button type="button" data-mv-preset="^NDX">NASDAQ 100 · NDX</button>
    <button type="button" data-mv-preset="^GSPC">S&amp;P 500</button>
    <button type="button" data-mv-preset="AAPL">Apple</button>
    <button type="button" data-mv-preset="NVDA">NVIDIA</button>
@@ -3755,7 +3755,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  root.dataset.ready='1';
  const KEY='mv_live_saved_symbols_v1';
  const DEFAULTS=[
-  {symbol:'NQ=F',name:'NASDAQ 100 E-mini Futures',label:'US100 · NQ'},
+  {symbol:'^NDX',name:'NASDAQ-100 Index',label:'NASDAQ 100'},
   {symbol:'^GSPC',name:'S&P 500',label:'US500'},
   {symbol:'AAPL',name:'Apple',label:'Apple'},
   {symbol:'NVDA',name:'NVIDIA',label:'NVIDIA'},
@@ -3765,9 +3765,9 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   {symbol:'VOLV-B.ST',name:'Volvo B',label:'Volvo B'},
   {symbol:'INVE-B.ST',name:'Investor B',label:'Investor B'}
  ];
- const aliases={'NAS100':'NQ=F','US100':'NQ=F','NDX':'^NDX','SPX':'^GSPC','US500':'^GSPC','OMXS30':'^OMX','VOLV_B':'VOLV-B.ST','INVE_B':'INVE-B.ST','ERIC_B':'ERIC-B.ST','HM_B':'HM-B.ST'};
- const known={'NQ=F':'NASDAQ 100 · E-mini Futures','^NDX':'NASDAQ 100 Index','^GSPC':'S&P 500','^OMX':'OMX Stockholm 30','AAPL':'Apple','NVDA':'NVIDIA','MSFT':'Microsoft','TSLA':'Tesla','AMZN':'Amazon','GOOGL':'Alphabet','META':'Meta Platforms','AVGO':'Broadcom','AMD':'AMD','NFLX':'Netflix','JPM':'JPMorgan','COIN':'Coinbase','PLTR':'Palantir','VOLV-B.ST':'Volvo B','INVE-B.ST':'Investor B','ERIC-B.ST':'Ericsson B','HM-B.ST':'H&M B','BTC-USD':'Bitcoin','ETH-USD':'Ethereum','GC=F':'Gold Futures','NQ=F':'Nasdaq Futures'};
- const readSaved=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(v)&&v.length)return v.filter(x=>x&&typeof x.symbol==='string').map(x=>(x.symbol==='^NDX'&&(x.label==='NAS100'||x.name==='NASDAQ 100'))?{...x,symbol:'NQ=F',name:'NASDAQ 100 E-mini Futures',label:'US100 · NQ'}:x).slice(0,16);}catch(e){}return DEFAULTS.slice();};
+ const aliases={'NAS100':'^NDX','US100':'^NDX','NDX':'^NDX','SPX':'^GSPC','US500':'^GSPC','OMXS30':'^OMX','VOLV_B':'VOLV-B.ST','INVE_B':'INVE-B.ST','ERIC_B':'ERIC-B.ST','HM_B':'HM-B.ST'};
+ const known={'NQ=F':'NASDAQ 100 · E-mini Futures','^NDX':'NASDAQ-100 Index','^GSPC':'S&P 500','^OMX':'OMX Stockholm 30','AAPL':'Apple','NVDA':'NVIDIA','MSFT':'Microsoft','TSLA':'Tesla','AMZN':'Amazon','GOOGL':'Alphabet','META':'Meta Platforms','AVGO':'Broadcom','AMD':'AMD','NFLX':'Netflix','JPM':'JPMorgan','COIN':'Coinbase','PLTR':'Palantir','VOLV-B.ST':'Volvo B','INVE-B.ST':'Investor B','ERIC-B.ST':'Ericsson B','HM-B.ST':'H&M B','BTC-USD':'Bitcoin','ETH-USD':'Ethereum','GC=F':'Gold Futures','NQ=F':'Nasdaq Futures'};
+ const readSaved=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(v)&&v.length)return v.filter(x=>x&&typeof x.symbol==='string') .map(x=>x.symbol==='NQ=F'&&(x.label==='US100 · NQ'||x.name==='NASDAQ 100 E-mini Futures')?{...x,symbol:'^NDX',name:'NASDAQ-100 Index',label:'NASDAQ 100'}:x).slice(0,16);}catch(e){}return DEFAULTS.slice();};
  let items=readSaved(),busy=false,timer=null;
  const rows=document.getElementById('mvLiveRows'),updated=document.getElementById('mvLiveUpdated');
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
