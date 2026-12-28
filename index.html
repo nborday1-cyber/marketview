@@ -1279,6 +1279,15 @@ async function loadSwedenSparcero(row,token){
 }
 async function loadInstrument(row,newRange=range){
  window.__mvInstrumentLoadStarted=true;
+ // A trade setup belongs to the symbol it was created for. Never carry its
+ // green/red risk-reward zones over to a different instrument.
+ const changingSymbol=!!selected&&selected[0]!==row?.[0];
+ if(changingSymbol){
+  try{window.mvChartResetTradeOverlays?.();}catch(e){console.warn('Could not reset trade overlays:',e);}
+  try{mvClearTradePlan();mvClearPositionLines();window.mvChartClearTradeLevels?.();window.mvChartClearTradeScale?.();}catch(e){}
+  const stale=document.getElementById('mvTradePlanOverlay');if(stale)stale.remove();
+  if(typeof fallbackLevels!=='undefined')fallbackLevels=[];
+ }
  const token=++loadToken;disconnect();selected=row;range=newRange;
  if(typeof mvDirectionRefresh==='function')mvDirectionRefresh(row);
  document.querySelectorAll('.chartTf').forEach(b=>b.classList.toggle('active',b.dataset.range===newRange));
@@ -4150,6 +4159,8 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   return true;
  }
  window.mvChartApplyBotPlan=applyBotPlan;
+ // Public reset used when the main chart changes instrument.
+ window.mvChartResetTradeOverlays=()=>{clear();};
  window.mvChartClearBotPlan=reason=>{clear();const message=String(reason||'Ingen strategi klarade kvalitetskraven.');const host=$('priceChart');if(host){const note=document.createElement('div');note.id='mvTradePlanOverlay';note.style.cssText='position:absolute;left:10px;right:10px;top:10px;z-index:120;pointer-events:none;padding:12px 14px;border:1px solid #d5a84c;border-radius:9px;background:rgba(35,29,17,.96);color:#fff1c8;font:700 12px/1.5 system-ui;box-shadow:0 4px 18px #0009';note.textContent='INGEN TRADE RITAD · '+message;host.appendChild(note);}const btn=$('mvChartFindTrade');if(btn){btn.textContent=enabled?'✦ Hitta trade: PÅ · avvaktar':'✦ Hitta trade: AV';btn.classList.toggle('active',enabled);btn.setAttribute('aria-pressed',String(enabled));}if(typeof window.mvChartSetStatus==='function')window.mvChartSetStatus('INGEN TRADE ÖPPNAD · '+message);};
  function toggle(){const btn=$('mvChartFindTrade');if(enabled){enabled=false;lastKey='';clear();if(btn){btn.textContent='✦ Hitta trade: AV';btn.classList.remove('active');btn.setAttribute('aria-pressed','false');}if(typeof window.mvChartSetStatus==='function')window.mvChartSetStatus('HITTA TRADE ÄR AV · Automatisk analys och graflinjer är avstängda.');const host=$('mvAdaptiveEngine');if(host)host.innerHTML='<div class="mv-ai-muted">Automatisk tradeanalys är avstängd. Slå på Hitta trade för att analysera igen.</div>';return;}enabled=true;lastKey='';clear();if(btn){btn.textContent='✦ Söker bästa strategi…';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}if(typeof window.mvRunIntelligence==='function')window.mvRunIntelligence();else refreshPlan();}
  function install(){
