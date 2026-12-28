@@ -2689,7 +2689,7 @@ function mvPaperProcess(){
    if(b.time-Number(t.createdBarTime||b.time)>3600){t.status='CANCELLED';t.exitReason='Entry ej träffad inom 60 minuter';continue;}
    const invalid=long?b.low<=t.stop:b.high>=t.stop,hit=long?b.high>=t.entry:b.low<=t.entry;
    if(invalid){t.status='CANCELLED';t.exitReason='Setup invaliderad före entry';continue;}
-   if(hit){const slip=t.entry*.0002;t.fillPrice=t.entry+(long?slip:-slip);t.entry=t.fillPrice;t.status='OPEN';t.filledAt=new Date(b.time*1000).toISOString();t.entryBarTime=b.time;}
+   if(hit){const slip=t.entry*.0002;t.fillPrice=t.entry+(long?slip:-slip);t.entry=t.fillPrice;t.status='OPEN';t.filledAt=new Date(b.time*1000).toISOString();t.entryBarTime=b.time;const stopHit=long?b.low<=t.stop:b.high>=t.stop,targetHit=long?b.high>=t.target:b.low<=t.target;if(stopHit)mvPaperClose(s,t,t.stop,targetHit?'Entry-candle träffade både stop och mål – stop först':'Stop-loss i entry-candle',b.time);else if(targetHit)mvPaperClose(s,t,t.target,'Take-profit i entry-candle',b.time);}
   }else if(t.status==='OPEN'){
    const stopHit=long?b.low<=t.stop:b.high>=t.stop,targetHit=long?b.high>=t.target:b.low<=t.target;
    if(stopHit&&targetHit)mvPaperClose(s,t,t.stop,'Stop och mål i samma candle – konservativ stop först',b.time);
