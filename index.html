@@ -2350,7 +2350,8 @@ function renderHorizonCards(){
   return score(b)-score(a)||Number(b.confirmed===true)-Number(a.confirmed===true);
  });
  const failureCount=failures.length;
- summary.textContent=rows.length?(`${rows.length} instrument med giltig analys · ${failureCount?failureCount+' datakällor/instrument kunde inte analyseras · ':''}sorterade efter teknisk styrka.`):'Inga giltiga analyser ännu. Kontrollera datakällornas status nedan.';
+ const sortLabels={score:'teknisk styrka',confirmed:'OOS-bekräftade först',rr:'högst risk/reward',long:'LONG först',short:'SHORT först',name:'namn A–Ö'};
+ summary.textContent=rows.length?(`${rows.length} instrument med giltig analys · ${failureCount?failureCount+' datafel · ':''}visar: ${sortLabels[sortMode]||sortLabels.score}.`):'Inga giltiga analyser ännu. Kontrollera datakällornas status nedan.';
  if(!rows.length){
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const detail=failures.length?`<details open style="margin-top:12px"><summary style="cursor:pointer;color:#a9c5e7">Visa exakt varför instrument saknar analys (${failures.length})</summary><div style="display:grid;gap:8px;margin-top:10px">${failures.map(x=>'<div style="padding:9px;border:1px solid rgba(255,145,162,.22);border-radius:8px"><b>'+esc(x.name)+' · '+esc(x.id)+'</b><div style="font-size:11px;color:#ffb1b8;margin-top:4px">'+esc(x.error)+'</div></div>').join('')}</div></details>`:'<div style="font-size:11px;color:#9bb0c8;margin-top:8px">Analysen körs automatiskt när sidan öppnas. Tryck på uppdatera för att köra om.</div>';
@@ -2389,7 +2390,12 @@ async function runHorizonScans(){
  finally{horizonBusy=false;if(btn)btn.disabled=false;}
 }
 document.querySelectorAll('.horizon-tab').forEach(b=>b.addEventListener('click',()=>{activeHorizon=b.dataset.horizon;document.querySelectorAll('.horizon-tab').forEach(t=>{const on=t===b;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on));});renderHorizonCards();}));
-document.getElementById('horizonSort')?.addEventListener('change',renderHorizonCards);
+const horizonSortControl=document.getElementById('horizonSort');
+if(horizonSortControl){
+ horizonSortControl.addEventListener('input',renderHorizonCards);
+ horizonSortControl.addEventListener('change',renderHorizonCards);
+ horizonSortControl.onchange=()=>renderHorizonCards();
+}
 document.getElementById('refreshHorizons')?.addEventListener('click',runHorizonScans);
 setTimeout(()=>{if(!document.hidden)runHorizonScans();},1800);
 
