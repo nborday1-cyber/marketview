@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MarketView 11.7 – Chart & Mobile Reliability</title>
+<title>MarketView 11.8 – Data & Mobile Reliability</title>
 <style>
 :root{--bg:#080c12;--panel:#101722;--panel2:#192535;--line:#253448;--muted:#91a2b8;--text:#edf3fb;--green:#19c995;--red:#f06470;--blue:#6aa9ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% -12%,#17283a 0,transparent 36%),var(--bg);color:var(--text);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -647,7 +647,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 </style>
 
 <body>
-<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">11.5</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
+<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">11.8</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
 <div id="settingsOverlay" style="display:none;position:fixed;inset:0;background:#000a;z-index:20;padding:18px;overflow:auto">
  <section class="panel" style="max-width:620px;margin:6vh auto;padding:20px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div class="sectiontitle">Anslut marknadsdata</div><div class="sectiondesc">API-nycklar sparas endast lokalt i den här webbläsaren.</div></div><button id="closeSettings" type="button">Stäng</button></div>
@@ -1093,8 +1093,17 @@ function yahooRange(r){return r==='1m'?'5d':r==='5m'||r==='15m'?'1mo':r==='1h'||
 function normalizeYahoo(json){
  const result=json?.chart?.result?.[0];if(!result)throw new Error(json?.chart?.error?.description||'Yahoo Finance returnerade ingen data.');
  const q=result.indicators?.quote?.[0],times=result.timestamp||[];
- return times.map((t,i)=>({time:t,open:+q.open[i],high:+q.high[i],low:+q.low[i],close:+q.close[i],volume:+(q.volume?.[i]||0)}))
- .filter(c=>Number.isFinite(c.open)&&Number.isFinite(c.high)&&Number.isFinite(c.low)&&Number.isFinite(c.close));
+ if(!q||!Array.isArray(times)||!times.length)throw new Error('Yahoo Finance returnerade inga tidsstämplade candles.');
+ const rows=times.map((t,i)=>{
+  const o=q.open?.[i],h=q.high?.[i],l=q.low?.[i],c=q.close?.[i],v=q.volume?.[i];
+  if(o==null||h==null||l==null||c==null)return null;
+  const candle={time:Number(t),open:Number(o),high:Number(h),low:Number(l),close:Number(c),volume:v==null?0:Number(v)};
+  if(!Number.isFinite(candle.time)||![candle.open,candle.high,candle.low,candle.close,candle.volume].every(Number.isFinite))return null;
+  if(candle.low>candle.high||candle.open<=0||candle.close<=0||candle.low<=0)return null;
+  return candle;
+ }).filter(Boolean).sort((a,b)=>a.time-b.time);
+ const unique=[];for(const candle of rows){if(unique.length&&unique[unique.length-1].time===candle.time)unique[unique.length-1]=candle;else unique.push(candle);}
+ return unique;
 }
 async function loadYahoo(row,newRange,token){
  const ticker=yahooMap[row[0]]||row[0];
@@ -1110,7 +1119,10 @@ async function loadYahoo(row,newRange,token){
  if(!res.ok)throw new Error(body.error||('Dataproxyn svarade HTTP '+res.status+'.'));
  const raw=normalizeYahoo(body);if(token!==loadToken)return;
  if(!raw.length)throw new Error('Ingen candledata tillgänglig för '+ticker+' på valt tidsintervall.');
- candles=raw.slice(-500);drawCandles(candles);
+ candles=raw.slice(-500);
+ if(newRange==='4h')candles=aggregateCandles(candles,14400);
+ if(candles.length<2)throw new Error('För få giltiga candles för att rita grafen ('+candles.length+').');
+ drawCandles(candles);
  const isIndex=row[2]==='INDEX'||row[2]==='RATES',isSweden=marketKind(row)==='sweden';
  document.getElementById('chartSubtitle').textContent=(isIndex?'Index':'Yahoo Finance')+' · '+ticker+' · '+candles.length+' candles';
  document.getElementById('dataBadge').textContent=isSweden?'FÖRDRÖJD / OKÄND':'HISTORIK / OKÄND';
@@ -3975,7 +3987,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 })();
 </script>
 
-<style id="mv-mobile-reliability-v117">
+<style id="mv-mobile-reliability-v118">
 #priceChart{min-width:0;max-width:100%;overflow:hidden}#priceChart canvas{display:block;max-width:100%}.chartbox{min-width:0;max-width:100%;overflow:hidden}
 .strategy-bar{display:flex;flex-wrap:wrap;gap:7px;min-width:0}.strategy-filter{min-width:0;max-width:100%;white-space:normal;line-height:1.25}
 @media(max-width:760px){
