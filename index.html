@@ -2461,6 +2461,13 @@ function mvBotBuildPanel(){
  '<details class="mv-bot-help"><summary>Hur fungerar botten?</summary><p>Först kontrolleras att prisdata är tillräckligt färsk. Sedan vägs trend, momentum och marknadsstruktur samman. Till sist jämförs strategier på träningsdata, valideringsdata och en separat senare testperiod.</p><p>En setup visas bara när den tekniska signalen, tidsramarna och det historiska testet ger tillräckligt stöd. Ett bra historiskt test garanterar inte att nästa trade blir lönsam.</p><p>Starta alltid med paper trading. MarketView skickar inga order och botten kan inte garantera en viss vinstprocent.</p></details>';
  return panel;
 }
+function mvDirectionTrimCalendar(rows,kind){
+ const d=(rows||[]).slice().sort((a,b)=>a.time-b.time),last=d[d.length-1];if(!last)return d;
+ const date=new Date(last.time*1000);let end;
+ if(kind==='week'){const day=(date.getUTCDay()+6)%7;const monday=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()-day);end=monday/1000+7*86400;}
+ else end=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,1)/1000;
+ if(end>Date.now()/1000)d.pop();return d;
+}
 function mvDirectionGroup(rows,kind){
  const map=new Map();
  for(const c of rows||[]){
@@ -2572,7 +2579,7 @@ async function mvDirectionRefresh(row=selected){
    ]);
    if(token!==mvDirectionToken||selected?.[0]!==row[0])return [];
    const oneBars=mvDirectionTrimOpenBar(one.bars||[],60),fiveBars=mvDirectionTrimOpenBar(five.bars||[],300),hourBars=mvDirectionTrimOpenBar(hour.bars||[],3600),dayBars=mvDirectionTrimOpenBar(day.bars||[],86400);
-   const sets={'1m':oneBars,'5m':fiveBars,'15m':aggregateCandles(fiveBars,900),'1h':hourBars,'4h':aggregateCandles(hourBars,14400),'1d':dayBars,'1w':mvDirectionTrimOpenBar(mvDirectionGroup(dayBars,'week'),604800),'1mo':mvDirectionTrimOpenBar(mvDirectionGroup(dayBars,'month'),2678400)};
+   const sets={'1m':oneBars,'5m':fiveBars,'15m':aggregateCandles(fiveBars,900),'1h':hourBars,'4h':aggregateCandles(hourBars,14400),'1d':dayBars,'1w':mvDirectionTrimCalendar(mvDirectionGroup(dayBars,'week'),'week'),'1mo':mvDirectionTrimCalendar(mvDirectionGroup(dayBars,'month'),'month')};
    const errors={'1m':one.error,'5m':five.error,'15m':five.error,'1h':hour.error,'4h':hour.error,'1d':day.error,'1w':day.error,'1mo':day.error};
    const items=MV_DIRECTION_TFS.map(def=>{
     const bars=sets[def.key]||[],last=bars[bars.length-1],age=last?(Date.now()/1000-last.time)/60:Infinity;
@@ -2606,13 +2613,25 @@ function mvBotRenderJournal(){
 }
 function mvBotRenderResult(result){
  const host=document.getElementById('mvBotResult');if(!host)return;
+ if(result.wait)mvBotLatestPlan=null;
  if(result.wait){host.innerHTML='<div class="mv-bot-verdict wait"><span>⌛ AVVAKTA</span><b>'+mvIndEsc(result.title)+'</b><p>'+mvIndEsc(result.reason)+'</p><div class="mv-bot-next-step">Nästa steg: vänta på tydligare signaler eller kontrollera igen när ny data har kommit.</div></div>';return;}
  const p=result.plan;mvBotLatestPlan=p;
  host.innerHTML='<div class="mv-bot-verdict ready"><span>SIMULERAT FÖRSLAG · '+(p.side==='BUY'?'LONG':'SHORT')+'</span><b>'+mvIndEsc(p.symbol)+' · '+(p.side==='BUY'?'Köpscenario':'Säljsenario')+'</b><p>Försiktig modell: '+mvIndEsc(p.strategy)+' · teknisk styrka '+p.score+'/100 · tidsramar bekräftade '+p.alignment+'/'+p.availableFrames+'.</p>'+
  '<div class="mv-bot-levels"><div><small>Entry-idé</small><b>'+mvIndFmt(p.entry)+'</b></div><div><small>Stop loss</small><b>'+mvIndFmt(p.stop)+'</b></div><div><small>Take profit</small><b>'+mvIndFmt(p.target)+'</b></div><div><small>Risk / reward</small><b>1 : 2</b></div></div>'+
- '<div class="mv-bot-levels"><div><small>Historisk träff i test</small><b>'+p.testWin.toFixed(1)+'% · n='+p.testN+'</b></div><div><small>Profit factor i test</small><b>'+p.testPF.toFixed(2)+'</b></div><div><small>Förväntan i test</small><b>'+p.expectancy.toFixed(3)+'%</b></div><div><small>Risk i kronor</small><b>'+(p.riskCash==null?'Ange kapital':p.riskCash.toLocaleString('sv-SE',{maximumFractionDigits:0})+' kr')+'</b></div></div>'+
+ '<div class="mv-bot-levels"><div><small>Historisk träff i test</small><b>'+p.testWin.toFixed(1)+'% · n='+p.testN+'</b></div><div><small>Profit factor i test</small><b>'+p.testPF.toFixed(2)+'</b></div><div><small>Förväntan i test</small><b>'+p.expectancy.toFixed(3)+'%</b></div><div><small>Simulerad riskbudget</small><b>'+(p.riskCash==null?'Ange kapital':p.riskCash.toLocaleString('sv-SE',{maximumFractionDigits:0})+' (kontoenhet)')+'</b></div></div>'+
  '<p class="mv-bot-warning">Historiska testresultat är inte en prognos. Entry/stop/target är endast en simulering, inte en order. Kontrollera alltid spread, datakvalitet och kontraktsstorlek.</p><button id="mvBotSavePaper" type="button">＋ Spara som paper trade</button>';
  document.getElementById('mvBotSavePaper')?.addEventListener('click',mvBotSavePaper);
+}
+function mvBotCurrentStrategySide(bars,id){
+ const n=bars?.length;if(!n||n<60)return 0;const c=bars.map(x=>x.close),last=bars[n-1],prev=bars[n-2];
+ const e20=intelEMA(c,20),e50=intelEMA(c,50);
+ if(id==='ema'){const a=e20[n-2]-e50[n-2],b=e20[n-1]-e50[n-1];return a*b<0?(b>0?1:-1):0;}
+ if(id==='rsi'){
+  const rsiAt=index=>{if(index<14)return 50;let up=0,down=0;for(let i=index-13;i<=index;i++){const d=c[i]-c[i-1];if(d>0)up+=d;else down-=d;}return down===0?100:100-100/(1+(up/14)/(down/14));};
+  const before=rsiAt(n-2),now=rsiAt(n-1);return before<30&&now>=30?1:before>70&&now<=70?-1:0;
+ }
+ if(id==='breakout'){const prior=bars.slice(-21,-1),hi=Math.max(...prior.map(x=>x.high)),lo=Math.min(...prior.map(x=>x.low));return last.close>hi?1:last.close<lo?-1:0;}
+ return 0;
 }
 function mvBotRun(){
  if(mvBotBusy)return;
@@ -2622,21 +2641,18 @@ function mvBotRun(){
  const profiles={safe:{label:'Försiktig',minScore:80,minFrames:3,riskPct:.25},balanced:{label:'Balanserad',minScore:75,minFrames:2,riskPct:.5},active:{label:'Aktiv',minScore:70,minFrames:2,riskPct:.75}},cfg=profiles[profile];
  mvBotBusy=true;if(button){button.disabled=true;button.textContent='Analyserar…';}
  mvBotRenderResult({wait:true,title:'Botten kontrollerar marknaden',reason:'Kontrollerar indikatorer, flera tidsramar och strategiernas separata historiska test.'});
- Promise.resolve().then(async()=>{
-  let frameItems=mvDirectionLastItems;
-  if(!frameItems.length||frameItems.every(x=>!x.data))frameItems=await mvDirectionRefresh(selected);
-  if(selected?.[0]!==rowSymbol)return;
- }).catch(()=>{});
  const rowSymbol=selected?.[0];
  (async()=>{
   try{
    let frames=mvDirectionLastItems;
    if(!frames.length||frames.every(x=>!x.data))frames=await mvDirectionRefresh(selected);
-   const current=selected?.[0]===rowSymbol,chartBars=range==='4h'?aggregateCandles(candles,14400):candles;
+   const current=selected?.[0]===rowSymbol,rawBars=range==='4h'?aggregateCandles(candles,14400):candles,seconds=({'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400})[range]||3600,chartBars=mvDirectionTrimOpenBar(rawBars,seconds);
    if(!current)return;
    const technical=mvIndAnalyze(chartBars,range==='4h'?'1h':range),engine=runTradingIntelligence(chartBars,window.marketViewIntelNews||[]);
    if(!technical||technical.signal==='NO_DATA'){mvBotRenderResult({wait:true,title:'Datakontrollen stoppade analysen',reason:technical?.quality||'Tekniska data saknas eller är för gamla.'});return;}
    if(!engine.ready||!engine.strategy){mvBotRenderResult({wait:true,title:'Ingen strategi klarade testet',reason:engine.message+' '+(engine.why||[]).join(' ')});return;}
+   const strategySide=mvBotCurrentStrategySide(chartBars,engine.strategy.id),wantedSide=technical.signal==='BUY'?1:technical.signal==='SELL'?-1:0;
+   if(!strategySide||strategySide!==wantedSide){mvBotRenderResult({wait:true,title:'Den testade strategin har ingen bekräftad trigger',reason:'Strategin som klarade historiktestet har ingen ny, stängd entry-trigger i samma riktning som den tekniska signalen. Botten avstår.'});return;}
    if(!['BUY','SELL'].includes(technical.signal)){mvBotRenderResult({wait:true,title:'Ingen tydlig entry-signal',reason:'Trend och momentum ger inte en tillräckligt stark BUY- eller SELL-signal på '+range+'. Botten väntar hellre än chansar.'});return;}
    const score=technical.signal==='BUY'?technical.buyScore:technical.sellScore;
    if(score<cfg.minScore){mvBotRenderResult({wait:true,title:'Signalen är för svag för vald risknivå',reason:'Teknisk styrka är '+score+'/100. '+cfg.label+' kräver minst '+cfg.minScore+'/100.'});return;}
