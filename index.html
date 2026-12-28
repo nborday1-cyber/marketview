@@ -335,7 +335,7 @@ table{max-width:100%}
 </style>
 </head>
 <body>
-<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">10.14</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
+<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">10.19</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
 <div id="settingsOverlay" style="display:none;position:fixed;inset:0;background:#000a;z-index:20;padding:18px;overflow:auto">
  <section class="panel" style="max-width:620px;margin:6vh auto;padding:20px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div class="sectiontitle">Anslut marknadsdata</div><div class="sectiondesc">API-nycklar sparas endast lokalt i den här webbläsaren.</div></div><button id="closeSettings" type="button">Stäng</button></div>
@@ -694,6 +694,15 @@ async function fetchAlpacaScannerBars(symbol){
  const key=alpacaKey(),secret=alpacaSecret();if(!key||!secret)throw new Error('Alpaca API-nycklar saknas.');
  const start=new Date(Date.now()-30*86400000).toISOString();
  const url='https://data.alpaca.markets/v2/stocks/'+encodeURIComponent(symbol)+'/bars?timeframe=5Min&start='+encodeURIComponent(start)+'&limit=10000&feed=iex&sort=asc';
+ const response=await fetch(url,{headers:{'APCA-API-KEY-ID':key,'APCA-API-SECRET-KEY':secret},cache:'no-store'});
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(payload.message||'Alpaca HTTP '+response.status);
+ return (payload.bars||[]).map(b=>({time:Math.floor(Date.parse(b.t)/1000),open:Number(b.o),high:Number(b.h),low:Number(b.l),close:Number(b.c),volume:Number(b.v||0)})).filter(b=>Number.isFinite(b.time)&&Number.isFinite(b.close));
+}
+async function fetchAlpacaDailyBars(symbol,days=1825){
+ const key=alpacaKey(),secret=alpacaSecret();if(!key||!secret)throw new Error('Alpaca API-nycklar saknas.');
+ const start=new Date(Date.now()-days*86400000).toISOString();
+ const url='https://data.alpaca.markets/v2/stocks/'+encodeURIComponent(symbol)+'/bars?timeframe=1Day&start='+encodeURIComponent(start)+'&limit=10000&feed=iex&sort=asc';
  const response=await fetch(url,{headers:{'APCA-API-KEY-ID':key,'APCA-API-SECRET-KEY':secret},cache:'no-store'});
  const payload=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(payload.message||'Alpaca HTTP '+response.status);
@@ -1691,6 +1700,8 @@ async function scanHorizonOne(row,horizon){
   let bars=[];
   if(massiveProductForSymbol[row[0]]&&massiveKey()){
    const p=await fetchMassiveFuturesBars(massiveProductForSymbol[row[0]],'1session',horizon==='swing'?365:1200);bars=p.bars;
+  }else if(['QQQ','GLD'].includes(row[0])&&alpacaKey()&&alpacaSecret()){
+   bars=await fetchAlpacaDailyBars(row[0],horizon==='swing'?365:1825);
   }else{
    const ticker=yahooMap[row[0]]||row[0],range=horizon==='swing'?'1y':'5y';
    const res=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+range+'&interval=1d&includePrePost=false',{cache:'no-store'});
@@ -2391,7 +2402,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 }
 </style>
 <style id="mv-market-quality-v3">
-.workspace-tabs{grid-template-columns:repeat(8,minmax(0,1fr))}
+.workspace-tabs{grid-template-columns:repeat(7,minmax(0,1fr))}
 @media(max-width:1120px){.workspace-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #marketScanner .scan-card{border-radius:15px}
 #stockRecommendations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;padding:17px}
