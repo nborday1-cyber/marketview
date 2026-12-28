@@ -403,7 +403,13 @@ table{max-width:100%}
 #runAnalysis{display:none!important}#tradeSignalsToggle{display:none!important}
 @media(max-width:640px){#mvChartInsight{top:52px;width:calc(100% - 24px)}#mvChartInsight .mv-ci-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
-</head>
+<style id="mv-chart-clean-interactive-details">
+#mvChartInsight .mv-ci-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:10px}
+#mvChartInsight .mv-ci-checks>div{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:7px;border-radius:7px;background:#0b1b2c;border:1px solid #263d55;font-size:10px}
+#mvChartInsight .mv-ci-checks small{grid-column:1/-1;color:#8fa7c1;line-height:1.35}
+.mv-ci-good{color:#65e1b4}.mv-ci-bad{color:#ff8798}.mv-ci-neutral{color:#e2c47d}
+@media(max-width:640px){#mvChartInsight .mv-ci-checks{grid-template-columns:1fr}}
+</style></head>
 <style id="mv-10-23-premium-beginner">
 :root{--mv-cyan:#69e6ef;--mv-violet:#9b8cff;--mv-gold:#e9c987;--mv-glass:rgba(9,18,33,.88)}
 body{background:radial-gradient(ellipse at 12% -8%,rgba(44,134,182,.24),transparent 38%),radial-gradient(ellipse at 92% 10%,rgba(126,88,189,.18),transparent 34%),linear-gradient(145deg,#050914,#071426 50%,#060b18)!important;background-attachment:fixed!important}
@@ -836,7 +842,7 @@ async function loadCrypto(row,newRange=range){
   status('Datakälla: '+result.base.replace('https://','')+' · senaste pris: '+fmt(last.close)+' USDT · senaste candle '+(pct>=0?'+':'')+pct.toFixed(2)+'% · dra för att panorera, scrolla för zoom');
   document.getElementById('analysisOutput').textContent='Live candles är inlästa. Tryck på Teknisk analys för att rita ut möjliga likviditetsnivåer och scenarier.';
   document.getElementById('analysisBadge').textContent='REDO';
-  renderAnalysis();
+  /* teknisk analys visas först när användaren begär den */
   connectStream(pair,interval,token);
  }catch(err){
   if(token!==loadToken)return;
@@ -975,7 +981,7 @@ async function loadYahoo(row,newRange,token){
  document.getElementById('dataBadge').textContent=isSweden?'FÖRDRÖJD / OKÄND':'HISTORIK / OKÄND';
  status('Senaste datapunkt: '+new Date(candles[candles.length-1].time*1000).toLocaleString('sv-SE')+' · Yahoo Finance reservkälla. Uppdateringsfrekvens och fördröjning garanteras inte.');
  document.getElementById('analysisBadge').textContent='REDO';
- renderAnalysis();
+ /* teknisk analys visas först när användaren begär den */
 }
 function aggregateCandles(data,seconds){
  const out=[];
@@ -1023,7 +1029,7 @@ async function loadAlpaca(row,newRange,token){
  document.getElementById('dataBadge').textContent='IEX DATA';
  document.getElementById('analysisBadge').textContent='REDO';
  document.getElementById('analysisOutput').textContent='Historiska candles från Alpaca IEX är inlästa. Ansluter till IEX WebSocket för liveuppdateringar.';
- renderAnalysis();
+ /* teknisk analys visas först när användaren begär den */
  connectAlpaca(row[0],tf,token);
 }
 function connectAlpaca(symbol,timeframe,token){
@@ -1059,12 +1065,12 @@ async function loadSwedenSparcero(row,token){
  const json=await res.json();if(token!==loadToken)return;
  const sec=json.SEK||{},bars=Object.entries(sec).map(([date,b])=>({time:Math.floor(new Date(date+'T00:00:00Z').getTime()/1000),open:+b.o,high:+b.h,low:+b.l,close:+b.c,volume:+b.v})).filter(c=>Number.isFinite(c.close)).sort((a,b)=>a.time-b.time);
  if(!bars.length)throw new Error('Sparcero returnerade ingen historik.');
- candles=bars.slice(-500);drawCandles(candles);renderAnalysis();
+ candles=bars.slice(-500);drawCandles(candles);/* teknisk analys visas först när användaren begär den */
  document.getElementById('chartSubtitle').textContent='Sparcero · Nasdaq Stockholm · dagsdata, minst 15 min fördröjd';
  document.getElementById('dataBadge').textContent='FÖRDRÖJD';
  document.getElementById('analysisBadge').textContent='REDO';
  document.getElementById('analysisOutput').textContent='Svensk dagsdata är inläst. Denna kostnadsfria datakälla är inte en realtidsfeed och visar dagsstaplar.';
- renderAnalysis();
+ /* teknisk analys visas först när användaren begär den */
 }
 async function loadInstrument(row,newRange=range){
  const token=++loadToken;disconnect();selected=row;range=newRange;
@@ -1086,7 +1092,7 @@ async function loadInstrument(row,newRange=range){
    document.getElementById('chartSubtitle').textContent='Massive Futures · '+payload.contract+' · '+candles.length+' candles';
    document.getElementById('dataBadge').textContent=payload.liquidityVerified?'MASSIVE · VOLYMVAL':'MASSIVE · EXPIRY-FALLBACK';
    status('Senaste candle '+new Date(candles.at(-1).time*1000).toLocaleString('sv-SE')+' · datalagg '+payload.ageMinutes.toFixed(1)+' min · kontrakt '+payload.contract+'.');
-   document.getElementById('analysisBadge').textContent='REDO';renderAnalysis();return;
+   document.getElementById('analysisBadge').textContent='REDO';/* teknisk analys visas först när användaren begär den */return;
   }
   if(marketKind(row)==='us'&&alpacaKey()&&alpacaSecret()){
    try{await loadAlpaca(row,newRange,token);return;}catch(alpacaErr){console.warn(alpacaErr);}
@@ -2004,7 +2010,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 search.addEventListener('keydown',e=>{if(e.key==='Enter'){let row=catalog.find(r=>r.join(' ').toLowerCase().includes(search.value.trim().toLowerCase()));if(row){loadInstrument(row);results.style.display='none';}}});
 document.querySelectorAll('.chartTf').forEach(b=>b.onclick=()=>loadInstrument(selected,b.dataset.range));
 document.getElementById('fitChart').onclick=()=>{if(chart){chart.timeScale().fitContent();chart.priceScale('right').applyOptions({autoScale:true});requestAnimationFrame(mvRenderTradePlan);}else if(chartFallbackMode)drawCanvasFallback(candles);};
-document.getElementById('runAnalysis').onclick=()=>{renderAnalysis();document.getElementById('analysisPanel')?.scrollIntoView({behavior:'smooth',block:'start'});};
+document.getElementById('runAnalysis').onclick=()=>{/* teknisk analys visas först när användaren begär den */document.getElementById('analysisPanel')?.scrollIntoView({behavior:'smooth',block:'start'});};
 document.getElementById('tradeSignalsToggle').onclick=()=>{tradeSignalsEnabled=!tradeSignalsEnabled;applyTradeSignalOverlay();};
 mvInitTools();
 
@@ -3659,7 +3665,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   if(idea.error){panel.innerHTML='<button class="mv-ci-close" type="button" aria-label="Stäng">×</button><b>'+mode.toUpperCase()+'</b><p>'+idea.error+'</p>';$('mvChartInsight').querySelector('.mv-ci-close').onclick=()=>panel.hidden=true;return;}
   const a=idea.a,m=a.metrics||{},isLong=idea.side==='LONG',fmt=money;
   const metric=(label,value)=>'<div class="mv-ci-level"><small>'+label+'</small><b>'+value+'</b></div>';
-  const technical='<div class="mv-ci-reason"><b>Teknisk bild:</b> '+(m.ema20>m.ema50?'EMA20 över EMA50 – positiv trendstruktur.':'EMA20 under/kring EMA50 – svagare trendstruktur.')+' RSI '+(m.rsi??0).toFixed(1)+', MACD '+(m.macd>=0?'positiv':'negativ')+', ADX '+(m.adx==null?'saknas':m.adx.toFixed(1))+'.</div>';
+  const technical='<div class="mv-ci-reason"><b>Teknisk bild:</b> '+(m.ema20>m.ema50?'EMA20 över EMA50 – positiv trendstruktur.':'EMA20 under/kring EMA50 – svagare trendstruktur.')+' RSI '+(m.rsi??0).toFixed(1)+', MACD '+(m.macd>=0?'positiv':'negativ')+', ADX '+(m.adx==null?'saknas':m.adx.toFixed(1))+'.</div>'+(mode==='analysis'?'<div class="mv-ci-checks">'+(a.checks||[]).map(x=>'<div><span>'+x.name+'</span><b class="'+(x.buy===true?'mv-ci-good':x.sell===true?'mv-ci-bad':'mv-ci-neutral')+'">'+(x.buy===true?'LONG ✓':x.sell===true?'SHORT ✓':'NEUTRAL')+'</b><small>'+x.detail+'</small></div>').join('')+'</div>':'');
   const trade='<div class="mv-ci-reason">'+(idea.candidate?(isLong?'LONG-kandidaten':'SHORT-kandidaten')+' har starkare tekniskt stöd på den valda tidsramen. Detta är ett potentiellt scenario, inte en garanti.':'Marknaden lutar '+(isLong?'uppåt':'nedåt')+', men signalen är inte tillräckligt tydlig för att klassas som en stark setup. Nivåerna är endast ett bevakningsscenario.')+'</div>';
   const action=mode==='trade'?(idea.candidate?'<button type="button" id="mvChartApplyPlan">Markera LONG/SHORT på grafen</button>':'<span class="mv-ci-sub">Ingen tillräckligt stark setup just nu – avvakta hellre än att tvinga fram en trade.</span>'):technical;
   panel.innerHTML='<div class="mv-ci-head"><div><b>'+(mode==='trade'?'POTENTIELL TRADE':'TEKNISK ANALYS')+' · '+symbol+'</b><small>'+name+' · '+range+' · stängd candle '+new Date(idea.barTime*1000).toLocaleString('sv-SE')+'</small></div><button class="mv-ci-close" type="button" aria-label="Stäng">×</button></div>'+
