@@ -10,7 +10,7 @@ export default async function handler(req, res) {
   const rangeDays = Math.min(1200, Math.max(2, Number(body.rangeDays) || 45));
   if (!apiKey) return res.status(400).json({ error: "Ange en Massive API-nyckel under Datakällor." });
   if (!["NQ", "GC"].includes(product)) return res.status(400).json({ error: "Endast NQ (Nasdaq-100) och GC (guld) stöds här." });
-  if (!["5min", "1session"].includes(resolution)) return res.status(400).json({ error: "Ogiltig upplösning." });
+  if (!["1min", "5min", "15min", "1hour", "1session"].includes(resolution)) return res.status(400).json({ error: "Ogiltig upplösning." });
 
   const base = "https://api.massive.com/futures/v1";
   const today = new Date().toISOString().slice(0, 10);
@@ -83,7 +83,7 @@ export default async function handler(req, res) {
     const barsUrl = new URL(base + "/aggs/" + encodeURIComponent(chosen.ticker));
     barsUrl.searchParams.set("resolution", resolution);
     barsUrl.searchParams.set("window_start.gte", from);
-    barsUrl.searchParams.set("limit", resolution === "5min" ? "10000" : "2000");
+    barsUrl.searchParams.set("limit", ["1min", "5min", "15min", "1hour"].includes(resolution) ? "10000" : "2000");
     barsUrl.searchParams.set("sort", "window_start.asc");
     barsUrl.searchParams.set("apiKey", apiKey);
     const barsData = await getJson(barsUrl.toString());
