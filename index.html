@@ -4228,3 +4228,104 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid #5de1c0!important;outline-offset:2px!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
+
+<style id="mv-quality-upgrade-v12">
+:root{--mv-focus:#72dcff}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,[tabindex="0"]:focus-visible{outline:2px solid var(--mv-focus)!important;outline-offset:3px!important}
+@media(max-width:760px){
+ nav.workspace-tabs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;padding:8px!important;overflow:visible!important;white-space:normal!important;position:sticky!important;top:62px!important;z-index:30!important}
+ nav.workspace-tabs>.workspace-tab{display:flex!important;justify-content:center!important;align-items:center!important;min-width:0!important;width:100%!important;max-width:none!important;height:auto!important;min-height:44px!important;padding:7px 5px!important;text-align:center!important;white-space:normal!important;line-height:1.2!important;font-size:11px!important}
+ .workspace-pane{min-width:0!important;overflow:visible}
+ .workspace-pane .panel,.workspace-pane .intel-card{min-width:0}
+ .chartbox{height:420px!important}
+}
+@media(max-width:390px){nav.workspace-tabs{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.mv-risk-guard{margin:12px 0;padding:14px;border:1px solid rgba(255,190,92,.3);border-radius:12px;background:linear-gradient(135deg,rgba(86,57,20,.18),rgba(9,20,36,.65))}
+.mv-risk-guard h4{margin:0 0 6px;font-size:14px}.mv-risk-guard p{margin:0;color:#aabbd0;font-size:11px;line-height:1.55}
+.mv-risk-guard-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.mv-risk-guard-grid label{display:grid;gap:5px;color:#aabbd0;font-size:10px}
+.mv-risk-guard-grid input{width:100%;min-width:0;padding:9px;border-radius:8px;border:1px solid #38516d;background:#071426;color:#eef6ff}
+.mv-risk-guard-status{margin-top:10px;padding:9px;border-radius:8px;background:rgba(3,12,24,.6);font-size:11px;color:#c6d6e8;line-height:1.5}
+.mv-data-age{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid rgba(116,164,205,.24);border-radius:7px;background:rgba(7,18,33,.6);font-size:10px;color:#a8bed6}
+.mv-data-age.stale{color:#ffd18a;border-color:rgba(255,190,92,.45)}
+.mv-data-age.bad{color:#ff9eaa;border-color:rgba(255,110,130,.45)}
+.mv-glossary{margin:12px 0;padding:14px;border:1px solid rgba(105,157,205,.2);border-radius:12px;background:rgba(6,17,32,.55)}
+.mv-glossary summary{cursor:pointer;font-weight:750;color:#d9eaff}
+.mv-glossary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.mv-glossary-item{padding:10px;border:1px solid rgba(105,157,205,.16);border-radius:9px;background:rgba(15,32,52,.55)}
+.mv-glossary-item b{display:block;font-size:11px;color:#dff0ff}.mv-glossary-item span{display:block;margin-top:4px;font-size:10px;color:#9eb3ca;line-height:1.5}
+.mv-honesty-note{margin:10px 0;padding:10px 12px;border-left:3px solid #d6ad61;background:rgba(98,72,29,.13);color:#c6d3e2;font-size:11px;line-height:1.6}
+@media(max-width:560px){.mv-risk-guard-grid,.mv-glossary-grid{grid-template-columns:1fr}}
+</style>
+<script id="mv-quality-upgrade-v12">
+(()=> {
+ const $=id=>document.getElementById(id);
+ const safeNum=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function installNavigation(){
+  const nav=document.querySelector('nav.workspace-tabs');
+  if(nav){nav.setAttribute('aria-label','Huvudnavigering');nav.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-controls','workspace-'+b.dataset.tab);b.setAttribute('aria-current',b.classList.contains('active')?'page':'false');});}
+  document.querySelectorAll('.workspace-pane').forEach(p=>{if(!p.id)p.id='workspace-'+p.dataset.pane;p.setAttribute('aria-label',({overview:'Översikt',signals:'Signaler och idéer',auto:'Auto Trading',analysis:'Analys',intelligence:'Intelligence',watch:'Bevakning'})[p.dataset.pane]||p.dataset.pane);});
+  if(nav&&!nav.dataset.mvAriaBound){nav.dataset.mvAriaBound='1';nav.addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;requestAnimationFrame(()=>{nav.querySelectorAll('[data-tab]').forEach(x=>{x.setAttribute('aria-current',x.classList.contains('active')?'page':'false');});});});}
+ }
+ function addGlossary(){
+  const host=$('intelligenceContent');if(!host||$('mvStrategyGlossary'))return;
+  const d=document.createElement('details');d.id='mvStrategyGlossary';d.className='mv-glossary';
+  d.innerHTML='<summary>Strategiguide · vad mäter indikatorerna och vad betyder siffrorna?</summary><div class="mv-glossary-grid">'+[
+   ['EMA 20 / 50 / 200','Exponentiella glidande medelvärden. Visar kort, medellång och lång trend; de förutspår inte priset.'],
+   ['RSI 14','Momentumindikator 0–100. Höga/låga värden är inte automatiskt köp- eller säljsignaler.'],
+   ['MACD','Skillnaden mellan två glidande medelvärden. Används för momentum och trendförändring.'],
+   ['ADX','Mäter trendstyrka, inte riktning. Riktningen måste bedömas separat.'],
+   ['ATR','Genomsnittlig sann prisrörelse. Används för att skala stop-avstånd efter volatilitet.'],
+   ['VWAP','Volymviktat genomsnittspris. Kräver meningsfull volymdata; saknad volym ska inte ersättas med påhittad VWAP.'],
+   ['Entry / Stop / Target','Referensnivå, nivån där idén ogiltigförklaras och ett möjligt vinstmål. De är scenarion, inte order.'],
+   ['R:R','Förhållandet mellan möjlig vinst och planerad risk. Tar inte hänsyn till sannolikheten att nå målet.'],
+   ['Teknisk styrka 0–100','En intern rangordningspoäng, inte en procentsats eller sannolikhet för vinst.'],
+   ['Win rate / Profit factor','Historisk andel vinnande trades respektive bruttoresultat för vinster dividerat med bruttoförlust. Beror på testperiod och antaganden.']
+  ].map(x=>'<div class="mv-glossary-item"><b>'+x[0]+'</b><span>'+x[1]+'</span></div>').join('')+'</div><p class="mv-honesty-note">MarketView visar regelbaserade scenarier och paper trading. Historisk träffandel, teknisk poäng och backtest är inte prognoser eller garantier. Kontrollera alltid datakälla, tidsstämpel, avgifter och risk.</p>';
+  host.appendChild(d);
+ }
+ function installPaperRiskGuard(){
+  const arena=$('mvPaperArena'),open=$('mvPaperOpen');if(!arena||!open||$('mvRiskGuard'))return;
+  const box=document.createElement('section');box.id='mvRiskGuard';box.className='mv-risk-guard';
+  box.innerHTML='<h4>Skyddsräcken för paper trading</h4><p>Lokala spärrar för nya paper-positioner. De stänger inte redan öppna positioner och gäller endast i den här webbläsaren.</p><div class="mv-risk-guard-grid"><label>Max dagsförlust (%)<input id="mvRiskDailyLimit" type="number" min="0.5" max="10" step="0.5" value="2"></label><label>Max öppna positioner<input id="mvRiskMaxOpen" type="number" min="1" max="20" step="1" value="4"></label><label>Förlusttrades i rad<input id="mvRiskLossStreak" type="number" min="2" max="10" step="1" value="3"></label></div><div id="mvRiskGuardStatus" class="mv-risk-guard-status" role="status">Riskkontroller aktiva när du öppnar en paper-position.</div>';
+  const controls=arena.querySelector('.intel-controls');if(controls)controls.insertAdjacentElement('afterend',box);else arena.prepend(box);
+  const guard=()=>{
+   const trades=(()=>{try{const x=JSON.parse(localStorage.getItem('mv_paper_arena_v1')||'{"trades":[]}');return Array.isArray(x.trades)?x.trades:[];}catch{return [];}})();
+   const now=new Date(),start=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+   const closed=trades.filter(t=>t.status==='CLOSED');
+   const today=closed.filter(t=>{const raw=t.closedAt??t.closedAtMs??t.closed_at;const time=typeof raw==='number'?raw:Date.parse(raw||'');return Number.isFinite(time)&&time>=start;});
+   const equity=safeNum($('mvPaperEquity')?.value,100000);
+   const pnl=today.reduce((n,t)=>n+safeNum(t.pnl,0),0);
+   const lossLimit=equity*safeNum($('mvRiskDailyLimit')?.value,2)/100;
+   const openCount=trades.filter(t=>t.status==='OPEN'||t.status==='PENDING').length;
+   const maxOpen=Math.max(1,safeNum($('mvRiskMaxOpen')?.value,4));
+   const sorted=closed.slice().sort((a,b)=>{const ta=typeof a.closedAt==='number'?a.closedAt:Date.parse(a.closedAt||'');const tb=typeof b.closedAt==='number'?b.closedAt:Date.parse(b.closedAt||'');return tb-ta;});
+   let streak=0;for(const t of sorted){if(safeNum(t.pnl,0)<0)streak++;else break;}
+   const maxStreak=Math.max(2,safeNum($('mvRiskLossStreak')?.value,3));
+   const reasons=[];
+   if(window.mvKillSwitchActive)reasons.push('Emergency Kill Switch är aktiv.');
+   if(!Number.isFinite(equity)||equity<=0)reasons.push('Simulerat kapital är ogiltigt.');
+   if(pnl<=-lossLimit)reasons.push('Dagens realiserade förlust har nått gränsen ('+pnl.toFixed(2)+' kr).');
+   if(openCount>=maxOpen)reasons.push('Max antal öppna/pågående paper-positioner är nått ('+openCount+'/'+maxOpen+').');
+   if(streak>=maxStreak)reasons.push('Förlustsvit '+streak+' har nått gränsen. Pausa och granska innan ny position.');
+   const status=$('mvRiskGuardStatus');if(status)status.textContent=reasons.length?'NYA PAPER-TRADES SPÄRRADE · '+reasons.join(' '):'Skydd aktivt · Dagens realiserade netto '+pnl.toFixed(2)+' kr · öppna/pågående '+openCount+'/'+maxOpen+' · förlustsvit '+streak+'/'+maxStreak+'.';
+   return {blocked:reasons.length>0,reasons,pnl,openCount,streak};
+  };
+  open.addEventListener('click',e=>{const g=guard();if(g.blocked){e.preventDefault();e.stopImmediatePropagation();alert('Paper-positionen spärrades av riskkontrollen:\n\n'+g.reasons.join('\n'));}},true);
+  ['mvPaperEquity','mvRiskDailyLimit','mvRiskMaxOpen','mvRiskLossStreak'].forEach(id=>$(id)?.addEventListener('input',guard));
+  $('mvPaperRefresh')?.addEventListener('click',()=>setTimeout(guard,0));
+  const observer=new MutationObserver(guard);const positions=$('mvPaperPositions');if(positions)observer.observe(positions,{childList:true,subtree:true});
+  guard();
+ }
+ function installDataFreshness(){
+  const chart=$('priceChart');if(!chart||$('mvDataFreshness'))return;
+  const el=document.createElement('div');el.id='mvDataFreshness';el.className='mv-data-age';el.setAttribute('role','status');el.textContent='Datatidsstämpel visas när prisdata laddats.';
+  const heading=chart.closest('.panel')?.querySelector('.heading');if(heading)heading.appendChild(el);
+  const update=()=>{const rows=window.mvChartContext?.()?.candles||window.candles||[];if(!rows.length){el.className='mv-data-age bad';el.textContent='Data ej tillgänglig';return;}const t=Number(rows[rows.length-1]?.time);if(!Number.isFinite(t)){el.className='mv-data-age bad';el.textContent='Ogiltig datatidsstämpel';return;}const age=Math.max(0,Date.now()/1000-t),mins=Math.floor(age/60);el.className='mv-data-age'+(age>3600?' stale':age>86400?' bad':'');el.textContent='Senaste candle: '+(mins<1?'mindre än 1 min':mins<60?mins+' min':mins<1440?Math.floor(mins/60)+' h':Math.floor(mins/1440)+' d')+' sedan · leverantörens fördröjning kan tillkomma';};
+  update();setInterval(update,15000);
+ }
+ function init(){installNavigation();addGlossary();installPaperRiskGuard();installDataFreshness();}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script>
