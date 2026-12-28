@@ -3978,13 +3978,17 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    if(p.side==='LONG'){zone(yt,ye,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ye,ys,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
    else{zone(ye,yt,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ys,ye,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
   }
+  // Draw price levels directly over the chart as a reliable fallback.
+  if(!chartFallbackMode&&candleSeries&&typeof candleSeries.priceToCoordinate==='function'){
+   const levels=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];
+   levels.forEach(level=>{const y=candleSeries.priceToCoordinate(level.price);if(!Number.isFinite(y))return;const line=document.createElement('div');line.style.cssText='position:absolute;left:0;right:0;top:'+Math.round(y)+'px;border-top:2px dashed '+level.color+';z-index:21;';const tag=document.createElement('span');tag.textContent=level.label+' '+fmt(level.price);tag.style.cssText='position:absolute;right:8px;top:-19px;padding:3px 6px;border-radius:4px;background:'+level.color+';color:#08111c;font-size:10px;font-weight:900;';line.appendChild(tag);o.appendChild(line);});
+  }
   return true;
  }
  function draw(p){
   if(!p)return false;
   if(chartFallbackMode){fallbackLevels=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];drawCanvasFallback(candles);return overlayFor(p);}
-  if(!chart||!candleSeries)return false;
-  if(typeof mvSetTradePlan!=='function'||!mvSetTradePlan(p))return false;
+  if(chart&&candleSeries&&typeof mvSetTradePlan==='function'){try{mvSetTradePlan(p);}catch(e){console.warn('Native trade lines unavailable; using overlay',e);}}
   return overlayFor(p);
  }
  function clear(){lastPlan=null;window.mvActiveChartTrade=null;fallbackLevels=[];if(typeof mvClearTradePlan==='function')mvClearTradePlan();const o=$('mvTradePlanOverlay');if(o)o.remove();if(chartFallbackMode&&Array.isArray(candles))drawCanvasFallback(candles);}
@@ -4009,9 +4013,9 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    return false;
   }
  }
- function toggle(){const btn=$('mvChartFindTrade');if(enabled){enabled=false;lastKey='';clear();if(btn){btn.textContent='✦ Hitta trade: AV';btn.classList.remove('active');btn.setAttribute('aria-pressed','false');}if(typeof status==='function')status('Tradeförslag dolt.');return;}enabled=true;if(btn){btn.textContent='✦ Hitta trade: PÅ · analyserar';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}refreshPlan();}
+ function toggle(){const btn=$('mvChartFindTrade');enabled=true;lastKey='';if(btn){btn.textContent='✦ Uppdaterar tradeanalys…';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}refreshPlan();}
  function install(){
-  const fit=$('fitChart');if(fit&&!$('mvChartFindTrade')){const b=document.createElement('button');b.id='mvChartFindTrade';b.type='button';b.className='chartTf';b.addEventListener('click',toggle);fit.insertAdjacentElement('afterend',b);}
+  const fit=$('fitChart');if(fit&&!$('mvChartFindTrade')){const b=document.createElement('button');b.id='mvChartFindTrade';b.type='button';b.className='chartTf';b.addEventListener('click',toggle);fit.insertAdjacentElement('afterend',b);}else if(fit&&$('mvChartFindTrade')){$('mvChartFindTrade').onclick=toggle;}
   const panel=$('analysisPanel');if(panel&&!$('mvAdaptiveEngine')){const box=document.createElement('section');box.id='mvAdaptiveEngine';box.className='mv-ai-engine';box.innerHTML='<div class="mv-ai-muted">Adaptive Intelligence analyserar marknadsläge, strategikonsensus och tillgängliga tidsramar när prisdata laddats.</div>';panel.appendChild(box);}
   const btn=$('mvChartFindTrade');if(btn){btn.textContent=enabled?'✦ Hitta trade: PÅ · automatisk analys':'✦ Hitta trade: AV';btn.classList.toggle('active',enabled);btn.setAttribute('aria-pressed',String(enabled));}
  }
