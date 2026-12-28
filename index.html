@@ -2662,8 +2662,8 @@ function mvPaperRender(){
  '<div><small>Öppna / väntande</small><b>'+open.filter(t=>t.status==='OPEN').length+' / '+open.filter(t=>t.status==='PENDING').length+'</b></div>'+
  '<div><small>Avslutade · träff</small><b>'+closed.length+' · '+(closed.length?(wins/closed.length*100).toFixed(1)+'%':'—')+'</b></div>'+
  '</div>'+
- '<div class="mv-paper-controls"><label><input id="mvPaperAuto" type="checkbox" '+(s.auto?'checked':'')+'> Auto-paper trading aktiv</label><span>Risk per trade: 0,5% av aktuell balans · max 3 samtidiga positioner</span><button id="mvPaperReset" type="button">Återställ demo</button></div>'+
- '<div class="mv-paper-foot">Endast simulering. Nya trades kräver OOS-godkänd signal. Entry fylls först när priset når nivån; stop och mål bevakas med stängda 5m-candles.</div>'+
+ '<div class="mv-paper-controls"><label><input id="mvPaperAuto" type="checkbox" '+(s.auto?'checked':'')+'> Auto-paper trading aktiv</label><span>Risk per trade: 0,5% · max 3 samtidiga · max 5/dag · dagsstopp −2%</span><button id="mvPaperReset" type="button">Återställ demo</button></div>'+
+ '<div class="mv-paper-foot">Endast simulering. Nya trades kräver OOS-godkänd signal. Riskbeloppet är en USD-baserad demo-riskenhet; instrumentets pris visas i sin egen noteringsvaluta. Entry fylls först när priset når nivån; stop och mål bevakas med stängda 5m-candles.</div>'+
  '<div class="mv-paper-list">'+(s.trades.length?s.trades.slice(0,12).map(t=>'<div class="mv-paper-row"><div><b>'+mvPaperEsc(t.symbol)+' · '+t.side+' · '+(t.status==='PENDING'?'VÄNTAR PÅ ENTRY':t.status==='OPEN'?'ÖPPEN':'STÄNGD')+'</b><small>'+new Date(t.createdAt).toLocaleString('sv-SE')+' · '+mvPaperEsc(t.strategy||'Trend pullback')+'</small></div><div class="mv-paper-levels"><span>Entry '+mvPaperEsc(Number(t.entry).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>SL '+mvPaperEsc(Number(t.stop).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>TP '+mvPaperEsc(Number(t.target).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span></div><div class="mv-paper-result" style="color:'+(t.status==='CLOSED'?(t.pnl>=0?'#75e4bd':'#ff9eaa'):'#a9c5e7')+'">'+(t.status==='CLOSED'?(t.pnl>=0?'+':'')+mvPaperMoney(t.pnl)+' · '+(t.rMultiple>=0?'+':'')+t.rMultiple.toFixed(2)+'R':t.status==='OPEN'?'Risk '+mvPaperMoney(t.riskAmount):'Risk '+mvPaperMoney(t.riskAmount))+'</div></div>').join(''):'<div class="scan-empty">Inga paper trades ännu. När botten hittar en godkänd setup skapar den automatiskt en väntande entry.</div>')+'</div>';
  document.getElementById('mvPaperAuto')?.addEventListener('change',e=>{const x=mvPaperRead();x.auto=e.target.checked;mvPaperWrite(x);mvPaperRender();});
  document.getElementById('mvPaperReset')?.addEventListener('click',()=>{if(!confirm('Återställa demo-balansen till $10 000 och radera paper trading-historiken?'))return;const x={balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:false,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};mvPaperWrite(x);mvPaperRender();});
@@ -2702,6 +2702,9 @@ function mvPaperProcess(){
 }
 function mvPaperConsider(candidates){
  const s=mvPaperRead();if(!s.auto||window.mvKillSwitchActive)return;
+ const today=new Date().toISOString().slice(0,10),todayTrades=s.trades.filter(t=>String(t.createdAt||'').slice(0,10)===today&&t.status!=='CANCELLED');
+ const todayClosed=s.trades.filter(t=>String(t.closedAt||'').slice(0,10)===today&&t.status==='CLOSED'),todayPnl=todayClosed.reduce((a,t)=>a+(Number(t.pnl)||0),0);
+ if(todayTrades.length>=5||todayPnl<=-(s.startingBalance*.02))return;
  const open=s.trades.filter(t=>t.status==='OPEN'||t.status==='PENDING');
  if(open.length>=3)return;
  const sorted=(candidates||[]).filter(x=>x&&x.confirmed&&x.validation?.qualifies&&x.liquidityVerified!==false&&Number(x.entry)>0&&Number(x.stop)>0&&Number(x.target)>0).sort((a,b)=>mvCompareScanner(a,b,'priority'));
