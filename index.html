@@ -335,7 +335,7 @@ table{max-width:100%}
 </style>
 </head>
 <body>
-<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">10.19</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
+<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">10.20</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
 <div id="settingsOverlay" style="display:none;position:fixed;inset:0;background:#000a;z-index:20;padding:18px;overflow:auto">
  <section class="panel" style="max-width:620px;margin:6vh auto;padding:20px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div class="sectiontitle">Anslut marknadsdata</div><div class="sectiondesc">API-nycklar sparas endast lokalt i den här webbläsaren.</div></div><button id="closeSettings" type="button">Stäng</button></div>
@@ -434,6 +434,29 @@ table{max-width:100%}
  <div class="disclaimer" style="padding:0 16px 16px">Poängen är tekniska trend-/momentumfilter, inte sannolikhet för vinst. Saknad data ger inget påhittat förslag. Detta är analysstöd, inte personlig finansiell rådgivning.</div>
 </section>
 <aside class="side">
+ <section class="panel mv-live-panel" id="mvLiveTape">
+  <div class="mv-live-head">
+   <div>
+    <div class="mv-live-eyebrow"><span class="mv-live-pulse"></span> LIVE WATCHLIST</div>
+    <div class="mv-live-title">Sparade marknader</div>
+    <div class="mv-live-meta" id="mvLiveUpdated">Laddar kurser…</div>
+   </div>
+   <div class="mv-live-actions"><button type="button" id="mvLiveRefresh" aria-label="Uppdatera kurser nu" title="Uppdatera nu">↻</button><span>30 s</span></div>
+  </div>
+  <form class="mv-live-add" id="mvLiveAddForm">
+   <input id="mvLiveSymbol" type="text" maxlength="32" autocomplete="off" placeholder="Ticker, t.ex. AMD eller VOLV-B.ST" aria-label="Lägg till ticker">
+   <button type="submit" aria-label="Spara ticker">+</button>
+  </form>
+  <div class="mv-live-presets">
+   <button type="button" data-mv-preset="^NDX">NAS100</button>
+   <button type="button" data-mv-preset="^GSPC">S&amp;P 500</button>
+   <button type="button" data-mv-preset="AAPL">Apple</button>
+   <button type="button" data-mv-preset="NVDA">NVIDIA</button>
+   <button type="button" data-mv-preset="VOLV-B.ST">Volvo</button>
+  </div>
+  <div class="mv-live-rows" id="mvLiveRows" aria-live="polite"></div>
+  <div class="mv-live-foot"><span>Automatisk uppdatering var 30:e sekund</span><span>Yahoo Finance · fördröjning kan förekomma</span></div>
+ </section>
  <section class="panel">
   <div class="watchhead"><h3>Bevakningslista</h3><span class="badge">Instrument</span></div>
   <div class="watchbody" id="watchbody"></div>
@@ -2413,4 +2436,141 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 .mv-data-method{color:#9db1c8;font-size:11px;line-height:1.55}
 @media(max-width:760px){.workspace-tabs{grid-template-columns:none!important}#stockRecommendations{grid-template-columns:1fr;padding:10px}}
 </style>
+<style id="mv-live-tape-v1">
+.mv-live-panel{overflow:hidden;padding:0!important;background:linear-gradient(155deg,rgba(13,29,49,.97),rgba(7,17,31,.97))!important}
+.mv-live-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:17px 17px 13px;border-bottom:1px solid rgba(110,157,204,.18)}
+.mv-live-eyebrow{display:flex;align-items:center;gap:7px;font-size:10px;font-weight:850;letter-spacing:.13em;color:#83c9ff}
+.mv-live-pulse{width:7px;height:7px;border-radius:50%;background:#32e0ad;box-shadow:0 0 11px rgba(50,224,173,.85);animation:mvLivePulse 1.8s infinite}
+@keyframes mvLivePulse{50%{opacity:.42;box-shadow:0 0 3px rgba(50,224,173,.3)}}
+.mv-live-title{font-size:17px;font-weight:800;letter-spacing:-.3px;margin-top:5px;color:#f1f7ff}
+.mv-live-meta{font-size:10px;color:#8da5bf;margin-top:4px}
+.mv-live-actions{display:flex;align-items:center;gap:7px;color:#8ca9c8;font-size:10px}
+.mv-live-actions button{height:31px;min-height:31px;width:32px;padding:0;font-size:18px;border-radius:8px}
+.mv-live-add{display:flex;gap:7px;padding:11px 12px 7px}
+.mv-live-add input{flex:1;min-width:0;background:#081525;border:1px solid #29415e;border-radius:8px;padding:9px 10px;color:#eaf3ff;font-size:12px}
+.mv-live-add button{width:36px;min-height:36px;padding:0;font-size:20px;font-weight:700;color:#9af2d7;border-color:rgba(50,224,173,.35);background:rgba(29,111,91,.25)}
+.mv-live-presets{display:flex;gap:5px;padding:0 12px 10px;overflow-x:auto;scrollbar-width:thin}
+.mv-live-presets button{white-space:nowrap;min-height:27px;padding:4px 8px;font-size:10px;border-radius:20px;color:#b9d1ea;background:rgba(41,69,101,.36);border-color:rgba(102,143,188,.22)}
+.mv-live-rows{padding:0 11px 5px}
+.mv-live-row{display:grid;grid-template-columns:minmax(0,1fr) auto 22px;gap:8px;align-items:center;padding:10px 3px;border-top:1px solid rgba(107,142,179,.13)}
+.mv-live-main{min-width:0}
+.mv-live-name{font-size:12px;font-weight:750;color:#e7f1ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv-live-symbol{font-size:10px;color:#829bb6;margin-top:3px}
+.mv-live-price{text-align:right;font-size:12px;font-weight:750;font-variant-numeric:tabular-nums;color:#f0f6ff;white-space:nowrap}
+.mv-live-change{text-align:right;font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:3px;white-space:nowrap}
+.mv-live-up{color:#55dfb0!important}.mv-live-down{color:#ff8798!important}.mv-live-neutral{color:#9aabc0!important}
+.mv-live-remove{width:22px;min-height:24px;height:24px;padding:0;border:0;background:transparent;color:#7187a0;font-size:16px}
+.mv-live-remove:hover{color:#ff8798;background:rgba(255,100,124,.1)}
+.mv-live-state{font-size:9px;color:#7f99b5;margin-top:3px;text-align:right}
+.mv-live-empty,.mv-live-error{padding:13px 5px;color:#91a7bf;font-size:11px;line-height:1.55}
+.mv-live-foot{display:flex;justify-content:space-between;gap:8px;padding:9px 13px 12px;border-top:1px solid rgba(107,142,179,.13);color:#7891ac;font-size:9px;line-height:1.4}
+@media(max-width:900px){.mv-live-panel{order:-2}}
+@media(max-width:640px){.mv-live-panel{width:100%}.mv-live-foot{flex-wrap:wrap}}
+</style>
+<script id="mv-live-tape-script">
+(()=> {
+ const root=document.getElementById('mvLiveTape'); if(!root || root.dataset.ready==='1') return;
+ root.dataset.ready='1';
+ const KEY='mv_live_saved_symbols_v1';
+ const DEFAULTS=[
+  {symbol:'^NDX',name:'NASDAQ 100',label:'NAS100'},
+  {symbol:'^GSPC',name:'S&P 500',label:'US500'},
+  {symbol:'AAPL',name:'Apple',label:'Apple'},
+  {symbol:'NVDA',name:'NVIDIA',label:'NVIDIA'},
+  {symbol:'MSFT',name:'Microsoft',label:'Microsoft'},
+  {symbol:'TSLA',name:'Tesla',label:'Tesla'},
+  {symbol:'AMZN',name:'Amazon',label:'Amazon'},
+  {symbol:'VOLV-B.ST',name:'Volvo B',label:'Volvo B'},
+  {symbol:'INVE-B.ST',name:'Investor B',label:'Investor B'}
+ ];
+ const aliases={'NAS100':'^NDX','US100':'^NDX','NDX':'^NDX','SPX':'^GSPC','US500':'^GSPC','OMXS30':'^OMX','VOLV_B':'VOLV-B.ST','INVE_B':'INVE-B.ST','ERIC_B':'ERIC-B.ST','HM_B':'HM-B.ST'};
+ const known={'^NDX':'NASDAQ 100','^GSPC':'S&P 500','^OMX':'OMX Stockholm 30','AAPL':'Apple','NVDA':'NVIDIA','MSFT':'Microsoft','TSLA':'Tesla','AMZN':'Amazon','GOOGL':'Alphabet','META':'Meta Platforms','AVGO':'Broadcom','AMD':'AMD','NFLX':'Netflix','JPM':'JPMorgan','COIN':'Coinbase','PLTR':'Palantir','VOLV-B.ST':'Volvo B','INVE-B.ST':'Investor B','ERIC-B.ST':'Ericsson B','HM-B.ST':'H&M B','BTC-USD':'Bitcoin','ETH-USD':'Ethereum','GC=F':'Gold Futures','NQ=F':'Nasdaq Futures'};
+ const readSaved=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(v)&&v.length)return v.filter(x=>x&&typeof x.symbol==='string').slice(0,16);}catch(e){}return DEFAULTS.slice();};
+ let items=readSaved(),busy=false,timer=null;
+ const rows=document.getElementById('mvLiveRows'),updated=document.getElementById('mvLiveUpdated');
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(items));}catch(e){updated.textContent='Kunde inte spara listan i webbläsaren.';}};
+ const normalize=v=>{
+  let s=String(v||'').trim().toUpperCase().replace(/^.*:/,'').replace(/\s+/g,'');
+  if(aliases[s])s=aliases[s];
+  if(/^[A-Z0-9.\-=^]{1,24}$/.test(s))return s;
+  return '';
+ };
+ const nameFor=s=>known[s]||s;
+ const fmtPrice=(v,c)=>{
+  if(!Number.isFinite(v))return '—';
+  const d=Math.abs(v)<1?5:Math.abs(v)<100?3:2;
+  const n=new Intl.NumberFormat('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:d}).format(v);
+  return c?n+' '+c:n;
+ };
+ const render=()=>{
+  if(!items.length){rows.innerHTML='<div class="mv-live-empty">Din sparade lista är tom. Lägg till en ticker ovan.</div>';return;}
+  rows.innerHTML=items.map(x=>{
+   const q=x.quote||{},change=Number(q.changePct),tone=Number.isFinite(change)?(change>0?'mv-live-up':change<0?'mv-live-down':'mv-live-neutral'):'mv-live-neutral';
+   const changeText=Number.isFinite(change)?(change>0?'+':'')+change.toFixed(2)+'%':'Väntar på data';
+   const price=q.price==null?'—':fmtPrice(Number(q.price),q.currency||'');
+   const state=q.state||'';
+   return '<div class="mv-live-row" data-symbol="'+esc(x.symbol)+'"><div class="mv-live-main"><div class="mv-live-name">'+esc(x.name||nameFor(x.symbol))+'</div><div class="mv-live-symbol">'+esc(x.label||x.symbol)+'</div></div><div><div class="mv-live-price">'+price+'</div><div class="mv-live-change '+tone+'">'+changeText+'</div><div class="mv-live-state">'+esc(state)+'</div></div><button type="button" class="mv-live-remove" data-remove="'+esc(x.symbol)+'" aria-label="Ta bort '+esc(x.symbol)+'">×</button></div>';
+  }).join('');
+ };
+ const pickPrice=r=>{
+  const result=r?.chart?.result?.[0];if(!result)throw new Error(r?.chart?.error?.description||'Ingen kursdata');
+  const meta=result.meta||{},q=result.indicators?.quote?.[0]||{},ts=result.timestamp||[];
+  let i=ts.length-1;while(i>=0&&!(Number.isFinite(Number(q.close?.[i]))))i--;
+  const last=Number.isFinite(Number(meta.regularMarketPrice))?Number(meta.regularMarketPrice):i>=0?Number(q.close[i]):NaN;
+  if(!Number.isFinite(last))throw new Error('Saknar senaste pris');
+  const prev=[meta.chartPreviousClose,meta.previousClose,meta.regularMarketPreviousClose].map(Number).find(x=>Number.isFinite(x)&&x>0);
+  let pct=Number.isFinite(Number(meta.regularMarketChangePercent))?Number(meta.regularMarketChangePercent):prev?(last-prev)/prev*100:NaN;
+  const time=Number(meta.regularMarketTime)|| (i>=0?Number(ts[i]):0);
+  const stale=time?Math.max(0,Date.now()/1000-time):Infinity;
+  const state=stale>900?'FÖRDRÖJD':meta.marketState==='REGULAR'?'MARKNAD ÖPPEN':meta.marketState==='PRE'?'FÖRMARKNAD':meta.marketState==='POST'?'EFTERHANDEL':meta.marketState==='CLOSED'?'STÄNGD':'SENASTE DATA';
+  return {price:last,changePct:pct,currency:meta.currency||'',state,time};
+ };
+ const refreshOne=async item=>{
+  const url='/api/yahoo/chart?symbol='+encodeURIComponent(item.symbol)+'&range=1d&interval=1m&includePrePost=true';
+  const response=await fetch(url,{cache:'no-store'});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
+  return pickPrice(data);
+ };
+ const refresh=async()=>{
+  if(busy||document.hidden)return;busy=true;
+  const stamp=Date.now();
+  try{
+   const result=await Promise.all(items.map(async item=>{
+    try{return {symbol:item.symbol,quote:await refreshOne(item)};}
+    catch(e){return {symbol:item.symbol,error:String(e.message||e)};}
+   }));
+   for(const res of result){
+    const item=items.find(x=>x.symbol===res.symbol);if(!item)continue;
+    if(res.quote){item.quote=res.quote;item.error='';}
+    else if(!item.quote)item.error=res.error;
+    else item.error='Uppdatering misslyckades · visar senast sparad kurs';
+   }
+   render();
+   const ok=result.filter(x=>x.quote).length;
+   updated.textContent='Uppdaterad '+new Date(stamp).toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · '+ok+'/'+items.length+' instrument';
+   save();
+  }finally{busy=false;}
+ };
+ const add=symbol=>{
+  const s=normalize(symbol);if(!s){updated.textContent='Ogiltig ticker. Exempel: AAPL, NVDA, VOLV-B.ST eller ^NDX.';return;}
+  if(items.some(x=>x.symbol===s)){updated.textContent=s+' finns redan i listan.';return;}
+  if(items.length>=16){updated.textContent='Listan kan innehålla högst 16 instrument.';return;}
+  items.push({symbol:s,name:nameFor(s),label:s});save();render();refresh();
+ };
+ document.getElementById('mvLiveAddForm').addEventListener('submit',e=>{
+  e.preventDefault();const input=document.getElementById('mvLiveSymbol');add(input.value);input.value='';
+ });
+ root.querySelectorAll('[data-mv-preset]').forEach(b=>b.addEventListener('click',()=>add(b.dataset.mvPreset)));
+ rows.addEventListener('click',e=>{
+  const b=e.target.closest('[data-remove]');if(!b)return;
+  items=items.filter(x=>x.symbol!==b.dataset.remove);save();render();refresh();
+ });
+ document.getElementById('mvLiveRefresh').addEventListener('click',refresh);
+ render();refresh();timer=setInterval(refresh,30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+ window.addEventListener('beforeunload',()=>{if(timer)clearInterval(timer);});
+})();
+</script>
 </body></html>
