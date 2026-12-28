@@ -1594,7 +1594,8 @@ function scoreDaytrade(data,isFuture=false){
   {label:'MACD negativt och fallande',ok:hist<0&&hist<histPrev,pts:10},
   {label:'Relativ volym ≥1,2×',ok:relVol!==null&&relVol>=1.2,pts:10},
   {label:'Nedbrott eller EMA-retest',ok:breakoutDown||pullbackShort,pts:10},
-  {label:'Ingen utsträckt entry',ok:true,pts:10}
+  {label:'ADX visar tillräcklig trendstyrka',ok:adx>=18,pts:5},
+  {label:'Pris inte översträckt från EMA20',ok:extension<=1.35,pts:5}
  ];
  const points=arr=>Math.round(arr.reduce((sum,x)=>sum+(x.ok===true?x.pts:0),0));
  const longScore=points(long),shortScore=points(short),side=longScore>=shortScore?'LONG':'SHORT';
@@ -1611,7 +1612,7 @@ function scoreDaytrade(data,isFuture=false){
  const mtfOk=side==='LONG'?(m15Up&&m60Up):(m15Down&&m60Down);
  const structureOk=side==='LONG'?(m5Up&&(breakoutUp||pullbackLong)):(m5Down&&(breakoutDown||pullbackShort));
  const candidate=score>=82&&edge>=28&&mtfOk&&structureOk&&adx>=18&&extension<=1.35&&relVolOk&&rr>=2.0&&dist<=.40;
- const reason=(side==='LONG'?'Bullish':'Bearish')+' 5m-struktur · 15m '+(side==='LONG'?(m15Up?'bekräftad':'ej bekräftad'):(m15Down?'bekräftad':'ej bekräftad'))+' · 1h '+(side==='LONG'?(m60Up?'bekräftad':'ej bekräftad'):(m60Down?'bekräftad':'ej bekräftad'))+' · ADX '+adx.toFixed(0)+' · RSI '+rsi.toFixed(0)+' · relativ volym '+(relVol===null?'saknas':relVol.toFixed(1)+'×')+'. 
+  const reason=(side==='LONG'?'Bullish':'Bearish')+' 5m-struktur · 15m '+(side==='LONG'?(m15Up?'bekräftad':'ej bekräftad'):(m15Down?'bekräftad':'ej bekräftad'))+' · 1h '+(side==='LONG'?(m60Up?'bekräftad':'ej bekräftad'):(m60Down?'bekräftad':'ej bekräftad'))+' · ADX '+adx.toFixed(0)+' · RSI '+rsi.toFixed(0)+' · relativ volym '+(relVol===null?'saknas':relVol.toFixed(1)+'×')+'.';
  const strategyTags=[];
  if((m5Up&&m15Up&&m60Up)||(m5Down&&m15Down&&m60Down))strategyTags.push('trend');
  if(breakoutUp||breakoutDown)strategyTags.push('breakout');
