@@ -826,7 +826,7 @@ const catalog=[
 ];
 const search=document.getElementById('marketSearch'),results=document.getElementById('searchResults'),count=document.getElementById('searchCount'),watch=document.getElementById('watchbody');
 const intervals={'1m':'1m','5m':'5m','15m':'15m','1h':'1h','4h':'4h','1d':'1d'};
-let selected=catalog.find(r=>r[0]==='AAPL')||catalog.find(r=>r[0]==='BTCUSD'),chart=null,candleSeries=null,volumeSeries=null,candles=[],range='1h',socket=null,analysisLines=[],scenarioSeries=[],indicatorSeries=[],tradeLines=[],tradeSignalsEnabled=false,currentTradeSetup=null,resizeObserver=null,loadToken=0,chartFallbackMode=false,fallbackLevels=[],mvIndicatorLines=[],mvPositionLines=[],mvIndicatorState={ema:false,sma:false,bb:false},mvPositionSide='long',chartTradePlan=null,tradePlanPriceLines=[];
+let selected=catalog.find(r=>r[0]==='AAPL')||catalog.find(r=>r[0]==='BTCUSD'),chart=null,candleSeries=null,volumeSeries=null,candles=[],range='1h',socket=null;window.mvGetCandles=()=>candles,analysisLines=[],scenarioSeries=[],indicatorSeries=[],tradeLines=[],tradeSignalsEnabled=false,currentTradeSetup=null,resizeObserver=null,loadToken=0,chartFallbackMode=false,fallbackLevels=[],mvIndicatorLines=[],mvPositionLines=[],mvIndicatorState={ema:false,sma:false,bb:false},mvPositionSide='long',chartTradePlan=null,tradePlanPriceLines=[];
 // Independent chart boot watchdog: the large dashboard contains optional modules;
 // if one of them throws during startup, still start the core price chart.
 setTimeout(()=>{if(!window.__mvInstrumentLoadStarted){window.__mvInstrumentLoadStarted=true;try{loadInstrument(selected,'1h');}catch(e){console.error('MarketView chart boot failed:',e);}}},250);
@@ -3083,7 +3083,7 @@ function mvBotBuildPanel(){
  panel.innerHTML='<div class="mv-bot-head"><div><div class="mv-bot-kicker">MARKETVIEW · TRADINGASSISTENT</div><h2>Din tradingassistent</h2><p>Få ett tydligt förslag – eller ett besked om att vänta. Botten arbetar i simuleringsläge och skickar inga riktiga order.</p></div><span class="mv-bot-paper-badge">PAPER MODE · INGA RIKTIGA ORDER</span></div>'+
  '<div class="mv-bot-steps"><div class="mv-bot-step"><span>1</span><div><b>Välj risknivå</b><small>Hur försiktig ska analysen vara?</small><select id="mvBotProfile"><option value="safe">Försiktig · lägre risk, fler kontroller</option><option value="balanced">Balanserad · normal risk</option><option value="active">Aktiv · fler möjligheter, högre risk</option></select></div></div>'+
  '<div class="mv-bot-step"><span>2</span><div><b>Simulerat konto (valfritt)</b><small>Används bara för att visa kronor i risk. Ingen koppling till ditt konto.</small><input id="mvBotCapital" type="number" min="0" step="100" placeholder="T.ex. 25 000"></div></div>'+
- '<div class="mv-bot-step"><span>3</span><div><b>Analysera valt instrument</b><small>Botten kontrollerar signal, flera tidsramar och historiskt test.</small><button id="mvBotRun" type="button">✦ Analysera med botten</button></div></div></div>'+
+ '<div class="mv-bot-step"><span>3</span><div><b>Analysera valt instrument</b><small>Botten kontrollerar signal, flera tidsramar och historiskt test.</small><button id="mvBotRunButton" type="button">✦ Analysera med botten</button></div></div></div>'+
  '<div id="mvBotResult" class="mv-bot-result"><div class="mv-bot-idle"><b>Redo när du är det.</b><span>Välj risknivå och tryck på “Analysera med botten”. Botten kan också säga AVVAKTA om förutsättningarna inte räcker.</span></div></div>'+
  ''+
  '<div class="mv-bot-journal-wrap"><div class="mv-bot-journal-head"><div><b>Paper trading-journal</b><small>Registrera simulerade förslag och följ upp resultatet över tid.</small></div><span id="mvBotJournalStats">Inga registrerade utfall ännu</span></div><div id="mvBotJournal"></div></div>'+
@@ -3290,7 +3290,7 @@ function mvBotCurrentStrategySide(bars,id){
 }
 function mvBotRun(){
  if(mvBotBusy)return;
- const host=document.getElementById('mvBotResult'),button=document.getElementById('mvBotRun'),profile=document.getElementById('mvBotProfile')?.value||'safe';
+ const host=document.getElementById('mvBotResult'),button=document.getElementById('mvBotRunButton'),profile=document.getElementById('mvBotProfile')?.value||'safe';
  if(window.mvKillSwitchActive){mvBotRenderResult({wait:true,title:'Nödstoppet är aktivt',reason:'Återställ Emergency Kill Switch i Intelligence innan du analyserar nya paper trades.'});return;}
  if(!candles||candles.length<240){mvBotRenderResult({wait:true,title:'För lite historik',reason:'Botten behöver minst 240 candles på vald tidsram. Välj ett större tidsintervall eller ett instrument med mer historik.'});return;}
  const profiles={safe:{label:'Försiktig',minScore:80,minFrames:3,riskPct:.25},balanced:{label:'Balanserad',minScore:75,minFrames:2,riskPct:.5},active:{label:'Aktiv',minScore:70,minFrames:2,riskPct:.75}},cfg=profiles[profile];
@@ -3411,7 +3411,7 @@ buildWorkspaceTabs();
 mvPaperRender();
 mvChartInitIndicatorMenu();
 document.getElementById('mvDirectionRefresh')?.addEventListener('click',()=>mvDirectionRefresh(selected));
-document.getElementById('mvBotRun')?.addEventListener('click',mvBotRun);
+document.getElementById('mvBotRunButton')?.addEventListener('click',mvBotRun);
 mvBotRenderJournal();
 document.getElementById('mvIndRunActive')?.addEventListener('click',mvIndRunCurrent);
 document.getElementById('mvIndScanAll')?.addEventListener('click',mvIndScanAll);
@@ -3450,7 +3450,7 @@ body:before{content:"";position:fixed;inset:-20%;pointer-events:none;z-index:-1;
 </style>
 <script>
 /* MarketView 10.10 · Data Quality + Paper Arena. No broker execution endpoints are enabled. */
-Object.defineProperty(window,'candles',{configurable:true,get:()=>typeof candles!=='undefined'?candles:[]});
+Object.defineProperty(window,'candles',{configurable:true,get:()=>typeof window.mvGetCandles==='function'?window.mvGetCandles():[]});
 window.mvKillSwitchActive=localStorage.getItem('mv_emergency_kill_v1')==='1';
 window.mvKillSwitchReason=localStorage.getItem('mv_emergency_kill_reason_v1')||'';
 function mvValidateCandles(rows){
