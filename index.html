@@ -2545,7 +2545,7 @@ let mvIndState=(()=>{const defaults={ema9:false,ema20:true,ema50:true,ema100:fal
 let mvIndScanBusy=false,mvIndResults=[];
 function mvIndEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function mvIndFmt(v){return Number.isFinite(Number(v))?Number(v).toLocaleString('sv-SE',{maximumFractionDigits:Math.abs(v)<1?6:Math.abs(v)<100?4:2}):'—';}
-function mvIndTf(tf){return ({'5m':{range:'1mo',interval:'5m',maxAge:48},'15m':{range:'1mo',interval:'15m',maxAge:72},'1h':{range:'6mo',interval:'60m',maxAge:96},'1d':{range:'5y',interval:'1d',maxAge:240}})[tf]||{range:'6mo',interval:'60m',maxAge:96};}
+function mvIndTf(tf){return ({'5m':{range:'1mo',interval:'5m',maxAge:48},'15m':{range:'1mo',interval:'15m',maxAge:72},'1h':{range:'6mo',interval:'60m',maxAge:96},'4h':{range:'2y',interval:'60m',maxAge:5760},'1d':{range:'5y',interval:'1d',maxAge:2880}})[tf]||{range:'6mo',interval:'60m',maxAge:96};}
 function mvIndCleanBars(rows,tf){
  const out=[];(Array.isArray(rows)?rows:[]).filter(x=>x&&Number.isFinite(+x.time)&&Number.isFinite(+x.open)&&Number.isFinite(+x.high)&&Number.isFinite(+x.low)&&Number.isFinite(+x.close)&&+x.close>0&&+x.low>0&&+x.high>=Math.max(+x.open,+x.close)&&+x.low<=Math.min(+x.open,+x.close)).sort((a,b)=>a.time-b.time).forEach(x=>{const b={time:+x.time,open:+x.open,high:+x.high,low:+x.low,close:+x.close,volume:Number.isFinite(+x.volume)?Math.max(0,+x.volume):0};if(!out.length||b.time>out[out.length-1].time)out.push(b);});
  if(out.length<60)return {ok:false,bars:out,reason:'För få giltiga candles ('+out.length+'/60).'};
