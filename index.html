@@ -3944,7 +3944,9 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   if(available&&opposed.length)reasons.push('Minst en högre tidsram motsäger huvudriktningen.');
   if(!reasons.length)reasons.push('Strategifamiljer och minst en tillgänglig högre tidsram stöder samma riktning.');
   const test=backtest(bars);
-  return {bars,current,base,regime,mtf,aligned,opposed,quality,plan,decision,reasons,test,validation,price:last.close,time:last.time,
+  const recent=bars.slice(-21,-1),rangeHigh=recent.length?Math.max(...recent.map(x=>x.high)):null,rangeLow=recent.length?Math.min(...recent.map(x=>x.low)):null;
+  const watch=atr>0&&rangeHigh>rangeLow?{long:{side:'LONG',entry:rangeHigh+atr*.08,stop:rangeHigh+atr*.08-atr*1.5,target:rangeHigh+atr*.08+atr*3,trigger:rangeHigh,confirmed:false},short:{side:'SHORT',entry:rangeLow-atr*.08,stop:rangeLow-atr*.08+atr*1.5,target:rangeLow-atr*.08-atr*3,trigger:rangeLow,confirmed:false},rangeHigh,rangeLow,atr,active:last.close>rangeHigh||last.close<rangeLow}:null;
+  return {bars,current,base,regime,mtf,aligned,opposed,quality,plan,watch,decision,reasons,test,validation,price:last.close,time:last.time,
    symbol:selected?.[0]||'Instrument',name:selected?.[1]||'',timeframe:range};
  }
  function renderEngine(r){
@@ -3960,7 +3962,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   '<div class="mv-ai-meter"><i style="width:'+r.quality+'%"></i></div>'+
   '<div class="mv-ai-muted">Datakontroll: '+(r.validation.ok?'OK':'BLOCKERAD')+' · '+r.validation.count+' candles · '+(r.validation.warnings?.length||0)+' varningar</div>'+
   '<div class="mv-ai-grid"><section><h4>Strategikonsensus</h4>'+fam+'</section><section><h4>Multi-timeframe</h4><div class="mv-ai-tfs">'+mtf+'</div><div class="mv-ai-muted">Baserat på aktuella candles och endast tidsramar som kan aggregeras med tillräckligt underlag.</div></section></div>'+
-  (p?'<div class="mv-ai-plan"><b>'+(p.confirmed?'MTF-BEKRÄFTAD TRADEPLAN · ':'PRELIMINÄR TRADEIDÉ · EJ MTF-BEKRÄFTAD · ')+p.side+'</b><div class="mv-ai-levels"><span>Entry <strong>'+fmt(p.entry)+'</strong></span><span>Stop <strong>'+fmt(p.stop)+'</strong></span><span>Target <strong>'+fmt(p.target)+'</strong></span><span>R:R <strong>1 : 2</strong></span></div></div>':'<div class="mv-ai-reasons"><b>Varför ingen trade?</b><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>')+
+  (p?'<div class="mv-ai-plan"><b>'+(p.confirmed?'MTF-BEKRÄFTAD TRADEPLAN · ':'PRELIMINÄR TRADEIDÉ · EJ MTF-BEKRÄFTAD · ')+p.side+'</b><div class="mv-ai-levels"><span>Entry <strong>'+fmt(p.entry)+'</strong></span><span>Stop <strong>'+fmt(p.stop)+'</strong></span><span>Target <strong>'+fmt(p.target)+'</strong></span><span>R:R <strong>1 : 2</strong></span></div></div>':(r.watch?'<div class="mv-ai-plan"><b>VILLKORAD BEVAKNING · INGEN AKTIV SIGNAL ÄN</b><div class="mv-ai-levels"><span>LONG först över <strong>'+fmt(r.watch.long.entry)+'</strong></span><span>Long SL <strong>'+fmt(r.watch.long.stop)+'</strong></span><span>Long TP <strong>'+fmt(r.watch.long.target)+'</strong></span><span>SHORT först under <strong>'+fmt(r.watch.short.entry)+'</strong></span><span>Short SL <strong>'+fmt(r.watch.short.stop)+'</strong></span><span>Short TP <strong>'+fmt(r.watch.short.target)+'</strong></span></div><small>Breakoutnivåerna måste passeras och helst återtestas. Ingen order skickas automatiskt.</small></div>':'<div class="mv-ai-reasons"><b>Varför ingen trade?</b><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>'))+
   '<h4>Historisk kontroll · EMA20/50 separat test</h4>'+test+
   '<div class="mv-ai-muted">'+esc(r.test.reason)+' · Senaste pris '+fmt(r.price)+'. Entry utgår från senaste candle-stängning, inte en order.</div>';
  }
@@ -3985,6 +3987,19 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   }
   return true;
  }
+ function drawWatch(w){
+  if(!w)return false;
+  const host=$('priceChart');if(!host)return false;
+  let o=$('mvTradePlanOverlay');if(!o){o=document.createElement('div');o.id='mvTradePlanOverlay';o.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:20;overflow:hidden';host.appendChild(o);}o.replaceChildren();
+  const head=document.createElement('div');head.textContent='BEVAKA BREAKOUT · LONG ÖVER '+fmt(w.long.entry)+' · SHORT UNDER '+fmt(w.short.entry);head.style.cssText='position:absolute;top:10px;left:8px;right:8px;padding:7px 9px;border-radius:7px;background:rgba(7,18,32,.94);border:1px solid #6f91b8;color:#eaf3ff;font-size:10px;font-weight:900;z-index:22';o.appendChild(head);
+  const levels=[{v:w.long.entry,t:'LONG TRIGGER '+fmt(w.long.entry),c:'#24d6a0'},{v:w.short.entry,t:'SHORT TRIGGER '+fmt(w.short.entry),c:'#ff657b'}];
+  if(candleSeries&&typeof candleSeries.priceToCoordinate==='function'){
+   levels.forEach(x=>{const y=candleSeries.priceToCoordinate(x.v);if(!Number.isFinite(y))return;const line=document.createElement('div');line.style.cssText='position:absolute;left:0;right:0;top:'+Math.round(y)+'px;border-top:2px dashed '+x.c+';z-index:21';const tag=document.createElement('span');tag.textContent=x.t;tag.style.cssText='position:absolute;right:4px;top:-18px;background:'+x.c+';color:#06121b;border-radius:4px;padding:3px 5px;font-size:9px;font-weight:900';line.appendChild(tag);o.appendChild(line);});
+  }else if(chartFallbackMode){
+   const data=(candles||[]).slice(-120);if(data.length>1){const h=Math.max(360,host.getBoundingClientRect().height||570),top=24,bottom=62,hi=Math.max(...data.map(x=>x.high)),lo=Math.min(...data.map(x=>x.low)),pad=(hi-lo)*.08||1,span=hi-lo+2*pad,plot=h-top-bottom;levels.forEach(x=>{const y=top+(hi+pad-x.v)/span*plot;if(y<top||y>h-bottom)return;const line=document.createElement('div');line.style.cssText='position:absolute;left:0;right:0;top:'+Math.round(y)+'px;border-top:2px dashed '+x.c+';z-index:21';const tag=document.createElement('span');tag.textContent=x.t;tag.style.cssText='position:absolute;right:4px;top:-18px;background:'+x.c+';color:#06121b;border-radius:4px;padding:3px 5px;font-size:9px;font-weight:900';line.appendChild(tag);o.appendChild(line);});}
+  }
+  return true;
+ }
  function draw(p){
   if(!p)return false;
   if(chartFallbackMode){fallbackLevels=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];drawCanvasFallback(candles);return overlayFor(p);}
@@ -3997,7 +4012,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   try{
    const r=analyze();renderEngine(r);
    if(r.error){lastKey='';clear();if(btn){btn.textContent='✦ Hitta trade: PÅ · data saknas';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}if(typeof status==='function')status('ANALYS BLOCKERAD · '+r.error);return false;}
-   if(!r.plan){lastKey=[r.symbol,r.timeframe,r.time].join('|');clear();if(btn){btn.textContent='✦ Hitta trade: PÅ · avvakta';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}if(typeof status==='function')status('ANALYS KLAR · AVVAKTA · '+r.reasons.join(' '));return false;}
+   if(!r.plan){lastKey=[r.symbol,r.timeframe,r.time].join('|');clear();if(r.watch)drawWatch(r.watch);if(btn){btn.textContent=r.watch?'✦ Hitta trade: BEVAKA breakout':'✦ Hitta trade: PÅ · avvakta';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}if(typeof status==='function')status(r.watch?'INGEN AKTIV TRADE · LONG över '+fmt(r.watch.long.entry)+' eller SHORT under '+fmt(r.watch.short.entry):'ANALYS KLAR · AVVAKTA · '+r.reasons.join(' '));return false;}
    if(!draw(r.plan)){if(btn)btn.textContent='✦ Hitta trade: PÅ · kunde inte rita';if(typeof status==='function')status('Tradeplanen kunde inte visas i diagrammet.');return false;}
    lastPlan={...r.plan,symbol:r.symbol,timeframe:r.timeframe,quality:r.quality};window.mvActiveChartTrade=lastPlan;
    lastKey=[r.symbol,r.timeframe,r.time].join('|');
