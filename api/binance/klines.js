@@ -12,7 +12,7 @@ export default async function handler(req,res) {
   const errors=[];
   for(const base of BASES) {
     try {
-      const r=await fetch(`${base}/api/v3/klines?${params.toString()}`,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(1800)});
+      const r=await fetch(`${base}/api/v3/klines?${params.toString()}`,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(6500)});
       const body=await r.text();
       if(!r.ok) throw new Error(`${base} HTTP ${r.status}: ${body.slice(0,140)}`);
       res.setHeader("Cache-Control","s-maxage=2, stale-while-revalidate=5");
