@@ -854,7 +854,7 @@ const alpacaKey=()=>localStorage.getItem('mv_alpaca_key')||'';
 const alpacaSecret=()=>localStorage.getItem('mv_alpaca_secret')||'';
 const sparceroKey=()=>localStorage.getItem('mv_sparcero_key')||'';
 const massiveKey=()=>localStorage.getItem('mv_massive_key')||'';
-const massiveProductForSymbol={'NQ=F':'NQ','GC=F':'GC'};
+const massiveProductForSymbol={'NQ=F':'NQ','GC=F':'GC','ES=F':'ES','CL=F':'CL'};
 async function fetchMassiveFuturesBars(product,resolution='5min',rangeDays=45){
  const apiKey=massiveKey();if(!apiKey)throw new Error('Massive API-nyckel saknas. Lägg till den under ⚙ Datakällor för NQ- och guldterminer.');
  const response=await fetch('/api/massive/futures/bars',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({apiKey,product,resolution,rangeDays})});
