@@ -437,7 +437,14 @@ table{max-width:100%}
 .mv-ai-empty{padding:12px;color:#e5ca91;font-size:11px}
 @media(max-width:620px){.mv-ai-grid{grid-template-columns:1fr}.mv-ai-levels,.mv-ai-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mv-ai-quality{text-align:left}}
 </style>
-</head>
+<style id="mv-mobile-chart-zoom-fix">
+#priceChart{touch-action:pan-y pinch-zoom}
+#priceChart canvas{touch-action:none}
+#mvChartZoomControls{display:inline-flex;gap:6px;vertical-align:middle;margin-left:6px}
+#mvChartZoomControls button{min-width:38px;padding:7px 10px;border:1px solid #47708f;border-radius:8px;background:#102b3e;color:#e8f4ff;font-weight:900;font-size:15px}
+#mvChartZoomControls button:active{background:#145b46;border-color:#24d6a0}
+@media(max-width:640px){.chartbox{overflow:hidden}#priceChart{min-height:390px}}
+</style></head>
 <style id="mv-10-23-premium-beginner">
 :root{--mv-cyan:#69e6ef;--mv-violet:#9b8cff;--mv-gold:#e9c987;--mv-glass:rgba(9,18,33,.88)}
 body{background:radial-gradient(ellipse at 12% -8%,rgba(44,134,182,.24),transparent 38%),radial-gradient(ellipse at 92% 10%,rgba(126,88,189,.18),transparent 34%),linear-gradient(145deg,#050914,#071426 50%,#060b18)!important;background-attachment:fixed!important}
@@ -765,7 +772,7 @@ function initChart(){
   host.innerHTML='';
   const width=Math.max(320,host.clientWidth||host.parentElement?.clientWidth||800);
   const height=Math.max(360,host.clientHeight||570);
-  chart=LightweightCharts.createChart(host,{width,height,autoSize:false,layout:{background:{type:'solid',color:'#101722'},textColor:'#aab8c8',fontFamily:'Inter,system-ui,sans-serif'},grid:{vertLines:{color:'#1d2a39'},horzLines:{color:'#1d2a39'}},rightPriceScale:{borderColor:'#2b394a',scaleMargins:{top:.08,bottom:.18}},timeScale:{borderColor:'#2b394a',timeVisible:true,secondsVisible:false,rightOffset:8,barSpacing:8,minBarSpacing:3.5,maxBarSpacing:18,fixLeftEdge:false,fixRightEdge:false},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{mouseWheel:false,pinch:true,axisPressedMouseMove:true}});
+  chart=LightweightCharts.createChart(host,{width,height,autoSize:false,layout:{background:{type:'solid',color:'#101722'},textColor:'#aab8c8',fontFamily:'Inter,system-ui,sans-serif'},grid:{vertLines:{color:'#1d2a39'},horzLines:{color:'#1d2a39'}},rightPriceScale:{borderColor:'#2b394a',scaleMargins:{top:.08,bottom:.18}},timeScale:{borderColor:'#2b394a',timeVisible:true,secondsVisible:false,rightOffset:8,barSpacing:8,minBarSpacing:1,maxBarSpacing:28,fixLeftEdge:false,fixRightEdge:false,lockVisibleTimeRangeOnResize:true},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:true,axisDoubleClickReset:true}});
   candleSeries=chart.addCandlestickSeries({upColor:'#20d6a5',downColor:'#ff657b',borderVisible:true,wickVisible:true,borderUpColor:'#20d6a5',borderDownColor:'#ff657b',wickUpColor:'#20d6a5',wickDownColor:'#ff657b',priceLineVisible:true,priceLineColor:'#f3cf75',priceLineWidth:2,lastValueVisible:true});
   volumeSeries=null;
   resizeObserver=new ResizeObserver(()=>{if(chart){const w=Math.max(320,host.clientWidth||320),h=Math.max(360,host.clientHeight||360);chart.applyOptions({width:w,height:h});requestAnimationFrame(mvRenderTradePlan);}});
@@ -2038,6 +2045,14 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 search.addEventListener('keydown',e=>{if(e.key==='Enter'){let row=catalog.find(r=>r.join(' ').toLowerCase().includes(search.value.trim().toLowerCase()));if(row){loadInstrument(row);results.style.display='none';}}});
 document.querySelectorAll('.chartTf').forEach(b=>b.onclick=()=>loadInstrument(selected,b.dataset.range));
 document.getElementById('fitChart').onclick=()=>{if(chart){chart.timeScale().fitContent();chart.priceScale('right').applyOptions({autoScale:true});requestAnimationFrame(mvRenderTradePlan);}else if(chartFallbackMode)drawCanvasFallback(candles);};
+(function installChartZoomControls(){
+ const fit=document.getElementById('fitChart');if(!fit||document.getElementById('mvChartZoomControls'))return;
+ const wrap=document.createElement('span');wrap.id='mvChartZoomControls';wrap.setAttribute('aria-label','Zooma diagram');
+ const make=(label,title,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.title=title;b.setAttribute('aria-label',title);b.addEventListener('click',fn);wrap.appendChild(b);};
+ const zoom=(factor)=>{if(!chart)return;try{const ts=chart.timeScale(),r=ts.getVisibleLogicalRange();if(r&&Number.isFinite(r.from)&&Number.isFinite(r.to)){const center=(r.from+r.to)/2,half=Math.max(3,(r.to-r.from)*factor/2);ts.setVisibleLogicalRange({from:center-half,to:center+half});}}catch(err){console.warn('Chart zoom:',err);}};
+ make('−','Zooma ut',()=>zoom(1.35));make('+','Zooma in',()=>zoom(.74));
+ fit.insertAdjacentElement('afterend',wrap);
+})();
 document.getElementById('runAnalysis').onclick=()=>{/* teknisk analys visas först när användaren begär den */document.getElementById('analysisPanel')?.scrollIntoView({behavior:'smooth',block:'start'});};
 document.getElementById('tradeSignalsToggle').onclick=()=>{tradeSignalsEnabled=!tradeSignalsEnabled;applyTradeSignalOverlay();};
 mvInitTools();
@@ -3737,11 +3752,11 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    try{const a=mvIndAnalyze(higher,tf);if(a&&a.signal!=='NO_DATA'){const c=familyConsensus(a);mtf.push({tf,bars:higher.length,side:c.side,margin:c.margin,consensus:c,a});}}catch(e){}
   }
   const aligned=mtf.filter(x=>x.side===base.side&&base.side!=='WAIT'),opposed=mtf.filter(x=>x.side!=='WAIT'&&x.side!==base.side);
-  const available=mtf.length,mtfStrong=base.side!=='WAIT'&&aligned.length>=1&&opposed.length===0&&aligned.some(x=>(x.side==='LONG'?x.consensus.bull.length:x.consensus.bear.length)>=2);
+  const available=mtf.length,baseFamilies=base.side==='LONG'?base.bull.length:base.side==='SHORT'?base.bear.length:0;\n  const mtfStrong=base.side!=='WAIT'&&opposed.length===0&&(available===0?baseFamilies>=4&&Math.abs(base.margin)>=.32:aligned.length>=1&&aligned.some(x=>(x.side==='LONG'?x.consensus.bull.length:x.consensus.bear.length)>=2));
   const direction=base.side;
   const consensusFamilies=direction==='LONG'?base.bull.length:direction==='SHORT'?base.bear.length:0;
   const margin=Math.abs(base.margin);
-  let quality=Math.round(Math.min(100,consensusFamilies*12+margin*32+(mtfStrong?25:available?Math.max(0,6-opposed.length*6):0)+(regime.strength==='STARK TREND'?8:0)+(regime.volatility==='HÖG VOLATILITET'?-12:0)));
+  let quality=Math.round(Math.min(100,consensusFamilies*12+margin*32+(mtfStrong?(available?25:14):available?Math.max(0,6-opposed.length*6):0)+(regime.strength==='STARK TREND'?8:0)+(regime.volatility==='HÖG VOLATILITET'?-12:0)));
   const last=bars[bars.length-1],atr=Number(current.metrics?.atr),recent=bars.slice(-14),swingLow=Math.min(...recent.map(x=>x.low)),swingHigh=Math.max(...recent.map(x=>x.high));
   let plan=null,decision='AVVAKTA',reasons=[];
   if(direction!=='WAIT'&&mtfStrong&&quality>=68&&atr>0&&regime.volatility!=='HÖG VOLATILITET'){
@@ -3751,7 +3766,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    if((direction==='LONG'&&stop<last.close&&target>last.close)||(direction==='SHORT'&&stop>last.close&&target<last.close)){plan={side:direction,entry:last.close,stop,target,rr:2,atr};decision='SETUP BEKRÄFTAD';}
   }
   if(direction==='WAIT')reasons.push('Strategifamiljerna saknar tydlig gemensam riktning.');
-  if(direction!=='WAIT'&&!mtfStrong)reasons.push(available?'Högre tidsramar bekräftar inte riktningen eller visar konflikt.':'Det finns inte tillräckligt med högre tidsramsdata för bekräftelse.');
+  if(direction!=='WAIT'&&!mtfStrong)reasons.push(available?'Högre tidsramar bekräftar inte riktningen eller visar konflikt.':'Ingen högre tidsram kan byggas från den valda historiken; kräver extra starkt konsensus från minst fyra strategifamiljer.');\n  else if(direction!=='WAIT'&&available===0)reasons.push('Ingen högre tidsram finns i datan. Setup tillåts endast tack vare extra starkt konsensus från fyra strategifamiljer.');
   if(direction!=='WAIT'&&quality<68)reasons.push('Trade quality når inte miniminivån 68/100.');
   if(regime.volatility==='HÖG VOLATILITET')reasons.push('Hög volatilitet: systemet blockerar nya tradeförslag tills risken normaliseras.');
   if(available&&opposed.length)reasons.push('Minst en högre tidsram motsäger huvudriktningen.');
@@ -3802,9 +3817,9 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  function clear(){lastPlan=null;window.mvActiveChartTrade=null;fallbackLevels=[];if(typeof mvClearTradePlan==='function')mvClearTradePlan();const o=$('mvTradePlanOverlay');if(o)o.remove();if(chartFallbackMode&&Array.isArray(candles))drawCanvasFallback(candles);}
  function refreshPlan(){
   const r=analyze();renderEngine(r);const btn=$('mvChartFindTrade');
-  if(r.error){clear();if(btn)btn.textContent='✦ Hitta trade: PÅ · data saknas';if(typeof status==='function')status(r.error);return false;}
-  if(!r.plan){lastKey=[r.symbol,r.timeframe,r.time].join('|');clear();if(btn)btn.textContent='✦ Hitta trade: PÅ · avvakta';if(typeof status==='function')status('AVVAKTA · '+r.reasons.join(' '));return false;}
-  if(!draw(r.plan)){if(btn)btn.textContent='✦ Hitta trade: PÅ · väntar';return false;}
+  if(r.error){lastKey='';clear();if(btn){btn.textContent='✦ Hitta trade: PÅ · data saknas';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}if(typeof status==='function')status('ANALYS BLOCKERAD · '+r.error);return false;}
+  if(!r.plan){lastKey=[r.symbol,r.timeframe,r.time].join('|');clear();if(btn){btn.textContent='✦ Hitta trade: PÅ · avvakta';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}if(typeof status==='function')status('ANALYS KLAR · AVVAKTA · '+r.reasons.join(' '));return false;}
+  if(!draw(r.plan)){if(btn)btn.textContent='✦ Hitta trade: PÅ · kunde inte rita';if(typeof status==='function')status('Tradeplanen kunde inte visas i diagrammet. Kontrollera att grafen är laddad och försök igen.');return false;}
   lastPlan={...r.plan,symbol:r.symbol,timeframe:r.timeframe,quality:r.quality};window.mvActiveChartTrade=lastPlan;
   lastKey=[r.symbol,r.timeframe,r.time].join('|');if(btn){btn.textContent='✦ Hitta trade: PÅ';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}
   if(typeof status==='function')status(r.plan.side+' · MULTI-TIMEFRAME BEKRÄFTAD · Trade quality '+r.quality+'/100 · Entry '+fmt(r.plan.entry)+' · Stop '+fmt(r.plan.stop)+' · Mål '+fmt(r.plan.target)+' · R:R 1:2. Ingen vinstgaranti.');
