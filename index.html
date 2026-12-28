@@ -3752,7 +3752,8 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    try{const a=mvIndAnalyze(higher,tf);if(a&&a.signal!=='NO_DATA'){const c=familyConsensus(a);mtf.push({tf,bars:higher.length,side:c.side,margin:c.margin,consensus:c,a});}}catch(e){}
   }
   const aligned=mtf.filter(x=>x.side===base.side&&base.side!=='WAIT'),opposed=mtf.filter(x=>x.side!=='WAIT'&&x.side!==base.side);
-  const available=mtf.length,baseFamilies=base.side==='LONG'?base.bull.length:base.side==='SHORT'?base.bear.length:0;\n  const mtfStrong=base.side!=='WAIT'&&opposed.length===0&&(available===0?baseFamilies>=4&&Math.abs(base.margin)>=.32:aligned.length>=1&&aligned.some(x=>(x.side==='LONG'?x.consensus.bull.length:x.consensus.bear.length)>=2));
+  const available=mtf.length,baseFamilies=base.side==='LONG'?base.bull.length:base.side==='SHORT'?base.bear.length:0;
+  const mtfStrong=base.side!=='WAIT'&&opposed.length===0&&(available===0?baseFamilies>=4&&Math.abs(base.margin)>=.32:aligned.length>=1&&aligned.some(x=>(x.side==='LONG'?x.consensus.bull.length:x.consensus.bear.length)>=2));
   const direction=base.side;
   const consensusFamilies=direction==='LONG'?base.bull.length:direction==='SHORT'?base.bear.length:0;
   const margin=Math.abs(base.margin);
@@ -3766,7 +3767,8 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    if((direction==='LONG'&&stop<last.close&&target>last.close)||(direction==='SHORT'&&stop>last.close&&target<last.close)){plan={side:direction,entry:last.close,stop,target,rr:2,atr};decision='SETUP BEKRÄFTAD';}
   }
   if(direction==='WAIT')reasons.push('Strategifamiljerna saknar tydlig gemensam riktning.');
-  if(direction!=='WAIT'&&!mtfStrong)reasons.push(available?'Högre tidsramar bekräftar inte riktningen eller visar konflikt.':'Ingen högre tidsram kan byggas från den valda historiken; kräver extra starkt konsensus från minst fyra strategifamiljer.');\n  else if(direction!=='WAIT'&&available===0)reasons.push('Ingen högre tidsram finns i datan. Setup tillåts endast tack vare extra starkt konsensus från fyra strategifamiljer.');
+  if(direction!=='WAIT'&&!mtfStrong)reasons.push(available?'Högre tidsramar bekräftar inte riktningen eller visar konflikt.':'Ingen högre tidsram kan byggas från den valda historiken; kräver extra starkt konsensus från minst fyra strategifamiljer.');
+  else if(direction!=='WAIT'&&available===0)reasons.push('Ingen högre tidsram finns i datan. Setup tillåts endast tack vare extra starkt konsensus från fyra strategifamiljer.');
   if(direction!=='WAIT'&&quality<68)reasons.push('Trade quality når inte miniminivån 68/100.');
   if(regime.volatility==='HÖG VOLATILITET')reasons.push('Hög volatilitet: systemet blockerar nya tradeförslag tills risken normaliseras.');
   if(available&&opposed.length)reasons.push('Minst en högre tidsram motsäger huvudriktningen.');
