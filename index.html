@@ -4083,9 +4083,11 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   if(ctx().chartFallbackMode){
    const data=(ctx().candles||[]).slice(-120);if(data.length<2)return true;
    const rect=host.getBoundingClientRect(),height=Math.max(360,rect.height||570),top=24,bottom=62,max=Math.max(...data.map(x=>x.high)),min=Math.min(...data.map(x=>x.low)),pad=(max-min)*.08||1,hi=max+pad,low=min-pad,plotH=height-top-bottom,y=v=>top+(hi-v)/(hi-low)*plotH,ye=y(p.entry),ys=y(p.stop),yt=y(p.target);
-   const zone=(a,b,color,label)=>{const el=document.createElement('div');el.textContent=label;el.style.cssText='position:absolute;left:3%;right:12%;top:'+Math.max(top,Math.min(a,b))+'px;height:'+Math.max(4,Math.min(plotH,Math.abs(a-b)))+'px;background:'+color+';border:1px solid '+(color.includes('36,214')?'#24d6a0':'#ff657b')+';display:flex;align-items:center;justify-content:center;color:white;font-size:10px;font-weight:900;text-shadow:0 1px 3px #000';o.appendChild(el);};
-   if(p.side==='LONG'){zone(yt,ye,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ye,ys,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
-   else{zone(ye,yt,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ys,ye,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
+   // Clip each risk/reward band to the actual visible plot. Never let an off-screen
+   // target create a full-height rectangle or put large text over the candles.
+   const zone=(a,b,color,label,border)=>{const rawTop=Math.min(a,b),rawBottom=Math.max(a,b),clipTop=Math.max(top,rawTop),clipBottom=Math.min(top+plotH,rawBottom);if(!Number.isFinite(clipTop)||!Number.isFinite(clipBottom)||clipBottom-clipTop<3)return;const el=document.createElement('div');el.setAttribute('aria-label',label);el.style.cssText='position:absolute;left:3%;right:12%;top:'+Math.round(clipTop)+'px;height:'+Math.round(clipBottom-clipTop)+'px;background:'+color+';border-left:1px solid '+border+';border-right:1px solid '+border+';pointer-events:none';o.appendChild(el);};
+   if(p.side==='LONG'){zone(yt,ye,'rgba(36,214,160,.10)','Vinstzon / take profit','#24d6a0');zone(ye,ys,'rgba(255,101,123,.10)','Riskzon / stop loss','#ff657b');}
+   else{zone(ye,yt,'rgba(36,214,160,.10)','Vinstzon / take profit','#24d6a0');zone(ys,ye,'rgba(255,101,123,.10)','Riskzon / stop loss','#ff657b');}
   }
   // Expand the chart's price scale to include all trade levels before mapping them to pixels.
   const priceLines=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];
