@@ -2331,10 +2331,23 @@ function mvIndRenderSignal(r){
  if(metrics){const m=r.metrics,items=[['EMA 9',m.ema9],['EMA 20',m.ema20],['EMA 50',m.ema50],['EMA 100',m.ema100],['EMA 200',m.ema200],['SMA 20',m.sma20],['SMA 50',m.sma50],['SMA 200',m.sma200],['RSI 14',m.rsi],['MACD',m.macd],['ATR 14',m.atr],['ADX 14',m.adx],['+DI / −DI',m.plusDI==null?null:m.plusDI.toFixed(1)+' / '+m.minusDI.toFixed(1)],['Relativ volym',m.relativeVolume==null?null:m.relativeVolume.toFixed(2)+'×'],['VWAP',m.vwap],['Bollinger-bandbredd',m.bollinger?.width==null?null:m.bollinger.width.toFixed(2)+'%']];metrics.innerHTML=items.map(x=>'<div class="mv-ind-metric"><small>'+x[0]+'</small><b>'+(x[1]==null?'—':typeof x[1]==='number'?mvIndFmt(x[1]):mvIndEsc(x[1]))+'</b></div>').join('');}
  if(strategies)strategies.innerHTML=r.strategies.length?r.strategies.map(x=>'<div class="mv-ind-strategy"><b class="'+(x.side==='BUY'?'buy-text':'sell-text')+'">'+x.side+' · '+mvIndEsc(x.name)+'</b><small>'+mvIndEsc(x.desc)+'</small></div>').join(''):'<div class="mv-ind-empty">Inga av de separata strategimönstren är aktiva på senaste candle.</div>';
 }
+async function mvDirectionFetchAlpaca(row,tf){
+ const key=alpacaKey(),secret=alpacaSecret();if(!key||!secret)throw new Error('Alpaca API-nycklar saknas.');
+ const timeframe=({'1m':'1Min','5m':'5Min','15m':'15Min','1h':'1Hour','1d':'1Day'})[tf]||'1Hour';
+ const days=({'1m':5,'5m':20,'15m':60,'1h':365,'1d':1825})[tf]||60;
+ const start=new Date(Date.now()-days*86400000).toISOString();
+ const url='https://data.alpaca.markets/v2/stocks/'+encodeURIComponent(row[0])+'/bars?timeframe='+timeframe+'&start='+encodeURIComponent(start)+'&limit=10000&feed=iex&sort=asc';
+ const res=await fetch(url,{headers:{'APCA-API-KEY-ID':key,'APCA-API-SECRET-KEY':secret},cache:'no-store'});
+ const payload=await res.json().catch(()=>({}));if(!res.ok)throw new Error(payload.message||'Alpaca HTTP '+res.status);
+ const bars=(payload.bars||[]).map(b=>({time:Math.floor(Date.parse(b.t)/1000),open:Number(b.o),high:Number(b.h),low:Number(b.l),close:Number(b.c),volume:Number(b.v||0)})).filter(b=>Number.isFinite(b.time)&&Number.isFinite(b.close)&&b.close>0).sort((a,b)=>a.time-b.time);
+ if(bars.length<55)throw new Error('Alpaca IEX returnerade för få candles ('+bars.length+').');
+ return bars;
+}
 async function mvIndFetchBars(row,tf){
  const crypto=symbolFor(row),cfg=mvIndTf(tf);
  if(crypto){const iv=({'5m':'5m','15m':'15m','1h':'1h','1d':'1d'})[tf]||'1h';const res=await fetch('/api/binance/klines?symbol='+encodeURIComponent(crypto)+'&interval='+iv+'&limit=500',{cache:'no-store'});const j=await res.json();if(!res.ok)throw new Error(j.error||'Binance HTTP '+res.status);return j.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5])}));}
  if(massiveProductForSymbol[row[0]]&&massiveKey()){const resolution=({'5m':'5min','15m':'15min','1h':'1hour','1d':'1session'})[tf]||'1hour';const p=await fetchMassiveFuturesBars(massiveProductForSymbol[row[0]],resolution,tf==='1d'?1200:45);return p.bars;}
+ if(marketKind(row)==='us'&&alpacaKey()&&alpacaSecret())return mvDirectionFetchAlpaca(row,tf);
  const ticker=yahooMap[row[0]]||row[0],url='/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+cfg.range+'&interval='+cfg.interval+'&includePrePost=false';
  const res=await fetch(url,{cache:'no-store'}),body=await res.json().catch(()=>({}));if(!res.ok)throw new Error(body.error||('HTTP '+res.status));return normalizeYahoo(body);
 }
@@ -2535,6 +2548,7 @@ async function mvDirectionFetch1m(row){
  if(massiveProductForSymbol[row[0]]&&massiveKey()){
   const p=await fetchMassiveFuturesBars(massiveProductForSymbol[row[0]],'1min',5);return p.bars||[];
  }
+ if(marketKind(row)==='us'&&alpacaKey()&&alpacaSecret())return mvDirectionFetchAlpaca(row,'1m');
  const ticker=yahooMap[row[0]]||row[0],r=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range=1d&interval=1m&includePrePost=true',{cache:'no-store'});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'1-minutsdata saknas');
  return normalizeYahoo(j);
