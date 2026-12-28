@@ -786,7 +786,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
    <button type="submit" aria-label="Spara ticker">+</button>
   </form>
   <div class="mv-live-presets">
-   <button type="button" data-mv-preset="^NDX">NAS100</button>
+   <button type="button" data-mv-preset="NQ=F">US100 · NQ</button>
    <button type="button" data-mv-preset="^GSPC">S&amp;P 500</button>
    <button type="button" data-mv-preset="AAPL">Apple</button>
    <button type="button" data-mv-preset="NVDA">NVIDIA</button>
@@ -3755,7 +3755,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  root.dataset.ready='1';
  const KEY='mv_live_saved_symbols_v1';
  const DEFAULTS=[
-  {symbol:'^NDX',name:'NASDAQ 100',label:'NAS100'},
+  {symbol:'NQ=F',name:'NASDAQ 100 E-mini Futures',label:'US100 · NQ'},
   {symbol:'^GSPC',name:'S&P 500',label:'US500'},
   {symbol:'AAPL',name:'Apple',label:'Apple'},
   {symbol:'NVDA',name:'NVIDIA',label:'NVIDIA'},
@@ -3765,9 +3765,9 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   {symbol:'VOLV-B.ST',name:'Volvo B',label:'Volvo B'},
   {symbol:'INVE-B.ST',name:'Investor B',label:'Investor B'}
  ];
- const aliases={'NAS100':'^NDX','US100':'^NDX','NDX':'^NDX','SPX':'^GSPC','US500':'^GSPC','OMXS30':'^OMX','VOLV_B':'VOLV-B.ST','INVE_B':'INVE-B.ST','ERIC_B':'ERIC-B.ST','HM_B':'HM-B.ST'};
- const known={'^NDX':'NASDAQ 100','^GSPC':'S&P 500','^OMX':'OMX Stockholm 30','AAPL':'Apple','NVDA':'NVIDIA','MSFT':'Microsoft','TSLA':'Tesla','AMZN':'Amazon','GOOGL':'Alphabet','META':'Meta Platforms','AVGO':'Broadcom','AMD':'AMD','NFLX':'Netflix','JPM':'JPMorgan','COIN':'Coinbase','PLTR':'Palantir','VOLV-B.ST':'Volvo B','INVE-B.ST':'Investor B','ERIC-B.ST':'Ericsson B','HM-B.ST':'H&M B','BTC-USD':'Bitcoin','ETH-USD':'Ethereum','GC=F':'Gold Futures','NQ=F':'Nasdaq Futures'};
- const readSaved=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(v)&&v.length)return v.filter(x=>x&&typeof x.symbol==='string').slice(0,16);}catch(e){}return DEFAULTS.slice();};
+ const aliases={'NAS100':'NQ=F','US100':'NQ=F','NDX':'^NDX','SPX':'^GSPC','US500':'^GSPC','OMXS30':'^OMX','VOLV_B':'VOLV-B.ST','INVE_B':'INVE-B.ST','ERIC_B':'ERIC-B.ST','HM_B':'HM-B.ST'};
+ const known={'NQ=F':'NASDAQ 100 · E-mini Futures','^NDX':'NASDAQ 100 Index','^GSPC':'S&P 500','^OMX':'OMX Stockholm 30','AAPL':'Apple','NVDA':'NVIDIA','MSFT':'Microsoft','TSLA':'Tesla','AMZN':'Amazon','GOOGL':'Alphabet','META':'Meta Platforms','AVGO':'Broadcom','AMD':'AMD','NFLX':'Netflix','JPM':'JPMorgan','COIN':'Coinbase','PLTR':'Palantir','VOLV-B.ST':'Volvo B','INVE-B.ST':'Investor B','ERIC-B.ST':'Ericsson B','HM-B.ST':'H&M B','BTC-USD':'Bitcoin','ETH-USD':'Ethereum','GC=F':'Gold Futures','NQ=F':'Nasdaq Futures'};
+ const readSaved=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(v)&&v.length)return v.filter(x=>x&&typeof x.symbol==='string').map(x=>(x.symbol==='^NDX'&&(x.label==='NAS100'||x.name==='NASDAQ 100'))?{...x,symbol:'NQ=F',name:'NASDAQ 100 E-mini Futures',label:'US100 · NQ'}:x).slice(0,16);}catch(e){}return DEFAULTS.slice();};
  let items=readSaved(),busy=false,timer=null;
  const rows=document.getElementById('mvLiveRows'),updated=document.getElementById('mvLiveUpdated');
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -3795,25 +3795,25 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    return '<div class="mv-live-row" data-symbol="'+esc(x.symbol)+'"><div class="mv-live-main"><div class="mv-live-name">'+esc(x.name||nameFor(x.symbol))+'</div><div class="mv-live-symbol">'+esc(x.label||x.symbol)+'</div></div><div><div class="mv-live-price">'+price+'</div><div class="mv-live-change '+tone+'">'+changeText+'</div><div class="mv-live-state">'+esc(state)+'</div></div><button type="button" class="mv-live-remove" data-remove="'+esc(x.symbol)+'" aria-label="Ta bort '+esc(x.symbol)+'">×</button></div>';
   }).join('');
  };
- const pickPrice=r=>{
+ const pickPrice=(r,symbol)=>{
   const result=r?.chart?.result?.[0];if(!result)throw new Error(r?.chart?.error?.description||'Ingen kursdata');
   const meta=result.meta||{},q=result.indicators?.quote?.[0]||{},ts=result.timestamp||[];
   let i=ts.length-1;while(i>=0&&(q.close?.[i]==null||!Number.isFinite(Number(q.close[i]))))i--;
-  const last=meta.regularMarketPrice!=null&&Number.isFinite(Number(meta.regularMarketPrice))?Number(meta.regularMarketPrice):i>=0?Number(q.close[i]):NaN;
+  const candleLast=i>=0?Number(q.close[i]):NaN;\n  const last=symbol==='NQ=F'&&Number.isFinite(candleLast)?candleLast:meta.regularMarketPrice!=null&&Number.isFinite(Number(meta.regularMarketPrice))?Number(meta.regularMarketPrice):candleLast;
   if(!Number.isFinite(last))throw new Error('Saknar senaste pris');
   const prev=[meta.chartPreviousClose,meta.previousClose,meta.regularMarketPreviousClose].map(Number).find(x=>Number.isFinite(x)&&x>0);
   let pct=meta.regularMarketChangePercent!=null&&Number.isFinite(Number(meta.regularMarketChangePercent))?Number(meta.regularMarketChangePercent):prev?(last-prev)/prev*100:NaN;
-  const time=Number(meta.regularMarketTime)|| (i>=0?Number(ts[i]):0);
+  const time=symbol==='NQ=F'&&i>=0?Number(ts[i]):Number(meta.regularMarketTime)|| (i>=0?Number(ts[i]):0);
   const stale=time?Math.max(0,Date.now()/1000-time):Infinity;
   const state=stale>900?'FÖRDRÖJD':meta.marketState==='REGULAR'?'MARKNAD ÖPPEN':meta.marketState==='PRE'?'FÖRMARKNAD':meta.marketState==='POST'?'EFTERHANDEL':meta.marketState==='CLOSED'?'STÄNGD':'SENASTE DATA';
-  return {price:last,changePct:pct,currency:meta.currency||'',state,time};
+  return {price:last,changePct:pct,currency:meta.currency||'',state:symbol==='NQ=F'?(stale>900?'FÖRDRÖJD':'TERMIN · SENASTE DATA'):state,time};
  };
  const refreshOne=async item=>{
   const url='/api/yahoo/chart?symbol='+encodeURIComponent(item.symbol)+'&range=1d&interval=1m&includePrePost=true';
   const response=await fetch(url,{cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||('HTTP '+response.status));
-  return pickPrice(data);
+  return pickPrice(data,item.symbol);
  };
  const refresh=async()=>{
   if(busy||document.hidden)return;busy=true;
