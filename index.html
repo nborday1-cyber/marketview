@@ -2955,9 +2955,9 @@ function mvPaperRender(){
  '<div><small>Öppna / väntande</small><b>'+open.filter(t=>t.status==='OPEN').length+' / '+open.filter(t=>t.status==='PENDING').length+'</b></div>'+
  '<div><small>Avslutade · träff</small><b>'+closed.length+' · '+(closed.length?(wins/closed.length*100).toFixed(1)+'%':'—')+'</b></div>'+
  '</div>'+
- '<div class="mv-paper-controls"><button id="mvPaperToggle" type="button" class="mv-paper-toggle '+(s.auto?'is-on':'is-off')+'" aria-pressed="'+String(!!s.auto)+'">'+(s.auto?'● AUTO TRADING PÅ':'○ AUTO TRADING AV')+'</button><span>Risk 0,5% / trade · max 5 positioner · max 2% total öppen risk · max 5 nya/dag · dagsstopp −2%</span><button id="mvPaperReset" type="button">Återställ demo</button></div>'+
- '<div class="mv-paper-foot">Endast simulering. Nya trades kräver OOS-godkänd signal. Riskbeloppet är en USD-baserad demo-riskenhet; instrumentets pris visas i sin egen noteringsvaluta. Daytrade hanteras på 5m-candles; swing och long-term hanteras på dagliga candles med separata innehavstider.</div>'+
- '<div class="mv-paper-list">'+(s.trades.length?s.trades.slice(0,12).map(t=>'<div class="mv-paper-row"><div><b>'+mvPaperEsc(t.symbol)+' · '+t.side+' · '+(t.status==='PENDING'?'VÄNTAR PÅ ENTRY':t.status==='OPEN'?'ÖPPEN':'STÄNGD')+'</b><small>'+new Date(t.createdAt).toLocaleString('sv-SE')+' · '+mvPaperEsc(t.strategy||'Trend pullback')+'</small></div><div class="mv-paper-levels"><span>Entry '+mvPaperEsc(Number(t.entry).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>SL '+mvPaperEsc(Number(t.stop).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>TP '+mvPaperEsc(Number(t.target).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span></div><div class="mv-paper-result" style="color:'+(t.status==='CLOSED'?(t.pnl>=0?'#75e4bd':'#ff9eaa'):'#a9c5e7')+'">'+(t.status==='CLOSED'?(t.pnl>=0?'+':'')+mvPaperMoney(t.pnl)+' · '+(t.rMultiple>=0?'+':'')+t.rMultiple.toFixed(2)+'R':t.status==='OPEN'?'Risk '+mvPaperMoney(t.riskAmount):'Risk '+mvPaperMoney(t.riskAmount))+'</div></div>').join(''):'<div class="scan-empty">Inga paper trades ännu. När botten hittar en godkänd setup skapar den automatiskt en väntande entry.</div>')+'</div>';
+ '<div class="mv-paper-controls"><button id="mvPaperToggle" type="button" class="mv-paper-toggle '+(s.auto?'is-on':'is-off')+'" aria-pressed="'+String(!!s.auto)+'">'+(s.auto?'● AUTO TRADING PÅ':'○ AUTO TRADING AV')+'</button><span>Risk 0,5% / trade · auto-entry vid stark OOS-signal · max 5 positioner · max 2% total risk · max 5 nya/dag · dagsstopp −2%</span><button id="mvPaperReset" type="button">Återställ demo</button></div>'+
+ '<div class="mv-paper-foot">Endast simulering. Nya trades öppnas automatiskt till simulerat marknadspris när signalen klarar minst 82/100, minst 58% historisk OOS-träff, PF ≥1,5, expectancy ≥0,25R och minst 35 testade trades. Riskbeloppet är en USD-baserad demo-riskenhet; instrumentets pris visas i sin egen noteringsvaluta. Daytrade hanteras på 5m-candles; swing och long-term hanteras på dagliga candles med separata innehavstider.</div>'+
+ '<div class="mv-paper-list">'+(s.trades.length?s.trades.slice(0,12).map(t=>'<div class="mv-paper-row"><div><b>'+mvPaperEsc(t.symbol)+' · '+t.side+' · '+(t.status==='PENDING'?'VÄNTAR PÅ ENTRY':t.status==='OPEN'?'ÖPPEN':'STÄNGD')+'</b><small>'+new Date(t.createdAt).toLocaleString('sv-SE')+' · '+mvPaperEsc(t.strategy||'Trend pullback')+'</small></div><div class="mv-paper-levels"><span>Entry '+mvPaperEsc(Number(t.entry).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>SL '+mvPaperEsc(Number(t.stop).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>TP '+mvPaperEsc(Number(t.target).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span></div><div class="mv-paper-result" style="color:'+(t.status==='CLOSED'?(t.pnl>=0?'#75e4bd':'#ff9eaa'):'#a9c5e7')+'">'+(t.status==='CLOSED'?(t.pnl>=0?'+':'')+mvPaperMoney(t.pnl)+' · '+(t.rMultiple>=0?'+':'')+t.rMultiple.toFixed(2)+'R':t.status==='OPEN'?'Risk '+mvPaperMoney(t.riskAmount):'Risk '+mvPaperMoney(t.riskAmount))+'</div></div>').join(''):'<div class="scan-empty">Inga paper trades ännu. När botten hittar en stark, OOS-validerad setup öppnar den automatiskt en simulerad position med demo-saldot.</div>')+'</div>';
  document.getElementById('mvPaperToggle')?.addEventListener('click',()=>{const x=mvPaperRead();x.auto=!x.auto;mvPaperWrite(x);mvPaperRender();});
  document.getElementById('mvPaperReset')?.addEventListener('click',()=>{if(!confirm('Återställa demo-balansen till $10 000 och radera paper trading-historiken?'))return;const x={balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:false,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};mvPaperWrite(x);mvPaperRender();});
 }
@@ -3019,9 +3019,16 @@ function mvPaperConsider(candidates){
  if(todayTrades.length>=5||open.length>=5)return;
  const openRisk=open.reduce((n,t)=>n+Math.max(0,Number(t.riskAmount)||0),0);
  const maxPortfolioRisk=equity*.02;
- const sorted=(candidates||[]).filter(x=>x&&x.confirmed&&x.validation?.qualifies&&x.liquidityVerified!==false&&Number(x.entry)>0&&Number(x.stop)>0&&Number(x.target)>0&&Math.abs(Number(x.entry)-Number(x.stop))>0)
-  .filter(x=>x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=65)
-  .sort((a,b)=>(Number(b.priorityScore??b.score)||0)-(Number(a.priorityScore??a.score)||0));
+ // Auto-entry requires genuinely strong out-of-sample evidence, not just a high indicator score.
+ const sorted=(candidates||[]).filter(x=>{
+  const v=x?.validation||{},n=Number(v.n)||0,wr=Number(v.winRate),pf=Number(v.profitFactor),exp=Number(v.expectancyR),dd=Number(v.maxDrawdownR);
+  const entry=Number(x?.entry),stop=Number(x?.stop),target=Number(x?.target),rr=Number(x?.rr)||Math.abs(target-entry)/Math.abs(entry-stop);
+  return !!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&
+   Number(x.score)>=82&&n>=35&&Number.isFinite(wr)&&wr>=58&&Number.isFinite(pf)&&pf>=1.5&&
+   Number.isFinite(exp)&&exp>=.25&&Number.isFinite(dd)&&dd<=6&&
+   Number(x.dataAgeSec)<=600&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=2&&
+   (x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
+ }).sort((a,b)=>(Number(b.priorityScore??b.score)||0)-(Number(a.priorityScore??a.score)||0));
  let changed=false,newTodayCount=0;
  for(const x of sorted){
   if(open.length>=5||todayTrades.length+newTodayCount>=5)break;
@@ -3032,10 +3039,18 @@ function mvPaperConsider(candidates){
   const riskAmount=Math.min(equity*.005,maxPortfolioRisk-openRisk);
   if(riskAmount<1)break;
   const distance=Math.abs(Number(x.entry)-Number(x.stop));if(!(distance>0))continue;
-  const horizon=x.horizon||'daytrade';
-  const snapshotKey=x.snapshotKey||x.id;
-  const strategy=horizon==='swing'?'Swing · daglig trend/ATR + OOS':horizon==='longterm'?'Long-term · långtrend/ATR + OOS':'Daytrade · 5m trend pullback + 15m/1h';
-  const trade={id:'auto-'+x.id+'-'+horizon+'-'+(x.dataTimestamp||Date.now())+'-'+x.side,symbol:x.id,name:x.name,side:x.side,entry:Number(x.entry),stop:Number(x.stop),target:Number(x.target),riskAmount,rr:Number(x.rr)||Math.abs(x.target-x.entry)/distance,status:'PENDING',createdAt:new Date().toISOString(),createdBarTime:Number(x.dataTimestamp)||Math.floor(Date.now()/1000),lastBarTime:Number(x.dataTimestamp)||0,strategy,horizon,snapshotKey,score:x.score,validation:{n:x.validation.n,winRate:x.validation.winRate,profitFactor:x.validation.profitFactor,expectancyR:x.validation.expectancyR}};
+  const horizon=x.horizon||'daytrade',snapshotKey=x.snapshotKey||x.id;
+  const snap=mvPaperSnapshots[snapshotKey]||mvPaperSnapshots[x.id];
+  if(!snap||!Number.isFinite(Number(snap.close))||Number(snap.close)<=0)continue;
+  // Convert the signal into a simulated market fill at the latest verified closed candle.
+  // Keep the original stop distance and a minimum 2R target after accounting for slippage.
+  const side=x.side,slip=Number(snap.close)*(horizon==='daytrade'?.0002:.0005);
+  const fill=Number(snap.close)+(side==='LONG'?slip:-slip);
+  const stop=Number(x.stop),risk=Math.abs(fill-stop);
+  if(!(risk>0)||Math.abs(fill-Number(x.entry))/Math.max(distance,1e-9)>.65)continue;
+  const target=side==='LONG'?Math.max(Number(x.target),fill+risk*2):Math.min(Number(x.target),fill-risk*2);
+  const strategy=horizon==='swing'?'Swing · daglig trend/ATR + OOS':'Daytrade · 5m trend pullback + 15m/1h';
+  const trade={id:'auto-'+x.id+'-'+horizon+'-'+(x.dataTimestamp||Date.now())+'-'+side,symbol:x.id,name:x.name,side,entry:fill,stop,target,riskAmount,rr:Math.abs(target-fill)/risk,status:'OPEN',createdAt:new Date().toISOString(),filledAt:new Date().toISOString(),fillPrice:fill,createdBarTime:Number(x.dataTimestamp)||Math.floor(Date.now()/1000),entryBarTime:Number(x.dataTimestamp)||Math.floor(Date.now()/1000),lastBarTime:Number(x.dataTimestamp)||0,strategy,horizon,snapshotKey,score:x.score,validation:{n:x.validation.n,winRate:x.validation.winRate,profitFactor:x.validation.profitFactor,expectancyR:x.validation.expectancyR}};
   trade.assetClass=x.region||x.market||'market';s.trades.unshift(trade);open.push(trade);openRisk+=riskAmount;newTodayCount++;changed=true;
  }
  if(changed){mvPaperWrite(s);mvPaperRender();}
