@@ -1852,7 +1852,7 @@ document.getElementById('runAnalysis').onclick=renderAnalysis;
 document.getElementById('tradeSignalsToggle').onclick=()=>{tradeSignalsEnabled=!tradeSignalsEnabled;applyTradeSignalOverlay();};
 mvInitTools();
 
-let activeHorizon='daytrade',horizonResults={swing:[],longterm:[]},horizonBusy=false;
+let activeHorizon='daytrade',horizonResults={swing:[],longterm:[]},horizonScanDiagnostics={swing:[],longterm:[]},horizonBusy=false;
 function horizonUniverse(){return catalog.filter(r=>['NQ=F','GC=F','QQQ','GLD'].includes(r[0]));}
 function horizonScore(bars,horizon){
  const d=bars.filter(x=>x.close>0&&x.high>0&&x.low>0);const min=horizon==='longterm'?205:65;if(d.length<min)return null;
@@ -1870,24 +1870,56 @@ function horizonScore(bars,horizon){
  return {side,score,longScore,shortScore,price:last.close,entry,stop,target,atr,trend,action,change:(last.close-prev.close)/prev.close*100,bars:d.length};
 }
 async function scanHorizonOne(row,horizon){
- try{
-  let bars=[];
-  if(massiveProductForSymbol[row[0]]&&massiveKey()){
-   const p=await fetchMassiveFuturesBars(massiveProductForSymbol[row[0]],'1session',horizon==='swing'?365:1200);bars=p.bars;
-  }else if(['QQQ','GLD'].includes(row[0])&&alpacaKey()&&alpacaSecret()){
-   bars=await fetchAlpacaDailyBars(row[0],horizon==='swing'?365:1825);
-  }else{
-   const ticker=yahooMap[row[0]]||row[0],range=horizon==='swing'?'1y':'5y';
-   const res=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+range+'&interval=1d&includePrePost=false',{cache:'no-store'});
-   const j=await res.json();if(!res.ok)throw Error(j.error||'Datakälla otillgänglig');bars=normalizeYahoo(j);
+ const id=row[0],name=row[1],market=row[2],errors=[];
+ let bars=[],provider='Yahoo Finance';
+ const fetchYahoo=async()=>{
+  const ticker=yahooMap[id]||id,range=horizon==='swing'?'1y':'5y';
+  const res=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+range+'&interval=1d&includePrePost=false',{cache:'no-store'});
+  const j=await res.json().catch(()=>({}));
+  if(!res.ok)throw Error(j.error||'Yahoo Finance HTTP '+res.status);
+  const data=normalizeYahoo(j);
+  if(!data.length)throw Error('Yahoo Finance returnerade inga dagliga candles.');
+  return data;
+ };
+ const fetchPrimary=async()=>{
+  if(massiveProductForSymbol[id]&&massiveKey()){
+   provider='Massive Futures';
+   const p=await fetchMassiveFuturesBars(massiveProductForSymbol[id],'1session',horizon==='swing'?365:1200);
+   return p.bars||[];
   }
-  const q=mvValidateCandles(bars);if(!q.ok)throw Error('Datakvalitet underkänd');
-  const result=horizonScore(bars,horizon);return result?{id:row[0],name:row[1],market:row[2],...result}:null;
- }catch(e){return null;}
+  if(['QQQ','GLD'].includes(id)&&alpacaKey()&&alpacaSecret()){
+   provider='Alpaca IEX';
+   return await fetchAlpacaDailyBars(id,horizon==='swing'?365:1825);
+  }
+  return [];
+ };
+ try{
+  try{bars=await fetchPrimary();}catch(e){errors.push(provider+': '+String(e.message||e));bars=[];}
+  let quality=bars.length?mvValidateCandles(bars):{ok:false,errors:['Ingen primär datakälla tillgänglig.']};
+  const minBars=horizon==='longterm'?205:65;
+  if(!bars.length||!quality.ok||bars.length<minBars){
+   if(bars.length&&(!quality.ok||bars.length<minBars))errors.push(provider+': '+(!quality.ok?quality.errors.join('; '):'för få candles ('+bars.length+'/'+minBars+').'));
+   provider='Yahoo Finance'+(errors.length?' · reservkälla':'');
+   bars=await fetchYahoo();
+   quality=mvValidateCandles(bars);
+  }
+  if(!quality.ok)throw Error('Datakvalitet underkänd: '+quality.errors.join('; '));
+  if(bars.length<minBars)throw Error('För lite historik: '+bars.length+' candles, minst '+minBars+' krävs för '+(horizon==='longterm'?'Long-term':'Swing')+'.');
+  const result=horizonScore(bars,horizon);
+  if(!result)throw Error('Analysen kunde inte beräkna ATR eller trendmått från datan.');
+  return {ok:true,data:{id,name,market,...result,provider,barsCount:bars.length,sourceWarning:errors.join(' | ')}};
+ }catch(e){
+  return {ok:false,id,name,market,provider,error:String(e.message||e).slice(0,320),sourceWarning:errors.join(' | ')};
+ }
 }
 function renderHorizonCards(){
  const host=document.getElementById('horizonGrid'),summary=document.getElementById('horizonSummary');if(!host)return;
- let rows=[];if(activeHorizon==='daytrade')rows=scannerHits.map(x=>({...x,horizon:'daytrade',entry:x.entry,price:x.price,target:x.target,action:x.confirmed?'OOS-VERIFIERAD':'EJ VERIFIERAD'}));else if(activeHorizon==='swing')rows=horizonResults.swing.map(x=>({...x,horizon:'swing'}));else if(activeHorizon==='longterm')rows=horizonResults.longterm.map(x=>({...x,horizon:'longterm'}));else rows=[...scannerHits.map(x=>({...x,horizon:'daytrade'})),...horizonResults.swing.map(x=>({...x,horizon:'swing'})),...horizonResults.longterm.map(x=>({...x,horizon:'longterm'}))];
+ let rows=[];
+ if(activeHorizon==='daytrade')rows=scannerHits.map(x=>({...x,horizon:'daytrade',entry:x.entry,price:x.price,target:x.target,action:x.confirmed?'OOS-VERIFIERAD':'EJ VERIFIERAD'}));
+ else if(activeHorizon==='swing')rows=horizonResults.swing.map(x=>({...x,horizon:'swing'}));
+ else if(activeHorizon==='longterm')rows=horizonResults.longterm.map(x=>({...x,horizon:'longterm'}));
+ else rows=[...scannerHits.map(x=>({...x,horizon:'daytrade'})),...horizonResults.swing.map(x=>({...x,horizon:'swing'})),...horizonResults.longterm.map(x=>({...x,horizon:'longterm'}))];
+ const failures=activeHorizon==='swing'?horizonScanDiagnostics.swing:activeHorizon==='longterm'?horizonScanDiagnostics.longterm:[];
  const sortMode=document.getElementById('horizonSort')?.value||'score';
  const score=x=>Number(x.score)||0;
  const rr=x=>{const entry=Number(x.entry??x.price),stop=Number(x.stop),target=Number(x.target);return entry>0&&Math.abs(entry-stop)>0?Math.abs(target-entry)/Math.abs(entry-stop):-1;};
@@ -1899,15 +1931,43 @@ function renderHorizonCards(){
   if(sortMode==='short')return Number(b.side==='SHORT')-Number(a.side==='SHORT')||score(b)-score(a);
   return score(b)-score(a)||Number(b.confirmed===true)-Number(a.confirmed===true);
  });
- summary.textContent=rows.length?`${rows.length} instrument med tillgänglig analys · sorterade efter teknisk styrka. Daytrade använder 5m, swing 1d/1y och långsiktigt 1d/5y.`:'Inga giltiga analyser ännu. Kör daytrade-scannern eller analysera swing och långsiktigt.';
- if(!rows.length){host.innerHTML='<div class="scan-empty">Inga giltiga rekommendationer att visa just nu. Kontrollera datakällor eller kör analysen igen.</div>';return;}
- host.innerHTML=rows.map(x=>{const f=v=>Number(v).toLocaleString('sv-SE',{maximumFractionDigits:4});const label=x.horizon==='daytrade'?'DAY TRADE':x.horizon==='swing'?'SWING':'LONG-TERM';const tone=x.side==='LONG'?'#75e4bd':'#ff9eaa';return `<article class="horizon-card" data-horizon-symbol="${x.id}" data-horizon-kind="${x.horizon}" tabindex="0" role="button"><div class="horizon-card-head"><div><h4>${x.name}</h4><small>${x.id} · ${x.market||x.region||''} · ${label}</small></div><span class="scan-kind ${x.side==='LONG'?'long':'short'}">${x.side} · ${x.action||'BEVAKA'}</span></div><div class="daytrade-score"><span style="width:${x.score}%;background:${tone}"></span></div><p>${x.reason||x.trend||'Regelbaserad teknisk analys.'} · Teknisk styrka ${x.score}/100. ${x.horizon==='daytrade'?'5m-data':x.horizon==='swing'?'Daglig data, cirka 1 års historik':'Daglig data, upp till 5 års historik'}.</p><div class="horizon-levels"><div><span>Referenspris</span><b>${f(x.price)}</b></div><div><span>Stop / invalidation</span><b style="color:#ff9eaa">${f(x.stop)}</b></div><div><span>Målscenario</span><b style="color:#83e5c4">${f(x.target)}</b></div></div><small style="display:block;margin-top:8px">${x.trend||'Signalstyrka'} · ${x.side==='LONG'?'Positivt':'Negativt'} bias · Klicka för diagram och nivåer.</small></article>`;}).join('');
+ const failureCount=failures.length;
+ summary.textContent=rows.length?(`${rows.length} instrument med giltig analys · ${failureCount?failureCount+' datakällor/instrument kunde inte analyseras · ':''}sorterade efter teknisk styrka.`):'Inga giltiga analyser ännu. Kontrollera datakällornas status nedan.';
+ if(!rows.length){
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const detail=failures.length?`<details open style="margin-top:12px"><summary style="cursor:pointer;color:#a9c5e7">Visa exakt varför instrument saknar analys (${failures.length})</summary><div style="display:grid;gap:8px;margin-top:10px">${failures.map(x=>'<div style="padding:9px;border:1px solid rgba(255,145,162,.22);border-radius:8px"><b>'+esc(x.name)+' · '+esc(x.id)+'</b><div style="font-size:11px;color:#ffb1b8;margin-top:4px">'+esc(x.error)+'</div></div>').join('')}</div></details>`:'<div style="font-size:11px;color:#9bb0c8;margin-top:8px">Analysen körs automatiskt när sidan öppnas. Tryck på uppdatera för att köra om.</div>';
+  host.innerHTML='<div class="scan-empty">Inga giltiga '+(activeHorizon==='swing'?'swing':'long-term')+'-analyser att visa just nu.'+detail+'</div>';
+  return;
+ }
+ host.innerHTML=rows.map(x=>{const f=v=>Number(v).toLocaleString('sv-SE',{maximumFractionDigits:4});const label=x.horizon==='daytrade'?'DAY TRADE':x.horizon==='swing'?'SWING':'LONG-TERM';const tone=x.side==='LONG'?'#75e4bd':'#ff9eaa';return `<article class="horizon-card" data-horizon-symbol="${x.id}" data-horizon-kind="${x.horizon}" tabindex="0" role="button"><div class="horizon-card-head"><div><h4>${x.name}</h4><small>${x.id} · ${x.market||x.region||''} · ${label}</small></div><span class="scan-kind ${x.side==='LONG'?'long':'short'}">${x.side} · ${x.action||'BEVAKA'}</span></div><div class="daytrade-score"><span style="width:${x.score}%;background:${tone}"></span></div><p>${x.reason||x.trend||'Regelbaserad teknisk analys.'} · Teknisk styrka ${x.score}/100. ${x.horizon==='daytrade'?'5m-data':x.horizon==='swing'?'Daglig data, cirka 1 års historik':'Daglig data, upp till 5 års historik'}.</p><div class="horizon-levels"><div><span>Referenspris</span><b>${f(x.price)}</b></div><div><span>Stop / invalidation</span><b style="color:#ff9eaa">${f(x.stop)}</b></div><div><span>Målscenario</span><b style="color:#83e5c4">${f(x.target)}</b></div></div><small style="display:block;margin-top:8px">${x.trend||'Signalstyrka'} · ${x.side==='LONG'?'Positivt':'Negativt'} bias · ${x.provider||'Datakälla'} · ${x.barsCount||'—'} candles · Klicka för diagram och nivåer.</small></article>`;}).join('');
  host.querySelectorAll('[data-horizon-symbol]').forEach(card=>{const open=async()=>{const row=catalog.find(r=>r[0]===card.dataset.horizonSymbol);const x=rows.find(z=>z.id===card.dataset.horizonSymbol&&z.horizon===card.dataset.horizonKind);if(!row||!x)return;activateWorkspaceTab('overview');mvClearTradePlan();await loadInstrument(row,card.dataset.horizonKind==='daytrade'?'5m':'1d');const ok=mvSetTradePlan({side:x.side,entry:x.entry||x.price,stop:x.stop,target:x.target,symbol:x.id});if(ok){document.getElementById('priceChart')?.scrollIntoView({behavior:'smooth',block:'center'});status(`${card.dataset.horizonKind.toUpperCase()} ${x.side} · ${x.id} · stop ${fmt(x.stop)} · mål ${fmt(x.target)}`);}else status('Positionen kunde inte ritas: nivåerna är ogiltiga.');};card.addEventListener('click',open);card.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});});
 }
-async function runHorizonScans(){if(horizonBusy)return;horizonBusy=true;const statusEl=document.getElementById('horizonStatus'),btn=document.getElementById('refreshHorizons');if(btn)btn.disabled=true;const universe=horizonUniverse();try{for(const horizon of ['swing','longterm']){const out=[];for(let i=0;i<universe.length;i+=5){const batch=await Promise.all(universe.slice(i,i+5).map(r=>scanHorizonOne(r,horizon)));batch.forEach(x=>{if(x)out.push(x);});if(statusEl)statusEl.textContent=`${horizon==='swing'?'Swing':'Long-term'} · ${Math.min(i+5,universe.length)}/${universe.length} instrument · ${out.length} analyserade`;}horizonResults[horizon]=out.sort((a,b)=>b.score-a.score);}if(statusEl)statusEl.textContent=`Klart · ${horizonResults.swing.length} swing · ${horizonResults.longterm.length} long-term`;renderHorizonCards();}catch(e){if(statusEl)statusEl.textContent='Analysen avbröts: '+e.message;}finally{horizonBusy=false;if(btn)btn.disabled=false;}}
+async function runHorizonScans(){
+ if(horizonBusy)return;
+ horizonBusy=true;
+ const statusEl=document.getElementById('horizonStatus'),btn=document.getElementById('refreshHorizons');
+ if(btn)btn.disabled=true;
+ const universe=horizonUniverse();
+ try{
+  for(const horizon of ['swing','longterm']){
+   const out=[],failed=[];
+   for(let i=0;i<universe.length;i+=5){
+    const batch=await Promise.all(universe.slice(i,i+5).map(r=>scanHorizonOne(r,horizon)));
+    batch.forEach(x=>{if(x?.ok)out.push(x.data);else if(x)failed.push(x);});
+    if(statusEl)statusEl.textContent=`${horizon==='swing'?'Swing':'Long-term'} · ${Math.min(i+5,universe.length)}/${universe.length} instrument · ${out.length} giltiga · ${failed.length} datafel`;
+   }
+   horizonResults[horizon]=out.sort((a,b)=>b.score-a.score);
+   horizonScanDiagnostics[horizon]=failed;
+  }
+  if(statusEl)statusEl.textContent=`Klart · ${horizonResults.swing.length} swing · ${horizonResults.longterm.length} long-term · ${horizonScanDiagnostics.swing.length+horizonScanDiagnostics.longterm.length} datafel`;
+  renderHorizonCards();
+ }catch(e){if(statusEl)statusEl.textContent='Analysen avbröts: '+e.message;}
+ finally{horizonBusy=false;if(btn)btn.disabled=false;}
+}
 document.querySelectorAll('.horizon-tab').forEach(b=>b.addEventListener('click',()=>{activeHorizon=b.dataset.horizon;document.querySelectorAll('.horizon-tab').forEach(t=>{const on=t===b;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on));});renderHorizonCards();}));
 document.getElementById('horizonSort')?.addEventListener('change',renderHorizonCards);
 document.getElementById('refreshHorizons')?.addEventListener('click',runHorizonScans);
+runHorizonScans();
 
 function renderDynamicIdeas(){
  const box=document.getElementById('stockRecommendations');if(!box)return;
