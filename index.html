@@ -3269,8 +3269,8 @@ mvPaperRender();}));
 function mvBotRenderResult(result){
  const host=document.getElementById('mvBotResult');if(!host)return;
  if(result.wait)mvBotLatestPlan=null;
- if(result.wait){host.innerHTML='<div class="mv-bot-verdict wait"><span>⌛ AVVAKTA</span><b>'+mvIndEsc(result.title)+'</b><p>'+mvIndEsc(result.reason)+'</p><div class="mv-bot-next-step">Nästa steg: vänta på tydligare signaler eller kontrollera igen när ny data har kommit.</div></div>';return;}
- const p=result.plan;mvBotLatestPlan=p;
+ if(result.wait){window.mvChartClearBotPlan?.(result.title+' · '+result.reason);host.innerHTML='<div class="mv-bot-verdict wait"><span>⌛ AVVAKTA</span><b>'+mvIndEsc(result.title)+'</b><p>'+mvIndEsc(result.reason)+'</p><div class="mv-bot-next-step">Nästa steg: vänta på tydligare signaler eller kontrollera igen när ny data har kommit.</div></div>';return;}
+ const p=result.plan;mvBotLatestPlan=p;window.mvChartApplyBotPlan?.(p);
  host.innerHTML='<div class="mv-bot-verdict ready"><span>SIMULERAT FÖRSLAG · '+(p.validationStatus==='GODKÄND'?'VALIDERAD':'EJ VALIDERAD · PAPER ONLY')+' · '+(p.side==='BUY'?'LONG':'SHORT')+'</span><b>'+mvIndEsc(p.symbol)+' · '+(p.side==='BUY'?'Köpscenario':'Säljsenario')+'</b><p>Rankad kandidat: '+mvIndEsc(p.strategy)+' · teknisk styrka '+p.score+'/100 · tidsramar bekräftade '+p.alignment+'/'+p.availableFrames+'.</p>'+
  '<div class="mv-bot-levels"><div><small>Entry-idé</small><b>'+mvIndFmt(p.entry)+'</b></div><div><small>Stop loss</small><b>'+mvIndFmt(p.stop)+'</b></div><div><small>Take profit</small><b>'+mvIndFmt(p.target)+'</b></div><div><small>Risk / reward</small><b>1 : 2</b></div></div>'+
  '<div class="mv-bot-levels"><div><small>Historisk träff i test</small><b>'+p.testWin.toFixed(1)+'% · n='+p.testN+'</b></div><div><small>Profit factor i test</small><b>'+p.testPF.toFixed(2)+'</b></div><div><small>Förväntan i test</small><b>'+p.expectancy.toFixed(3)+'%</b></div><div><small>Simulerad riskbudget</small><b>'+(p.riskCash==null?'Ange kapital':p.riskCash.toLocaleString('sv-SE',{maximumFractionDigits:0})+' (kontoenhet)')+'</b></div></div>'+
@@ -4028,7 +4028,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   '<div class="mv-ai-muted">'+esc(r.test.reason)+' · Senaste pris '+fmt(r.price)+'. Entry utgår från senaste candle-stängning, inte en order.</div>';
  }
  function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
- let mvTradeScaleSeries=[];
+ let mvTradeScaleSeries=[],nativeTradePriceLines=[];
  function clearTradeScale(){
   if(chart&&mvTradeScaleSeries.length){mvTradeScaleSeries.forEach(series=>{try{chart.removeSeries(series);}catch(e){}});}
   mvTradeScaleSeries=[];
@@ -4100,12 +4100,16 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   return true;
  }
  function draw(p){
-  if(!p)return false;
-  if(chartFallbackMode){fallbackLevels=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];drawCanvasFallback(candles);return overlayFor(p);}
-  if(chart&&candleSeries&&typeof mvSetTradePlan==='function'){try{mvSetTradePlan(p);}catch(e){console.warn('Native trade lines unavailable; using overlay',e);}}
+  if(!p||![p.entry,p.stop,p.target].every(v=>Number.isFinite(Number(v))&&Number(v)>0))return false;
+  clearNativeLines();
+  const specs=[{price:Number(p.entry),title:'ENTRY',color:'#55b8ff',style:0},{price:Number(p.stop),title:'STOP LOSS',color:'#ff536d',style:2},{price:Number(p.target),title:'TAKE PROFIT',color:'#27d9a2',style:0}];
+  if(candleSeries&&typeof candleSeries.createPriceLine==='function')specs.forEach(x=>{try{nativeTradePriceLines.push(candleSeries.createPriceLine({price:x.price,color:x.color,lineWidth:2,lineStyle:x.style,axisLabelVisible:true,title:x.title}));}catch(e){console.warn('Native price line failed',e);}});
+  if(chartFallbackMode){fallbackLevels=specs.map(x=>({price:x.price,label:x.title,color:x.color}));drawCanvasFallback(candles);}
+  if(chart&&candleSeries&&typeof mvSetTradePlan==='function'){try{mvSetTradePlan(p);}catch(e){console.warn('Native trade plan helper unavailable',e);}}
   return overlayFor(p);
  }
- function clear(){clearTradeScale();lastPlan=null;window.mvActiveChartTrade=null;fallbackLevels=[];if(typeof mvClearTradePlan==='function')mvClearTradePlan();const o=$('mvTradePlanOverlay');if(o)o.remove();if(chartFallbackMode&&Array.isArray(candles))drawCanvasFallback(candles);}
+ function clearNativeLines(){if(candleSeries&&typeof candleSeries.removePriceLine==='function')nativeTradePriceLines.forEach(line=>{try{candleSeries.removePriceLine(line);}catch(e){}});nativeTradePriceLines=[];}
+ function clear(){clearNativeLines();clearTradeScale();lastPlan=null;window.mvActiveChartTrade=null;fallbackLevels=[];if(typeof mvClearTradePlan==='function')mvClearTradePlan();const o=$('mvTradePlanOverlay');if(o)o.remove();if(chartFallbackMode&&Array.isArray(candles))drawCanvasFallback(candles);}
  function refreshPlan(){
   const btn=$('mvChartFindTrade');
   try{
@@ -4127,7 +4131,18 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    return false;
   }
  }
- function toggle(){const btn=$('mvChartFindTrade');enabled=true;lastKey='';if(btn){btn.textContent='✦ Uppdaterar tradeanalys…';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}refreshPlan();}
+ function applyBotPlan(p){
+  if(!p){clear();return false;}
+  const plan={side:p.side==='BUY'?'LONG':'SHORT',entry:Number(p.entry),stop:Number(p.stop),target:Number(p.target),rr:2,confirmed:p.validationStatus==='GODKÄND',source:'best-ranked-intelligence-strategy',strategy:p.strategy,score:p.score,testWin:p.testWin,testPF:p.testPF,testN:p.testN};
+  if(!draw(plan)){clear();if(typeof status==='function')status('BOTTSIGNALEN HITTADES MEN GRAFEN KUNDE INTE RITA NIVÅERNA.');return false;}
+  lastPlan={...plan,symbol:p.symbol,timeframe:p.timeframe,quality:p.score};window.mvActiveChartTrade=lastPlan;
+  const btn=$('mvChartFindTrade');if(btn){btn.textContent='✦ Bästa trade: '+plan.side+' · '+p.score+'/100';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}
+  if(typeof status==='function')status('BÄSTA STRATEGI: '+p.strategy+' · '+plan.side+' · ENTRY '+fmt(plan.entry)+' · STOP LOSS '+fmt(plan.stop)+' · TAKE PROFIT '+fmt(plan.target)+' · R:R 1:2 · historiskt test '+p.testWin.toFixed(1)+'% / '+p.testN+' trades. Historik är ingen garanti.');
+  return true;
+ }
+ window.mvChartApplyBotPlan=applyBotPlan;
+ window.mvChartClearBotPlan=reason=>{clear();const btn=$('mvChartFindTrade');if(btn){btn.textContent='✦ Hitta trade: AVVAKTA';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}if(typeof status==='function')status('INGEN TRADE ÖPPNAD · '+(reason||'Ingen strategi klarade kvalitetskraven.'));};
+ function toggle(){const btn=$('mvChartFindTrade');enabled=true;lastKey='';clear();if(btn){btn.textContent='✦ Söker bästa strategi…';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}if(typeof mvBotRun==='function')mvBotRun();else refreshPlan();}
  function install(){
   const fit=$('fitChart');if(fit&&!$('mvChartFindTrade')){const b=document.createElement('button');b.id='mvChartFindTrade';b.type='button';b.className='chartTf';b.addEventListener('click',toggle);fit.insertAdjacentElement('afterend',b);}else if(fit&&$('mvChartFindTrade')){$('mvChartFindTrade').onclick=toggle;}
   const panel=$('analysisPanel');if(panel&&!$('mvAdaptiveEngine')){const box=document.createElement('section');box.id='mvAdaptiveEngine';box.className='mv-ai-engine';box.innerHTML='<div class="mv-ai-muted">Adaptive Intelligence analyserar marknadsläge, strategikonsensus och tillgängliga tidsramar när prisdata laddats.</div>';panel.appendChild(box);}
