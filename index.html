@@ -1861,7 +1861,7 @@ async function mvAlarmCheck(){
     const level=Number(a.level),createdSec=Number(a.createdAt)/1000;
     const fresh=Number(bar.time)>=createdSec-90;
     const touched=fresh&&bar.low<=level&&bar.high>=level;
-    const crossed=a.trigger==='above'?price>=level:a.trigger==='below'?price<=level:touched;
+    const previous=Number.isFinite(Number(a.lastPrice))?Number(a.lastPrice):Number(bar.open);\n    const crossed=a.trigger==='above'?(previous<level&&price>=level):a.trigger==='below'?(previous>level&&price<=level):touched;\n    a.lastPrice=price;
     a.lastChecked=Date.now();
     if(crossed){a.status='TRIGGERED';a.triggeredAt=Date.now();a.triggerPrice=price;changed=true;await mvAlarmNotify(a,price);}
     else changed=true;
@@ -1961,7 +1961,7 @@ function horizonScore(bars,horizon){
 }
 function horizonWalkForward(bars,horizon){
  const hold=horizon==='swing'?10:40,stopMult=horizon==='swing'?1.8:3.2,targetMult=horizon==='swing'?2:3;
- const minTrades=20,start=Math.max(210,Math.floor(bars.length*.60)),step=Math.max(1,Math.floor(bars.length/500)),trades=[];
+ const minTrades=horizon==='swing'?15:10,start=Math.max(210,Math.floor(bars.length*.60)),step=1,trades=[];
  const emaAt=(end,period)=>{const k=2/(period+1);let v=bars[end-period+1].close;for(let j=end-period+2;j<=end;j++)v=bars[j].close*k+v*(1-k);return v;};
  for(let i=start;i<bars.length-hold-1;i+=step){
   const last=bars[i],e20=emaAt(i,20),e50=emaAt(i,50),e200=horizon==='longterm'?emaAt(i,200):null;
@@ -1990,7 +1990,7 @@ async function scanHorizonOne(row,horizon){
  const id=row[0],name=row[1],market=row[2],errors=[];
  let bars=[],provider='Yahoo Finance';
  const fetchYahoo=async()=>{
-  const ticker=yahooMap[id]||id,range=horizon==='swing'?'1y':'5y';
+  const ticker=yahooMap[id]||id,range='5y';
   const res=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+range+'&interval=1d&includePrePost=false',{cache:'no-store'});
   const j=await res.json().catch(()=>({}));
   if(!res.ok)throw Error(j.error||'Yahoo Finance HTTP '+res.status);
@@ -2943,7 +2943,7 @@ document.getElementById('refreshStockScanner')?.addEventListener('click',runStoc
 document.getElementById('refreshScanner').onclick=runScanner;
 runScanner();
 setInterval(()=>{if(!document.hidden)runScanner();},5*60*1000);
-setInterval(()=>{if(!document.hidden)mvAlarmCheck();},60*1000);
+setInterval(()=>mvAlarmCheck(),60*1000);
 const initial=[['NBIS','Nebius Group','NASDAQ'],['KLAR','Klarna Group','NYSE'],['NVDA','NVIDIA','NASDAQ'],['AAPL','Apple','NASDAQ'],['PLTR','Palantir','NASDAQ'],['CRWV','CoreWeave','NASDAQ'],['VOLV_B','Volvo B','OMXSTO'],['INVE_B','Investor B','OMXSTO'],['BTCUSD','Bitcoin','CRYPTO']];
 watch.innerHTML='';
 initial.forEach(row=>{let a=document.createElement('a');a.className='watchlink';a.href='#';a.innerHTML='<div><div class="ticker">'+row[0]+'</div><div class="co">'+row[1]+' · '+row[2]+'</div></div><span class="open">Visa graf ↗</span>';a.onclick=e=>{e.preventDefault();loadInstrument(row);};watch.appendChild(a);});
