@@ -825,7 +825,10 @@ const catalog=[
 ];
 const search=document.getElementById('marketSearch'),results=document.getElementById('searchResults'),count=document.getElementById('searchCount'),watch=document.getElementById('watchbody');
 const intervals={'1m':'1m','5m':'5m','15m':'15m','1h':'1h','4h':'4h','1d':'1d'};
-let selected=catalog.find(r=>r[0]==='BTCUSD'),chart=null,candleSeries=null,volumeSeries=null,candles=[],range='1h',socket=null,analysisLines=[],scenarioSeries=[],indicatorSeries=[],tradeLines=[],tradeSignalsEnabled=false,currentTradeSetup=null,resizeObserver=null,loadToken=0,chartFallbackMode=false,fallbackLevels=[],mvIndicatorLines=[],mvPositionLines=[],mvIndicatorState={ema:false,sma:false,bb:false},mvPositionSide='long',chartTradePlan=null,tradePlanPriceLines=[];
+let selected=catalog.find(r=>r[0]==='AAPL')||catalog.find(r=>r[0]==='BTCUSD'),chart=null,candleSeries=null,volumeSeries=null,candles=[],range='1h',socket=null,analysisLines=[],scenarioSeries=[],indicatorSeries=[],tradeLines=[],tradeSignalsEnabled=false,currentTradeSetup=null,resizeObserver=null,loadToken=0,chartFallbackMode=false,fallbackLevels=[],mvIndicatorLines=[],mvPositionLines=[],mvIndicatorState={ema:false,sma:false,bb:false},mvPositionSide='long',chartTradePlan=null,tradePlanPriceLines=[];
+// Independent chart boot watchdog: the large dashboard contains optional modules;
+// if one of them throws during startup, still start the core price chart.
+setTimeout(()=>{if(!window.__mvInstrumentLoadStarted){window.__mvInstrumentLoadStarted=true;try{loadInstrument(selected,'1h');}catch(e){console.error('MarketView chart boot failed:',e);}}},250);
 function symbolFor(row){return ({BTCUSD:'BTCUSDT',ETHUSD:'ETHUSDT',SOLUSD:'SOLUSDT',DOGEUSD:'DOGEUSDT',XRPUSD:'XRPUSDT'})[row[0]]||null;}
 function fmt(v){return Number(v).toLocaleString('sv-SE',{maximumFractionDigits:v<1?6:v<100?4:2});}
 function status(t){document.getElementById('chartStatus').textContent=t;}
@@ -1222,6 +1225,7 @@ async function loadSwedenSparcero(row,token){
  /* teknisk analys visas först när användaren begär den */
 }
 async function loadInstrument(row,newRange=range){
+ window.__mvInstrumentLoadStarted=true;
  const token=++loadToken;disconnect();selected=row;range=newRange;
  if(typeof mvDirectionRefresh==='function')mvDirectionRefresh(row);
  document.querySelectorAll('.chartTf').forEach(b=>b.classList.toggle('active',b.dataset.range===newRange));
