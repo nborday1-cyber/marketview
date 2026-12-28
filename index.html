@@ -3944,7 +3944,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   if(available&&opposed.length)reasons.push('Minst en högre tidsram motsäger huvudriktningen.');
   if(!reasons.length)reasons.push('Strategifamiljer och minst en tillgänglig högre tidsram stöder samma riktning.');
   const test=backtest(bars);
-  const recent=bars.slice(-21,-1),rangeHigh=recent.length?Math.max(...recent.map(x=>x.high)):null,rangeLow=recent.length?Math.min(...recent.map(x=>x.low)):null;
+  const watchBars=bars.slice(-21,-1),rangeHigh=watchBars.length?Math.max(...watchBars.map(x=>x.high)):null,rangeLow=watchBars.length?Math.min(...watchBars.map(x=>x.low)):null;
   const watch=atr>0&&rangeHigh>rangeLow?{long:{side:'LONG',entry:rangeHigh+atr*.08,stop:rangeHigh+atr*.08-atr*1.5,target:rangeHigh+atr*.08+atr*3,trigger:rangeHigh,confirmed:false},short:{side:'SHORT',entry:rangeLow-atr*.08,stop:rangeLow-atr*.08+atr*1.5,target:rangeLow-atr*.08-atr*3,trigger:rangeLow,confirmed:false},rangeHigh,rangeLow,atr,active:last.close>rangeHigh||last.close<rangeLow}:null;
   return {bars,current,base,regime,mtf,aligned,opposed,quality,plan,watch,decision,reasons,test,validation,price:last.close,time:last.time,
    symbol:selected?.[0]||'Instrument',name:selected?.[1]||'',timeframe:range};
