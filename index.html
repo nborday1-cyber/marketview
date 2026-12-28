@@ -3757,7 +3757,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   '<div class="mv-ai-meter"><i style="width:'+r.quality+'%"></i></div>'+
   '<div class="mv-ai-grid"><section><h4>Strategikonsensus</h4>'+fam+'</section><section><h4>Multi-timeframe</h4><div class="mv-ai-tfs">'+mtf+'</div><div class="mv-ai-muted">Baserat på aktuella candles och endast tidsramar som kan aggregeras med tillräckligt underlag.</div></section></div>'+
   (p?'<div class="mv-ai-plan"><b>Tradeplan · '+p.side+'</b><div class="mv-ai-levels"><span>Entry <strong>'+fmt(p.entry)+'</strong></span><span>Stop <strong>'+fmt(p.stop)+'</strong></span><span>Target <strong>'+fmt(p.target)+'</strong></span><span>R:R <strong>1 : 2</strong></span></div></div>':'<div class="mv-ai-reasons"><b>Varför ingen trade?</b><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>')+
-  '<h4>Historisk kontroll · förenklad walk-forward</h4>'+test+
+  '<h4>Historisk kontroll · out-of-sample-test</h4>'+test+
   '<div class="mv-ai-muted">'+esc(r.test.reason)+' · Senaste pris '+fmt(r.price)+'. Entry utgår från senaste candle-stängning, inte en order.</div>';
  }
  function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -3786,7 +3786,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  function refreshPlan(){
   const r=analyze();renderEngine(r);const btn=$('mvChartFindTrade');
   if(r.error){clear();if(btn)btn.textContent='✦ Hitta trade: PÅ · data saknas';if(typeof status==='function')status(r.error);return false;}
-  if(!r.plan){clear();if(btn)btn.textContent='✦ Hitta trade: PÅ · avvakta';if(typeof status==='function')status('AVVAKTA · '+r.reasons.join(' '));return false;}
+  if(!r.plan){lastKey=[r.symbol,r.timeframe,r.time].join('|');clear();if(btn)btn.textContent='✦ Hitta trade: PÅ · avvakta';if(typeof status==='function')status('AVVAKTA · '+r.reasons.join(' '));return false;}
   if(!draw(r.plan)){if(btn)btn.textContent='✦ Hitta trade: PÅ · väntar';return false;}
   lastPlan={...r.plan,symbol:r.symbol,timeframe:r.timeframe,quality:r.quality};window.mvActiveChartTrade=lastPlan;
   lastKey=[r.symbol,r.timeframe,r.time].join('|');if(btn){btn.textContent='✦ Hitta trade: PÅ';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}
