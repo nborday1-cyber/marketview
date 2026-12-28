@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   const resolution = String(body.resolution || "5min");
   const rangeDays = Math.min(1200, Math.max(2, Number(body.rangeDays) || 45));
   if (!apiKey) return res.status(400).json({ error: "Ange en Massive API-nyckel under Datakällor." });
-  if (!["NQ", "GC"].includes(product)) return res.status(400).json({ error: "Endast NQ (Nasdaq-100) och GC (guld) stöds här." });
+  if (!["NQ", "GC", "ES", "CL"].includes(product)) return res.status(400).json({ error: "Endast NQ (Nasdaq-100), GC (guld), ES (S&P 500) och CL (WTI-olja) stöds här." });
   if (!["1min", "5min", "15min", "1hour", "1session"].includes(resolution)) return res.status(400).json({ error: "Ogiltig upplösning." });
 
   const base = "https://api.massive.com/futures/v1";
