@@ -4047,11 +4047,11 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    else{zone(ye,yt,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ys,ye,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
   }
   // Expand the chart's price scale to include all trade levels before mapping them to pixels.
-  const levels=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];
-  ensureTradeScale(levels);
+  const priceLines=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];
+  ensureTradeScale(priceLines);
   // Draw price levels directly over the chart as a reliable fallback.
   if(!chartFallbackMode&&candleSeries&&typeof candleSeries.priceToCoordinate==='function'){
-   levels.forEach(level=>{const y=candleSeries.priceToCoordinate(level.price);if(!Number.isFinite(y))return;const line=document.createElement('div');line.style.cssText='position:absolute;left:0;right:0;top:'+Math.round(y)+'px;border-top:2px dashed '+level.color+';z-index:21;';const tag=document.createElement('span');tag.textContent=level.label+' '+fmt(level.price);tag.style.cssText='position:absolute;right:8px;top:-19px;padding:3px 6px;border-radius:4px;background:'+level.color+';color:#08111c;font-size:10px;font-weight:900;';line.appendChild(tag);o.appendChild(line);});
+   priceLines.forEach(level=>{const y=candleSeries.priceToCoordinate(level.price);if(!Number.isFinite(y))return;const line=document.createElement('div');line.style.cssText='position:absolute;left:0;right:0;top:'+Math.round(y)+'px;border-top:2px dashed '+level.color+';z-index:21;';const tag=document.createElement('span');tag.textContent=level.label+' '+fmt(level.price);tag.style.cssText='position:absolute;right:8px;top:-19px;padding:3px 6px;border-radius:4px;background:'+level.color+';color:#08111c;font-size:10px;font-weight:900;';line.appendChild(tag);o.appendChild(line);});
   }
   return true;
  }
