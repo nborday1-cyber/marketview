@@ -690,6 +690,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 </section>
 <section class="panel">
  <div class="heading"><div><div class="symbol" id="chartTitle">AAPL · Apple Inc.</div><div class="sub" id="chartSubtitle">NASDAQ · Hämtar historiska marknadsdata…</div></div><span class="badge" id="dataBadge">MARKNADSDATA</span></div>
+ <section id="mvTradingViewNas100" style="display:none;margin:10px 12px 4px;padding:10px 12px;border:1px solid #31445b;border-radius:10px;background:#0b131e"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px"><b style="font-size:12px">NAS100 · CAPITAL.COM</b><span style="font-size:10px;color:#91a2b8">TradingView-referens · separat livepris</span></div><div class="tradingview-widget-container" style="width:100%"><div class="tradingview-widget-container__widget"></div><script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-symbol-info.js" async>{"symbol":"CAPITALCOM:NAS100","width":"100%","locale":"en","colorTheme":"dark","isTransparent":true,"hide_extended_session_prices":false}</script></div><div style="font-size:10px;color:#91a2b8;margin-top:5px">MarketViews egna analysgraf använder separat historisk datakälla. Jämför kursen här innan du agerar på signaler.</div></section>
  <div class="toolbar" style="display:flex;gap:6px;align-items:center;padding:10px 14px;flex-wrap:wrap">
   <button class="chartTf" data-range="1m">1m</button><button class="chartTf" data-range="5m">5m</button><button class="chartTf" data-range="15m">15m</button><button class="chartTf active" data-range="1h">1h</button><button class="chartTf" data-range="4h">4h</button><button class="chartTf" data-range="1d">1D</button>
   <details class="mv-indicator-dropdown" id="mvIndicatorDropdown">
@@ -960,6 +961,7 @@ async function fetchBinanceKlines(pair,interval){
 }
 async function loadCrypto(row,newRange=range){
  const token=++loadToken;disconnect();selected=row;range=newRange;
+ const tvNas100=document.getElementById('mvTradingViewNas100');if(tvNas100)tvNas100.style.display=(row[0]==='NDX'||row[0]==='^NDX')?'block':'none';
  document.getElementById('chartTitle').textContent=row[0]+' · '+row[1];
  document.getElementById('chartSubtitle').textContent='Binance Spot · hämtar historik och ansluter liveflöde';
  document.getElementById('dataBadge').textContent='ANSLUTER LIVE';
