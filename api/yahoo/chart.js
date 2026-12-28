@@ -16,7 +16,7 @@ export default async function handler(req, res) {
       if (!r.ok) throw new Error(`Yahoo ${host} HTTP ${r.status}: ${body.slice(0,180)}`);
       const data = JSON.parse(body);
       if (data?.chart?.error || !data?.chart?.result?.length) throw new Error(JSON.stringify(data?.chart?.error || "No chart result"));
-      res.setHeader("Cache-Control","s-maxage=60, stale-while-revalidate=120");
+      res.setHeader("Cache-Control","s-maxage=10, stale-while-revalidate=5");
       res.status(200).json(data);
       return;
     } catch (e) { errors.push(String(e.message || e)); }
