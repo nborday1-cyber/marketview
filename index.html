@@ -3306,19 +3306,18 @@ function mvBotRun(){
    const technical=mvIndAnalyze(chartBars,range==='4h'?'1h':range),engine=runTradingIntelligence(chartBars,window.marketViewIntelNews||[]);
    if(!technical||technical.signal==='NO_DATA'){mvBotRenderResult({wait:true,title:'Datakontrollen stoppade analysen',reason:technical?.quality||'Tekniska data saknas eller är för gamla.'});return;}
    const chosenStrategy=engine.strategy||engine.bestAvailable;if(!engine.ready||!chosenStrategy){mvBotRenderResult({wait:true,title:'Inga historiska kandidater',reason:engine.message+' Välj mer historik eller ett annat instrument.'});return;}
-   const strategySide=mvBotCurrentStrategySide(chartBars,chosenStrategy.id),wantedSide=technical.signal==='BUY'?1:technical.signal==='SELL'?-1:0;
+   const strategySide=mvBotCurrentStrategySide(chartBars,chosenStrategy.id),technicalSide=(Number(technical.buyScore)||0)>=(Number(technical.sellScore)||0)?'BUY':'SELL',wantedSide=technicalSide==='BUY'?1:-1;
    if(strategySide&&strategySide!==wantedSide){mvBotRenderResult({wait:true,title:'Strategisignalen går emot marknaden',reason:'Den högst rankade strategin gav en motsatt trigger. Botten blockerar förslaget i stället för att tvinga fram en trade.'});return;}
-   if(!['BUY','SELL'].includes(technical.signal)){mvBotRenderResult({wait:true,title:'Ingen tydlig entry-signal',reason:'Trend och momentum ger inte en tillräckligt stark BUY- eller SELL-signal på '+range+'. Botten väntar hellre än chansar.'});return;}
-   const score=technical.signal==='BUY'?technical.buyScore:technical.sellScore;
+   const score=technicalSide==='BUY'?Number(technical.buyScore)||0:Number(technical.sellScore)||0;
    if(score<cfg.minScore){mvBotRenderResult({wait:true,title:'Signalen är för svag för vald risknivå',reason:'Teknisk styrka är '+score+'/100. '+cfg.label+' kräver minst '+cfg.minScore+'/100.'});return;}
    const relevant=frames.filter(x=>x.data&&['5m','15m','1h','4h','1d'].includes(x.def.key));
-   const side=technical.signal==='BUY'?'UP':'DOWN',aligned=relevant.filter(x=>x.data.direction===side).length;
+   const side=technicalSide==='BUY'?'UP':'DOWN',aligned=relevant.filter(x=>x.data.direction===side).length;
    if(relevant.length<3||aligned<cfg.minFrames){mvBotRenderResult({wait:true,title:'Tidsramarna bekräftar inte samma riktning',reason:'Endast '+aligned+' av '+relevant.length+' användbara korta/mellånga tidsramar pekar åt samma håll. Kravet är '+cfg.minFrames+'.'});return;}
    const conflict=relevant.find(x=>['4h','1d'].includes(x.def.key)&&x.data.direction!=='FLAT'&&x.data.direction!==side);
    if(conflict){mvBotRenderResult({wait:true,title:'Högre tidsram går emot signalen',reason:conflict.def.label+' pekar åt motsatt håll. Det minskar kvaliteten på setupen, så botten avstår.'});return;}
    const atr=atrValue(chartBars,14),entry=chartBars.at(-1).close;if(!(atr>0&&entry>0)){mvBotRenderResult({wait:true,title:'Kan inte räkna risknivåer',reason:'ATR eller entry saknas.'});return;}
    const stopDistance=atr*1.5,capital=Number(document.getElementById('mvBotCapital')?.value),riskCash=capital>0?capital*cfg.riskPct/100:null;
-   const plan={id:Date.now(),time:new Date().toISOString(),symbol:selected[0],name:selected[1],side:technical.signal,timeframe:range,strategy:chosenStrategy.label,validationStatus:engine.strategy?'GODKÄND':'EJ GODKÄND · PAPER ONLY',score,alignment:aligned,availableFrames:relevant.length,entry,stop:technical.signal==='BUY'?entry-stopDistance:entry+stopDistance,target:technical.signal==='BUY'?entry+stopDistance*2:entry-stopDistance*2,riskPct:cfg.riskPct,riskCash,testWin:chosenStrategy.test.win,testN:chosenStrategy.test.n,testPF:chosenStrategy.test.pf,expectancy:chosenStrategy.test.expectancy};
+   const plan={id:Date.now(),time:new Date().toISOString(),symbol:selected[0],name:selected[1],side:technicalSide,timeframe:range,strategy:chosenStrategy.label,validationStatus:engine.strategy?'GODKÄND':'EJ GODKÄND · PAPER ONLY',score,alignment:aligned,availableFrames:relevant.length,entry,stop:technicalSide==='BUY'?entry-stopDistance:entry+stopDistance,target:technicalSide==='BUY'?entry+stopDistance*2:entry-stopDistance*2,riskPct:cfg.riskPct,riskCash,testWin:chosenStrategy.test.win,testN:chosenStrategy.test.n,testPF:chosenStrategy.test.pf,expectancy:chosenStrategy.test.expectancy};
    mvBotRenderResult({plan});
   }catch(e){mvBotRenderResult({wait:true,title:'Botanalysen avbröts',reason:String(e.message||e)});}
   finally{mvBotBusy=false;if(button){button.disabled=false;button.textContent='✦ Analysera med botten';}}
