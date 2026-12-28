@@ -409,6 +409,10 @@ table{max-width:100%}
 #mvChartInsight .mv-ci-checks small{grid-column:1/-1;color:#8fa7c1;line-height:1.35}
 .mv-ci-good{color:#65e1b4}.mv-ci-bad{color:#ff8798}.mv-ci-neutral{color:#e2c47d}
 @media(max-width:640px){#mvChartInsight .mv-ci-checks{grid-template-columns:1fr}}
+</style><style id="mv-chart-action-toolbar-fix">
+#mvChartFindTrade,#mvChartTechnical{background:#102b3e!important;border:1px solid #47708f!important;color:#e8f4ff!important;border-radius:8px!important;padding:8px 11px!important;font-size:11px!important;font-weight:800!important}
+#mvChartFindTrade:hover,#mvChartTechnical:hover{border-color:#5de1c0!important;background:#123d42!important}
+#mvChartInsight{z-index:25}
 </style></head>
 <style id="mv-10-23-premium-beginner">
 :root{--mv-cyan:#69e6ef;--mv-violet:#9b8cff;--mv-gold:#e9c987;--mv-glass:rgba(9,18,33,.88)}
@@ -3621,20 +3625,15 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  const money=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:Math.abs(v)<1?6:Math.abs(v)<100?4:2}):'—';
  let lastPrice=NaN,lastIdea=null;
  const ensureUI=()=>{
-  const host=$('priceChart');if(!host)return;
-  let bar=$('mvChartActionBar');
-  if(!bar){bar=document.createElement('div');bar.id='mvChartActionBar';bar.innerHTML='<button type="button" id="mvChartFindTrade">✦ Hitta trade</button><button type="button" id="mvChartTechnical">⌁ Teknisk analys</button>';host.appendChild(bar);
-   $('mvChartFindTrade').addEventListener('click',()=>renderOnChart('trade'));
-   $('mvChartTechnical').addEventListener('click',()=>renderOnChart('analysis'));
-  }
+  const host=$('priceChart'),toolbar=$('runAnalysis')?.parentElement;if(!host||!toolbar)return;
+  let trade=$('mvChartFindTrade'),technical=$('mvChartTechnical');
+  if(!trade){trade=document.createElement('button');trade.type='button';trade.id='mvChartFindTrade';trade.textContent='✦ Hitta trade';trade.className='chartTf';trade.addEventListener('click',()=>renderOnChart('trade'));$('fitChart')?.insertAdjacentElement('afterend',trade);}
+  if(!technical){technical=document.createElement('button');technical.type='button';technical.id='mvChartTechnical';technical.textContent='⌁ Teknisk analys';technical.className='chartTf';technical.addEventListener('click',()=>renderOnChart('analysis'));trade.insertAdjacentElement('afterend',technical);}
   let panel=$('mvChartInsight');
   if(!panel){panel=document.createElement('div');panel.id='mvChartInsight';panel.hidden=true;host.appendChild(panel);}
   let price=$('mvLivePriceCard');
   if(!price){price=document.createElement('div');price.id='mvLivePriceCard';price.className='mv-live-price-card';price.innerHTML='<div><div class="mv-live-price-state" id="mvLivePriceState">SENASTE KURS</div><div class="mv-live-price-main" id="mvLivePriceValue">—</div></div><div class="mv-live-price-meta"><div class="mv-live-price-change mv-live-price-flat" id="mvLivePriceChange">—</div><div class="mv-live-price-state" id="mvLivePriceTime">VÄNTAR</div></div>';host.appendChild(price);}
-  const old=$('mvChartIdeaBtn');if(old)old.remove();
-  const oldPanel=$('mvChartIdeaPanel');if(oldPanel)oldPanel.remove();
-  const toolbar=$('runAnalysis')?.parentElement;
-  if(toolbar){$('runAnalysis').style.display='none';$('tradeSignalsToggle').style.display='none';}
+  const old=$('mvChartIdeaBtn');if(old)old.remove();const oldPanel=$('mvChartIdeaPanel');if(oldPanel)oldPanel.remove();
   refreshPrice();
  };
  const refreshPrice=()=>{
