@@ -3631,41 +3631,66 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  const $=id=>document.getElementById(id);
  const fmt=v=>Number(v).toLocaleString('sv-SE',{maximumFractionDigits:Math.abs(v)<1?6:Math.abs(v)<100?4:2});
  let enabled=false,lastKey='';
+ const families={
+  trend:['EMA 20 / EMA 50 trend','Pris över / under EMA 20','Lång trend · EMA 200'],
+  momentum:['RSI 14 momentum','MACD 12/26/9'],
+  strength:['ADX och DI-riktning'],
+  structure:['Liquidity sweep','Fair Value Gap','20-candle breakout'],
+  flow:['Relativ volym','VWAP-position','Bollinger-position']
+ };
+ function consensus(a){
+  const checks=a?.checks||[],groups=[];
+  for(const [name,members] of Object.entries(families)){
+   const rows=checks.filter(x=>members.includes(x.name)&&x.buy!==null&&x.sell!==null);
+   if(!rows.length)continue;
+   const total=rows.reduce((n,x)=>n+(Number(x.weight)||1),0)||1;
+   const buy=rows.reduce((n,x)=>n+(x.buy?(Number(x.weight)||1):0),0)/total;
+   const sell=rows.reduce((n,x)=>n+(x.sell?(Number(x.weight)||1):0),0)/total;
+   groups.push({name,buy,sell,net:buy-sell});
+  }
+  const usable=groups.filter(g=>Math.abs(g.net)>=.15);
+  const buyGroups=usable.filter(g=>g.net>0),sellGroups=usable.filter(g=>g.net<0);
+  const buy=buyGroups.reduce((n,g)=>n+g.net,0),sell=sellGroups.reduce((n,g)=>n+Math.abs(g.net),0);
+  const total=buy+sell||1,margin=(buy-sell)/total;
+  const side=margin>=.22&&buyGroups.length>=3&&sellGroups.length<=1?'LONG':
+             margin<=-.22&&sellGroups.length>=3&&buyGroups.length<=1?'SHORT':'WAIT';
+  return {side,margin,buyShare:buy/total*100,sellShare:sell/total*100,buyGroups,sellGroups,groups};
+ }
  function buildPlan(){
-  if(!Array.isArray(candles)||candles.length<30)return {error:'Väntar på tillräckligt med prisdata för en robust analys.'};
-  let a=null;
-  try{if(typeof mvIndAnalyze==='function')a=mvIndAnalyze(candles,range);}catch(e){console.warn('Tradeanalys:',e);}
+  if(!Array.isArray(candles)||candles.length<60)return {error:'Väntar på minst 60 giltiga candles för att kunna jämföra strategier.'};
+  let a=null;try{if(typeof mvIndAnalyze==='function')a=mvIndAnalyze(candles,range);}catch(e){console.warn('Tradeanalys:',e);}
+  if(!a||a.signal==='NO_DATA')return {error:a?.quality||'Analysdata saknas eller är för gammal.'};
   const bars=(candles||[]).filter(c=>Number.isFinite(+c.close)&&+c.close>0&&Number.isFinite(+c.high)&&Number.isFinite(+c.low));
-  if(bars.length<20)return {error:'För få giltiga candles.'};
-  const last=bars[bars.length-1],prev=bars[bars.length-2],m=a?.metrics||{};
-  const tr=[];for(let i=Math.max(1,bars.length-14);i<bars.length;i++){const c=bars[i],p=bars[i-1];tr.push(Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close)));}
+  if(bars.length<60)return {error:'För få giltiga candles.'};
+  const c=consensus(a);
+  if(c.side==='WAIT')return {wait:true,consensus:c,analysis:a};
+  const last=bars[bars.length-1],m=a.metrics||{},tr=[];
+  for(let i=Math.max(1,bars.length-14);i<bars.length;i++){const x=bars[i],p=bars[i-1];tr.push(Math.max(x.high-x.low,Math.abs(x.high-p.close),Math.abs(x.low-p.close)));}
   const atr=Number(m.atr)>0?Number(m.atr):tr.reduce((x,y)=>x+y,0)/Math.max(1,tr.length);
   if(!(atr>0&&Number.isFinite(last.close)))return {error:'ATR eller prisdata kunde inte beräknas.'};
-  const buy=Number(a?.buyScore)||0,sell=Number(a?.sellScore)||0;
-  const longVotes=(a?.checks||[]).filter(x=>x.buy===true).length,shortVotes=(a?.checks||[]).filter(x=>x.sell===true).length;
-  let side=a?.signal==='BUY'?'LONG':a?.signal==='SELL'?'SHORT':buy>sell?'LONG':sell>buy?'SHORT':(last.close>=prev.close?'LONG':'SHORT');
-  const strategies=(a?.strategies||[]).filter(x=>x.side===(side==='LONG'?'BUY':'SELL'));
-  const strategyNames=[...new Set(strategies.map(x=>x.name))];
-  const recent=bars.slice(-12),swingLow=Math.min(...recent.map(x=>x.low)),swingHigh=Math.max(...recent.map(x=>x.high));
-  const entry=last.close;
-  const structureRisk=side==='LONG'?entry-swingLow:swingHigh-entry;
+  const recent=bars.slice(-12),lo=Math.min(...recent.map(x=>x.low)),hi=Math.max(...recent.map(x=>x.high)),entry=last.close;
+  const structureRisk=c.side==='LONG'?entry-lo:hi-entry;
   const risk=Math.max(atr*1.25,structureRisk>0?Math.min(structureRisk+atr*.15,atr*2.6):atr*1.25);
-  const stop=side==='LONG'?entry-risk:entry+risk,target=side==='LONG'?entry+risk*2:entry-risk*2;
-  const confidence=Math.max(buy,sell),edge=Math.abs(buy-sell);
-  const tier=a?.signal==='BUY'||a?.signal==='SELL'?'SIGNAL':confidence>=60&&edge>=8?'BIAS':'SVAGT SCENARIO';
-  const fallbackReasons=(a?.checks||[]).filter(x=>x[side==='LONG'?'buy':'sell']===true).slice(0,5).map(x=>x.name);
-  return {side,entry,stop,target,rr:2,confidence,edge,votes:side==='LONG'?longVotes:shortVotes,symbol:selected?.[0]||'Aktuellt instrument',time:last.time,method:strategyNames.length?strategyNames.slice(0,3).join(' · '):fallbackReasons.slice(0,3).join(' · ')||'EMA / momentum / prisstruktur',strategies:strategyNames,signal:a?.signal||'WAIT',quality:a?.quality||'',timeframe:range};
+  const stop=c.side==='LONG'?entry-risk:entry+risk,target=c.side==='LONG'?entry+risk*2:entry-risk*2;
+  const strategies=(a.strategies||[]).filter(x=>x.side===(c.side==='LONG'?'BUY':'SELL'));
+  const strategyNames=[...new Set(strategies.map(x=>x.name))];
+  const supporters=c.side==='LONG'?c.buyGroups:c.sellGroups;
+  return {side:c.side,entry,stop,target,rr:2,atr,consensus:c,buyScore:Number(a.buyScore)||0,sellScore:Number(a.sellScore)||0,
+   symbol:selected?.[0]||'Aktuellt instrument',time:last.time,timeframe:range,
+   method:supporters.map(x=>x.name).join(' · '),strategies:strategyNames,
+   signal:a.signal,quality:a.quality};
  }
  function overlayFor(p){
   const host=$('priceChart');if(!host)return false;
   let o=$('mvTradePlanOverlay');if(!o){o=document.createElement('div');o.id='mvTradePlanOverlay';o.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:20;overflow:hidden';host.appendChild(o);}o.replaceChildren();
-  const badge=document.createElement('div');badge.textContent=p.side+' · '+p.symbol+' · '+p.timeframe+' | ENTRY '+fmt(p.entry)+' | SL '+fmt(p.stop)+' | TP '+fmt(p.target)+' | '+p.tier;
+  const badge=document.createElement('div');badge.textContent=p.side+' · '+p.symbol+' · '+p.timeframe+' | ENTRY '+fmt(p.entry)+' | SL '+fmt(p.stop)+' | TP '+fmt(p.target)+' | KONSENSUS '+Math.round(Math.max(p.consensus.buyShare,p.consensus.sellShare))+'%';
   badge.style.cssText='position:absolute;top:12px;left:12px;max-width:calc(100% - 24px);padding:8px 11px;border-radius:7px;background:'+(p.side==='LONG'?'#125b46':'#812c3d')+';color:white;font-size:11px;font-weight:900;box-shadow:0 3px 14px #0008;white-space:normal';o.appendChild(badge);
   if(chartFallbackMode){
    const data=(candles||[]).slice(-120);if(data.length<2)return true;
-   const rect=host.getBoundingClientRect(),height=Math.max(360,rect.height||570),top=24,bottom=62,max=Math.max(...data.map(c=>c.high)),min=Math.min(...data.map(c=>c.low)),pad=(max-min)*.08||1,hi=max+pad,lo=min-pad,plotH=height-top-bottom,y=v=>top+(hi-v)/(hi-lo)*plotH,ye=y(p.entry),ys=y(p.stop),yt=y(p.target);
+   const rect=host.getBoundingClientRect(),height=Math.max(360,rect.height||570),top=24,bottom=62,max=Math.max(...data.map(x=>x.high)),min=Math.min(...data.map(x=>x.low)),pad=(max-min)*.08||1,hi=max+pad,low=min-pad,plotH=height-top-bottom,y=v=>top+(hi-v)/(hi-low)*plotH,ye=y(p.entry),ys=y(p.stop),yt=y(p.target);
    const zone=(a,b,color,label)=>{const el=document.createElement('div');el.textContent=label;el.style.cssText='position:absolute;left:3%;right:12%;top:'+Math.max(top,Math.min(a,b))+'px;height:'+Math.max(4,Math.min(plotH,Math.abs(a-b)))+'px;background:'+color+';border:1px solid '+(color.includes('36,214')?'#24d6a0':'#ff657b')+';display:flex;align-items:center;justify-content:center;color:white;font-size:10px;font-weight:900;text-shadow:0 1px 3px #000';o.appendChild(el);};
-   if(p.side==='LONG'){zone(yt,ye,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ye,ys,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}else{zone(ye,yt,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ys,ye,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
+   if(p.side==='LONG'){zone(yt,ye,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ye,ys,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
+   else{zone(ye,yt,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ys,ye,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
   }
   return true;
  }
@@ -3678,12 +3703,11 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  }
  function clear(){window.mvActiveChartTrade=null;fallbackLevels=[];if(typeof mvClearTradePlan==='function')mvClearTradePlan();const o=$('mvTradePlanOverlay');if(o)o.remove();if(chartFallbackMode&&Array.isArray(candles))drawCanvasFallback(candles);}
  function refreshPlan(){
-  const p=buildPlan(),btn=$('mvChartFindTrade');if(p.error){if(btn)btn.textContent='✦ Hitta trade: PÅ · väntar';if(typeof status==='function')status(p.error);return false;}
-  p.tier=p.signal==='BUY'||p.signal==='SELL'?'SIGNAL':p.confidence>=60&&p.edge>=8?'BIAS':'SVAGT SCENARIO';
+  const p=buildPlan(),btn=$('mvChartFindTrade');
+  if(p.error||p.wait){clear();if(btn)btn.textContent='✦ Hitta trade: PÅ · '+(p.wait?'ingen samsyn':'väntar på data');if(typeof status==='function')status(p.wait?'AVVAKTA · Strategierna är oense eller samsynen är för svag. Inget trade visas. BUY-konsensus '+Math.round(p.consensus.buyShare)+'% · SELL-konsensus '+Math.round(p.consensus.sellShare)+'%.':p.error);return false;}
   if(!draw(p)){if(btn)btn.textContent='✦ Hitta trade: PÅ · väntar';if(typeof status==='function')status('Tradeförslaget väntar på att grafen ska bli klar.');return false;}
   window.mvActiveChartTrade=p;lastKey=[p.symbol,p.timeframe,p.time].join('|');if(btn){btn.textContent='✦ Hitta trade: PÅ';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}
-  const grade=p.tier==='SIGNAL'?'Bekräftad analysmotor':p.tier==='BIAS'?'Bästa riktning trots ofullständig signal':'Svagaste underlaget – endast scenario';
-  if(typeof status==='function')status(p.side+' · '+grade+' · '+p.method+' · Entry '+fmt(p.entry)+' · Stop '+fmt(p.stop)+' · Mål '+fmt(p.target)+' · R:R 1:2 · BUY '+p.confidence+'% / SELL '+(p.side==='LONG'?p.edge?Math.max(0,p.confidence-p.edge):0:p.confidence-p.edge)+'%. Inte en garanti.');
+  if(typeof status==='function')status(p.side+' · FLERSTRATEGI-KONSENSUS · '+p.method+' · Entry '+fmt(p.entry)+' · Stop '+fmt(p.stop)+' · Mål '+fmt(p.target)+' · R:R 1:2 · BUY '+Math.round(p.consensus.buyShare)+'% / SELL '+Math.round(p.consensus.sellShare)+'%. Motstridiga signaler filtreras bort; detta är inte en garanti.');
   return true;
  }
  function toggle(){const btn=$('mvChartFindTrade');if(enabled){enabled=false;lastKey='';clear();if(btn){btn.textContent='✦ Hitta trade: AV';btn.classList.remove('active');btn.setAttribute('aria-pressed','false');}if(typeof status==='function')status('Tradeförslag dolt.');return;}enabled=true;if(btn){btn.textContent='✦ Hitta trade: PÅ · analyserar';btn.classList.add('active');btn.setAttribute('aria-pressed','true');}refreshPlan();}
