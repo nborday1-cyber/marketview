@@ -833,34 +833,53 @@ function disconnect(){if(socket){socket.onclose=null;socket.close();socket=null;
 function clearAnalysis(){analysisLines.forEach(x=>{try{if(candleSeries)candleSeries.removePriceLine(x)}catch(e){}});analysisLines=[];tradeLines.forEach(x=>{try{if(candleSeries)candleSeries.removePriceLine(x)}catch(e){}});tradeLines=[];currentTradeSetup=null;if(candleSeries&&candleSeries.setMarkers)candleSeries.setMarkers([]);scenarioSeries.forEach(x=>{try{if(chart)chart.removeSeries(x)}catch(e){}});scenarioSeries=[];indicatorSeries.forEach(x=>{try{if(chart)chart.removeSeries(x)}catch(e){}});indicatorSeries=[];}
 function initChart(){
  const host=document.getElementById('priceChart');
- if(!window.LightweightCharts){
-  chartFallbackMode=true;chart=null;candleSeries=null;volumeSeries=null;
-  host.innerHTML='<canvas id="mvFallbackCanvas" aria-label="Candlestick-diagram" style="display:block;width:100%;height:100%;min-height:360px"></canvas>';
-  if(resizeObserver){resizeObserver.disconnect();resizeObserver=null;}
-  resizeObserver=new ResizeObserver(()=>drawCanvasFallback(candles));
-  resizeObserver.observe(host);
-  requestAnimationFrame(()=>drawCanvasFallback(candles));
-  return true;
- }
- chartFallbackMode=false;
+ if(!host)return false;
+ // Reuse the existing chart instance. Recreating it on every candle update
+ // destroys the canvas, observers and event handlers and causes visible lag.
+ if(window.LightweightCharts){
+  if(chart&&!chartFallbackMode&&candleSeries&&host.dataset.mvChartReady==='1')return true;
+ }else if(chartFallbackMode&&host.querySelector('#mvFallbackCanvas'))return true;
  try{
   if(resizeObserver){resizeObserver.disconnect();resizeObserver=null;}
   if(chart){try{chart.remove()}catch(e){}chart=null;}
+  candleSeries=null;volumeSeries=null;chartFallbackMode=false;
+  if(!window.LightweightCharts){
+   chartFallbackMode=true;
+   host.innerHTML='<canvas id="mvFallbackCanvas" aria-label="Candlestick-diagram" style="display:block;width:100%;height:100%;min-height:360px"></canvas>';
+   resizeObserver=new ResizeObserver(()=>drawCanvasFallback(candles));
+   resizeObserver.observe(host);
+   host.dataset.mvChartReady='fallback';
+   requestAnimationFrame(()=>drawCanvasFallback(candles));
+   return true;
+  }
   host.innerHTML='';
+  delete host.dataset.mvChartReady;
   const width=Math.max(320,host.clientWidth||host.parentElement?.clientWidth||800);
   const height=Math.max(360,host.clientHeight||570);
   chart=LightweightCharts.createChart(host,{width,height,autoSize:false,layout:{background:{type:'solid',color:'#101722'},textColor:'#aab8c8',fontFamily:'Inter,system-ui,sans-serif'},grid:{vertLines:{color:'#1d2a39'},horzLines:{color:'#1d2a39'}},rightPriceScale:{borderColor:'#2b394a',scaleMargins:{top:.08,bottom:.18}},timeScale:{borderColor:'#2b394a',timeVisible:true,secondsVisible:false,rightOffset:8,barSpacing:8,minBarSpacing:1,maxBarSpacing:28,fixLeftEdge:false,fixRightEdge:false,lockVisibleTimeRangeOnResize:true},crosshair:{mode:LightweightCharts.CrosshairMode.Normal},handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{mouseWheel:true,pinch:true,axisPressedMouseMove:true,axisDoubleClickReset:true}});
   candleSeries=chart.addCandlestickSeries({upColor:'#20d6a5',downColor:'#ff657b',borderVisible:true,wickVisible:true,borderUpColor:'#20d6a5',borderDownColor:'#ff657b',wickUpColor:'#20d6a5',wickDownColor:'#ff657b',priceLineVisible:true,priceLineColor:'#f3cf75',priceLineWidth:2,lastValueVisible:true});
   volumeSeries=null;
-  resizeObserver=new ResizeObserver(()=>{if(chart){const w=Math.max(320,host.clientWidth||320),h=Math.max(360,host.clientHeight||360);chart.applyOptions({width:w,height:h});requestAnimationFrame(mvRenderTradePlan);}});
+  let resizeFrame=0;
+  resizeObserver=new ResizeObserver(()=>{
+   if(!chart||resizeFrame)return;
+   resizeFrame=requestAnimationFrame(()=>{
+    resizeFrame=0;
+    if(!chart)return;
+    const w=Math.max(320,host.clientWidth||320),h=Math.max(360,host.clientHeight||360);
+    chart.applyOptions({width:w,height:h});
+    mvRenderTradePlan();
+   });
+  });
   const redrawTradeOverlays=()=>requestAnimationFrame(()=>{mvRenderTradePlan();mvRenderPositionLines();});
   try{chart.timeScale().subscribeVisibleLogicalRangeChange(redrawTradeOverlays);}catch(e){}
   ['pointerup','touchend','wheel'].forEach(ev=>host.addEventListener(ev,redrawTradeOverlays,{passive:true}));
   resizeObserver.observe(host);
+  host.dataset.mvChartReady='1';
   requestAnimationFrame(()=>{if(chart){chart.applyOptions({width:Math.max(320,host.clientWidth||320),height:Math.max(360,host.clientHeight||360)});}});
   return true;
  }catch(err){
   console.error('MarketView chart init:',err);
+  host.dataset.mvChartReady='0';
   host.innerHTML='<div class="chart-fallback"><div><strong>Diagrammet kunde inte starta</strong>'+String(err.message||err).replace(/</g,'&lt;')+'<br>Prova att ladda om sidan.</div></div>';
   chart=null;candleSeries=null;volumeSeries=null;
   return false;
