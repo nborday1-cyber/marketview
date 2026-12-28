@@ -1116,7 +1116,7 @@ async function mvRefreshYahooChart(row,newRange,token){
  mvYahooRefreshBusy=true;
  try{
   const ticker=yahooMap[row[0]]||row[0];
-  const url='/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+encodeURIComponent(yahooRange(newRange))+'&interval='+encodeURIComponent(yahooInterval(newRange))+'&includePrePost=false';
+  const url='/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+encodeURIComponent(yahooRange(newRange))+'&interval='+encodeURIComponent(yahooInterval(newRange))+'&includePrePost=true';
   const res=await fetch(url,{cache:'no-store'});
   const body=await res.json().catch(()=>({}));
   if(!res.ok)throw new Error(body.error||'HTTP '+res.status);
@@ -1144,7 +1144,7 @@ function mvStartYahooRefresh(row,newRange,token){
 }
 async function loadYahoo(row,newRange,token){
  const ticker=yahooMap[row[0]]||row[0];
- const url='/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+encodeURIComponent(yahooRange(newRange))+'&interval='+encodeURIComponent(yahooInterval(newRange))+'&includePrePost=false';
+ const url='/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+encodeURIComponent(yahooRange(newRange))+'&interval='+encodeURIComponent(yahooInterval(newRange))+'&includePrePost=true';
  let res;
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),16000);
