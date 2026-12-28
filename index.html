@@ -4013,6 +4013,26 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   '<div class="mv-ai-muted">'+esc(r.test.reason)+' · Senaste pris '+fmt(r.price)+'. Entry utgår från senaste candle-stängning, inte en order.</div>';
  }
  function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+ let mvTradeScaleSeries=[];
+ function clearTradeScale(){
+  if(chart&&mvTradeScaleSeries.length){mvTradeScaleSeries.forEach(series=>{try{chart.removeSeries(series);}catch(e){}});}
+  mvTradeScaleSeries=[];
+ }
+ function ensureTradeScale(levels){
+  if(chartFallbackMode||!chart||!Array.isArray(candles)||candles.length<2)return;
+  clearTradeScale();
+  const first=candles[0].time,last=candles[candles.length-1].time;
+  const values=levels.map(x=>Number(x.price??x.v)).filter(Number.isFinite);
+  if(!values.length)return;
+  values.forEach(value=>{
+   try{
+    const series=chart.addLineSeries({priceScaleId:'right',color:'rgba(0,0,0,0)',lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,visible:true});
+    series.setData([{time:first,value},{time:last,value}]);
+    mvTradeScaleSeries.push(series);
+   }catch(e){console.warn('Trade scale anchor unavailable',e);}
+  });
+  try{candleSeries?.priceScale?.().applyOptions({autoScale:true});}catch(e){}
+ }
  function overlayFor(p){
   const host=$('priceChart');if(!host)return false;
   let o=$('mvTradePlanOverlay');if(!o){o=document.createElement('div');o.id='mvTradePlanOverlay';o.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:20;overflow:hidden';host.appendChild(o);}o.replaceChildren();
@@ -4026,9 +4046,11 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    if(p.side==='LONG'){zone(yt,ye,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ye,ys,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
    else{zone(ye,yt,'rgba(36,214,160,.23)','VINSTZON · TAKE PROFIT');zone(ys,ye,'rgba(255,101,123,.23)','RISKZON · STOP LOSS');}
   }
+  // Expand the chart's price scale to include all trade levels before mapping them to pixels.
+  const levels=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];
+  ensureTradeScale(levels);
   // Draw price levels directly over the chart as a reliable fallback.
   if(!chartFallbackMode&&candleSeries&&typeof candleSeries.priceToCoordinate==='function'){
-   const levels=[{price:p.entry,label:'ENTRY',color:'#65baff'},{price:p.stop,label:'STOP LOSS',color:'#ff657b'},{price:p.target,label:'TAKE PROFIT',color:'#24d6a0'}];
    levels.forEach(level=>{const y=candleSeries.priceToCoordinate(level.price);if(!Number.isFinite(y))return;const line=document.createElement('div');line.style.cssText='position:absolute;left:0;right:0;top:'+Math.round(y)+'px;border-top:2px dashed '+level.color+';z-index:21;';const tag=document.createElement('span');tag.textContent=level.label+' '+fmt(level.price);tag.style.cssText='position:absolute;right:8px;top:-19px;padding:3px 6px;border-radius:4px;background:'+level.color+';color:#08111c;font-size:10px;font-weight:900;';line.appendChild(tag);o.appendChild(line);});
   }
   return true;
@@ -4039,6 +4061,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   let o=$('mvTradePlanOverlay');if(!o){o=document.createElement('div');o.id='mvTradePlanOverlay';o.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:20;overflow:hidden';host.appendChild(o);}o.replaceChildren();
   const p=w.nearest||w.long;const head=document.createElement('div');head.textContent='NÄRMASTA SETUP: '+p.side+' · ENTRY '+fmt(p.entry)+' · SL '+fmt(p.stop)+' · TP '+fmt(p.target)+' · 1:4 R:R';head.style.cssText='position:absolute;top:10px;left:8px;right:8px;padding:7px 9px;border-radius:7px;background:rgba(7,18,32,.96);border:1px solid '+(p.side==='LONG'?'#24d6a0':'#ff657b')+';color:#eaf3ff;font-size:10px;font-weight:900;z-index:22';o.appendChild(head);
   const levels=[{v:p.entry,t:p.side+' ENTRY '+fmt(p.entry),c:p.side==='LONG'?'#24d6a0':'#ff657b'},{v:p.stop,t:'STOP LOSS '+fmt(p.stop),c:'#ff657b'},{v:p.target,t:'TAKE PROFIT '+fmt(p.target),c:'#65baff'}];
+  ensureTradeScale(levels);
   if(candleSeries&&typeof candleSeries.priceToCoordinate==='function'){
    levels.forEach(x=>{const y=candleSeries.priceToCoordinate(x.v);if(!Number.isFinite(y))return;const line=document.createElement('div');line.style.cssText='position:absolute;left:0;right:0;top:'+Math.round(y)+'px;border-top:2px dashed '+x.c+';z-index:21';const tag=document.createElement('span');tag.textContent=x.t;tag.style.cssText='position:absolute;right:4px;top:-18px;background:'+x.c+';color:#06121b;border-radius:4px;padding:3px 5px;font-size:9px;font-weight:900';line.appendChild(tag);o.appendChild(line);});
   }else if(chartFallbackMode){
@@ -4052,7 +4075,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   if(chart&&candleSeries&&typeof mvSetTradePlan==='function'){try{mvSetTradePlan(p);}catch(e){console.warn('Native trade lines unavailable; using overlay',e);}}
   return overlayFor(p);
  }
- function clear(){lastPlan=null;window.mvActiveChartTrade=null;fallbackLevels=[];if(typeof mvClearTradePlan==='function')mvClearTradePlan();const o=$('mvTradePlanOverlay');if(o)o.remove();if(chartFallbackMode&&Array.isArray(candles))drawCanvasFallback(candles);}
+ function clear(){clearTradeScale();lastPlan=null;window.mvActiveChartTrade=null;fallbackLevels=[];if(typeof mvClearTradePlan==='function')mvClearTradePlan();const o=$('mvTradePlanOverlay');if(o)o.remove();if(chartFallbackMode&&Array.isArray(candles))drawCanvasFallback(candles);}
  function refreshPlan(){
   const btn=$('mvChartFindTrade');
   try{
