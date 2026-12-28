@@ -1965,7 +1965,7 @@ document.getElementById('tradeSignalsToggle').onclick=()=>{tradeSignalsEnabled=!
 mvInitTools();
 
 let activeHorizon='daytrade',horizonResults={swing:[],longterm:[]},horizonScanDiagnostics={swing:[],longterm:[]},horizonBusy=false;
-function horizonUniverse(){return catalog.filter(r=>['NQ=F','GC=F','QQQ','GLD'].includes(r[0]));}
+function horizonUniverse(){return [...stockScannerUniverse,['AVGO','Broadcom','avgo.com','us'],['JPM','JPMorgan Chase','jpmorganchase.com','us'],['COST','Costco','costco.com','us'],['V','Visa','visa.com','us'],['LLY','Eli Lilly','lilly.com','us'],['BRK-B','Berkshire Hathaway B','berkshirehathaway.com','us'],['QQQ','Invesco QQQ Trust','us'],['GLD','SPDR Gold Shares','us']];}
 function horizonScore(bars,horizon){
  const d=bars.filter(x=>x.close>0&&x.high>0&&x.low>0);const min=horizon==='longterm'?205:65;if(d.length<min)return null;
  const c=d.map(x=>x.close),ema=(period)=>{const k=2/(period+1);let v=c[0];for(let i=1;i<c.length;i++)v=c[i]*k+v*(1-k);return v;};
@@ -2010,7 +2010,7 @@ function horizonWalkForward(bars,horizon){
  return {qualifies,n:trades.length,winRate,profitFactor,expectancyR,note:qualifies?'Godkänt dagligt out-of-sample-test efter kostnadsavdrag.':'Klarade inte det strikta kravet: minst 55% winrate, expectancy ≥0,25R och PF ≥1,50.'};
 }
 async function scanHorizonOne(row,horizon){
- const id=row[0],name=row[1],market=row[2],errors=[];
+ const id=row[0],name=row[1],market=row[3]||row[2],errors=[];
  let bars=[],provider='Yahoo Finance';
  const fetchYahoo=async()=>{
   const ticker=yahooMap[id]||id,range='5y';
@@ -2047,9 +2047,11 @@ async function scanHorizonOne(row,horizon){
   if(bars.length<minBars)throw Error('För lite historik: '+bars.length+' candles, minst '+minBars+' krävs för '+(horizon==='longterm'?'Long-term':'Swing')+'.');
   const result=horizonScore(bars,horizon);
   const validation=horizonWalkForward(bars,horizon);
-  if(!validation.qualifies)throw Error('STRATEGI EJ GODKÄND · '+validation.note+' · '+validation.n+' trades · winrate '+(validation.winRate==null?'—':validation.winRate.toFixed(1)+'%')+'.');
   if(!result)throw Error('Analysen kunde inte beräkna ATR eller trendmått från datan.');
-  return {ok:true,data:{id,name,market,...result,validation,winRate:validation.winRate,provider,barsCount:bars.length,sourceWarning:errors.join(' | ')}};
+  const approved=!!validation.qualifies;
+  const action=approved?result.action:'AVVAKTA · EJ OOS-GODKÄND';
+  const reason=approved?(result.trend||'Regelbaserad teknisk analys.'):(result.trend||'Blandad trend')+' · Historiskt out-of-sample-test klarade inte kvalitetskraven. Visas som bevakning, inte köp/sälj.';
+  return {ok:true,data:{id,name,market,...result,confirmed:approved,action,reason,validation,winRate:validation.winRate,provider,barsCount:bars.length,sourceWarning:errors.join(' | ')}};
  }catch(e){
   return {ok:false,id,name,market,provider,error:String(e.message||e).slice(0,320),sourceWarning:errors.join(' | ')};
  }
@@ -3569,13 +3571,14 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   if(!last||!Number.isFinite(Number(last.close)))return;
   const price=Number(last.close),pct=Number(prev.close)?(price-Number(prev.close))/Number(prev.close)*100:0;
   const stateText=($('dataBadge')?.textContent||'').trim().toUpperCase();
-  const isLive=stateText.includes('LIVE')||stateText.includes('IEX');
+  const loading=stateText.includes('LADDAR')||stateText.includes('ANSLUTER')||stateText.includes('DATAFEL')||stateText.includes('SAKNAR');
+  const isLive=!loading&&(stateText.includes('LIVE')||stateText.includes('IEX'));
   const intervalSec=({'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400})[range]||3600;
   const age=Math.max(0,Date.now()/1000-Number(last.time||0));
   const stale=age>Math.max(intervalSec*2,900);
-  $('mvLivePriceValue').textContent=money(price);
+  $('mvLivePriceValue').textContent=loading?'—':money(price);
   const ch=$('mvLivePriceChange');ch.textContent=(pct>0?'+':'')+pct.toFixed(2)+'%';ch.className='mv-live-price-change '+(pct>0?'mv-live-price-up':pct<0?'mv-live-price-down':'mv-live-price-flat');
-  $('mvLivePriceState').textContent=isLive?'● LIVE PRIS':stale?'FÖRDRÖJD DATA':'SENASTE KURS';
+  $('mvLivePriceState').textContent=loading?'UPPDATERAR':isLive?'● LIVE PRIS':stale?'FÖRDRÖJD DATA':'SENASTE KURS';
   $('mvLivePriceState').style.color=isLive?'#55dfb0':stale?'#e7c77d':'#9eb2c9';
   $('mvLivePriceTime').textContent=age<60?'NU':Math.floor(age/60)+' MIN SEDAN';
   lastPrice=price;
@@ -3602,7 +3605,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   let stop,target;
   if(side==='LONG'){stop=Math.max(Math.min(lo,entry-1.25*atr),entry-1.8*atr);if(!(stop<entry))stop=entry-1.2*atr;target=entry+2*(entry-stop);}
   else{stop=Math.min(Math.max(hi,entry+1.25*atr),entry+1.8*atr);if(!(stop>entry))stop=entry+1.2*atr;target=entry-2*(stop-entry);}
-  const horizon=range==='1m'||range==='5m'||range==='15m'?'Daytrade':range==='1h'||range==='4h'?'Swing':'Långsiktigt';
+  const horizon=range==='1m'||range==='5m'||range==='15m'?'Daytrade':range==='1h'||range==='4h'?'Swing':'Position · teknisk analys';
   return {side,score,up,down,rsi,atr,hi,lo,relVol,entry,stop,target,rr:2,horizon,reason:(side==='LONG'?'Köparna':'Säljarna')+' har övertag i trend och momentum. Entry utgår från senaste stängda candle; invänta bekräftelse vid nivån och kontrollera spread och nyheter.'};
  };
  const renderIdea=()=>{
