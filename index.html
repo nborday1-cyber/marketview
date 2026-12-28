@@ -1861,7 +1861,9 @@ async function mvAlarmCheck(){
     const level=Number(a.level),createdSec=Number(a.createdAt)/1000;
     const fresh=Number(bar.time)>=createdSec-90;
     const touched=fresh&&bar.low<=level&&bar.high>=level;
-    const previous=Number.isFinite(Number(a.lastPrice))?Number(a.lastPrice):Number(bar.open);\n    const crossed=a.trigger==='above'?(previous<level&&price>=level):a.trigger==='below'?(previous>level&&price<=level):touched;\n    a.lastPrice=price;
+    const previous=Number.isFinite(Number(a.lastPrice))?Number(a.lastPrice):Number(bar.open);
+    const crossed=a.trigger==='above'?(previous<level&&price>=level):a.trigger==='below'?(previous>level&&price<=level):touched;
+    a.lastPrice=price;
     a.lastChecked=Date.now();
     if(crossed){a.status='TRIGGERED';a.triggeredAt=Date.now();a.triggerPrice=price;changed=true;await mvAlarmNotify(a,price);}
     else changed=true;
