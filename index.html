@@ -925,32 +925,22 @@ function drawCanvasFallback(data){
 }
 
 async function fetchBinanceKlines(pair,interval){
- const bases=[
-  '', // local MarketView proxy: avoids file:// CORS and browser network restrictions
-  'https://data-api.binance.vision',
-  'https://api.binance.com',
-  'https://api-gcp.binance.com',
-  'https://api1.binance.com',
-  'https://api2.binance.com',
-  'https://api3.binance.com',
-  'https://api4.binance.com'
- ];
- const errors=[];
- for(const base of bases){
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),9000);
-  try{
-   const url=(base?base:'')+(base?'/api/v3/klines':'/api/binance/klines')+'?symbol='+encodeURIComponent(pair)+'&interval='+encodeURIComponent(interval)+'&limit=500';
-   const response=await fetch(url,{method:'GET',mode:'cors',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/json'}});
-   if(!response.ok)throw new Error('HTTP '+response.status);
-   const payload=await response.json();
-   if(!Array.isArray(payload)||!payload.length)throw new Error('Tomt eller oväntat API-svar');
-   return {data:payload,base:base||'MarketView lokal proxy'};
-  }catch(error){
-   errors.push(base.replace('https://','')+': '+(error.name==='AbortError'?'timeout':error.message||'nätverksfel'));
-  }finally{clearTimeout(timeout);}
- }
- throw new Error('Binances publika API kunde inte nås via någon av adresserna. '+errors.join(' | '));
+ // Use the same-origin Vercel function only. Browser-to-Binance calls are
+ // frequently blocked by mobile Safari/CORS and the old multi-host loop could
+ // keep the chart in its loading state for more than a minute.
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),10500);
+ try{
+  const url='/api/binance/klines?symbol='+encodeURIComponent(pair)+'&interval='+encodeURIComponent(interval)+'&limit=500';
+  const response=await fetch(url,{method:'GET',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/json'}});
+  const payload=await response.json().catch(()=>null);
+  if(!response.ok)throw new Error(payload?.error||('MarketView prisproxy svarade HTTP '+response.status+'.'));
+  if(!Array.isArray(payload)||payload.length<2)throw new Error('Prisproxyn returnerade ingen giltig candledata.');
+  return {data:payload,base:'MarketView · Binance-proxy'};
+ }catch(error){
+  if(error.name==='AbortError')throw new Error('Prisdata tog för lång tid att hämta (10 sekunder). Tryck på Försök igen.');
+  throw error;
+ }finally{clearTimeout(timeout);}
 }
 async function loadCrypto(row,newRange=range){
  const token=++loadToken;disconnect();selected=row;range=newRange;
@@ -4008,3 +3998,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 }
 @media(max-width:390px){header .live{font-size:10px}.brand{font-size:18px!important}.workspace-tab{font-size:11px!important;padding:8px 10px!important}.chartbox,#priceChart{height:350px!important;min-height:350px!important}}
 </style></body></html>
+<style>
+/* Mobile chart sizing: keep the chart useful without pushing the position tool far below the fold. */
+@media(max-width:650px){.workspace-pane .chartbox,#priceChart.chartbox{height:clamp(320px,52svh,430px)!important;min-height:320px!important;max-height:430px}.chart-note{gap:8px;flex-wrap:wrap;font-size:10px!important}.chart-note span{min-width:0}}
+</style>
