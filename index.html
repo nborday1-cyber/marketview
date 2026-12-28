@@ -2514,25 +2514,25 @@ function intelMetric(trades){
  return {n,win:wins.length/n*100,pf:gl?gp/gl:(gp?99:0),expectancy:trades.reduce((a,t)=>a+t.net,0)/n*100,dd:dd*100,ret:(eq-1)*100};
 }
 function intelEvalSegment(bars,strategy,start,end,cost,hold){
- const warm=Math.max(0,start-60),slice=bars.slice(warm,end),r=runStrategyBacktest(slice,strategy,cost,hold),cut=bars[start]?.time;
- return intelMetric(r.trades.filter(t=>cut==null||t.entryTime>=cut));
+ const warm=Math.max(0,start-80),slice=bars.slice(warm,end),cut=bars[start]?.time;
+ const definition=typeof MV_STRATEGIES!=='undefined'&&MV_STRATEGIES.find(x=>x.id===strategy);
+ if(!definition)return intelMetric([]);
+ const r=mvBacktestStrategy(slice,definition,Math.max(0,Number(cost)||0)/100,hold);
+ return intelMetric((r.trades||[]).filter(t=>cut==null||t.entryTime>=cut));
 }
 function runTradingIntelligence(bars,news=[]){
  const technical=IntelModules.technical(bars),fundamental=IntelModules.fundamental(),sentiment=IntelModules.sentiment(news),regime=getMarketRegime(bars);
  if(!bars||bars.length<240)return {ready:false,technical,fundamental,sentiment,regime,message:'Otillräcklig historik för kronologisk walk-forward-validering. Minst 240 candles krävs; engine avstår från att utse en bästa strategi.'};
  const n=bars.length,trainEnd=Math.floor(n*.55),valEnd=Math.floor(n*.78),cost=.15,hold=4;
- const ids=['ema','rsi','breakout'],labels={ema:'EMA 20/50 trendföljning',rsi:'RSI mean reversion',breakout:'20-bars breakout'};
- const results=ids.map(id=>({id,label:labels[id],train:intelEvalSegment(bars,id,55,trainEnd,cost,hold),validation:intelEvalSegment(bars,id,trainEnd,valEnd,cost,hold),test:intelEvalSegment(bars,id,valEnd,n,cost,hold)}));
+ const library=typeof MV_STRATEGIES!=='undefined'?MV_STRATEGIES:[];
+ const results=library.map(strategy=>({id:strategy.id,label:strategy.name,category:strategy.cat,train:intelEvalSegment(bars,strategy.id,55,trainEnd,cost,hold),validation:intelEvalSegment(bars,strategy.id,trainEnd,valEnd,cost,hold),test:intelEvalSegment(bars,strategy.id,valEnd,n,cost,hold)}));
  const ranked=results.filter(x=>x.validation.n>=12&&x.validation.expectancy>0&&x.validation.pf>=1.10&&x.validation.dd<=20).sort((a,b)=>{
   const quality=x=>x.validation.expectancy*Math.sqrt(Math.min(40,x.validation.n))+(Math.log(Math.max(.1,x.validation.pf))*.25)-(x.validation.dd*.02);
   return quality(b)-quality(a);
  });
  const best=ranked[0]||null;
- const exploratory=results.filter(x=>x.validation.n>0||x.test.n>0).sort((a,b)=>{
-  const quality=x=>{const v=x.validation,t=x.test,p=v.n?v:t;const sample=Math.log1p(p.n),expect=Math.max(-5,Math.min(5,p.expectancy)),pf=Math.max(0,Math.min(3,Math.log(Math.max(.05,p.pf)))),dd=Math.max(0,Math.min(50,p.dd)),consistency=v.n&&t.n?(Math.sign(v.expectancy)===Math.sign(t.expectancy)?1:-1):0;return sample*.35+expect*.9+pf*.45-dd*.035+consistency*.35;};
-  return quality(b)-quality(a);
- });
- const bestAvailable=best||exploratory[0]||null,chosen=best?results.find(x=>x.id===best.id):bestAvailable;
+ // Never rank a strategy using the final test segment: it is reserved for confirmation only.
+ const bestAvailable=best||null,chosen=best?results.find(x=>x.id===best.id):null;
  let support=0,eligible=false,why=[];
  if(!best){why.push('Ingen strategi klarade minst 12 valideringstrades, positiv expectancy, PF ≥ 1,10 och drawdown ≤ 20%.');}
  else{
@@ -2651,12 +2651,25 @@ function mvSignalForStrategy(bars,strategy){
  }
  return {side:s,atr,relVol,rsi,adx,entry:last.close,stop:last.close-s*2*atr,target:last.close+s*3*atr,rr:1.5};
 }
-function mvBacktestStrategy(bars,strategy,cost=.001){
- if(!bars||bars.length<100)return {n:0,win:null,avg:null,pf:null,dd:null,note:'Minst 100 candles krävs.'};
- let trades=[],next=60;for(let i=60;i<bars.length-3;i++){if(i<next)continue;const sig=mvSignalForStrategy(bars.slice(0,i+1),strategy);if(!sig.side)continue;const entry=bars[i+1].open,exit=bars[Math.min(i+5,bars.length-1)].close;if(!entry||!exit)continue;const ret=(exit/entry-1)*sig.side-cost;trades.push(ret);next=i+5;}
- if(!trades.length)return {n:0,win:null,avg:null,pf:null,dd:null,note:'Inga historiska signaler i vald grafhistorik.'};
- const wins=trades.filter(x=>x>0),loss=trades.filter(x=>x<=0),gp=wins.reduce((a,b)=>a+b,0),gl=Math.abs(loss.reduce((a,b)=>a+b,0));let eq=1,peak=1,dd=0;trades.forEach(x=>{eq*=1+x;peak=Math.max(peak,eq);dd=Math.max(dd,(peak-eq)/peak)});
- return {n:trades.length,win:wins.length/trades.length*100,avg:trades.reduce((a,b)=>a+b,0)/trades.length*100,pf:gl?gp/gl:(gp?'∞':0),dd:dd*100,note:'Förenklat in-sample OHLC-test; fast 4-candle exit och kostnadsantagande 0,10%. Ej walk-forward eller investeringsresultat.'};
+function mvBacktestStrategy(bars,strategy,cost=.001,holdBars=4){
+ if(!bars||bars.length<100)return {trades:[],n:0,win:null,avg:null,pf:null,dd:null,note:'Minst 100 candles krävs.'};
+ const hold=Math.max(1,Math.min(50,Math.floor(Number(holdBars)||4))),fee=Math.max(0,Math.min(.05,Number(cost)||0));
+ const trades=[];let next=60;
+ for(let i=60;i<bars.length-hold-1;i++){
+  if(i<next)continue;
+  const sig=mvSignalForStrategy(bars.slice(0,i+1),strategy);
+  if(!sig.side)continue;
+  const entryBar=bars[i+1],exitBar=bars[Math.min(i+1+hold,bars.length-1)];
+  const entry=Number(entryBar?.open),exit=Number(exitBar?.close);
+  if(!(entry>0&&exit>0&&Number.isFinite(entry)&&Number.isFinite(exit)))continue;
+  const gross=((exit/entry)-1)*sig.side,net=gross-fee;
+  trades.push({net,gross,entryTime:entryBar.time,exitTime:exitBar.time,entry,exit,side:sig.side>0?'LONG':'SHORT',strategy:strategy.id});
+  next=i+1+hold;
+ }
+ if(!trades.length)return {trades,n:0,win:null,avg:null,pf:null,dd:null,note:'Inga historiska signaler i vald grafhistorik.'};
+ const wins=trades.filter(x=>x.net>0),loss=trades.filter(x=>x.net<=0),gp=wins.reduce((a,b)=>a+b.net,0),gl=Math.abs(loss.reduce((a,b)=>a+b.net,0));
+ let eq=1,peak=1,dd=0;trades.forEach(x=>{eq*=1+x.net;peak=Math.max(peak,eq);dd=Math.max(dd,(peak-eq)/peak);});
+ return {trades,n:trades.length,win:wins.length/trades.length*100,avg:trades.reduce((a,b)=>a+b.net,0)/trades.length*100,pf:gl?gp/gl:(gp?'∞':0),dd:dd*100,note:'Kronologiskt OHLC-test: signal på stängd candle, entry nästa candles open, exit efter '+hold+' candles. Round-trip kostnad dras från varje trade. Saknar intrabar stop/target-simulering, spreaddata, finansiering och market impact; resultat är inte liveprestanda.'};
 }
 function renderRegimeShift(){const host=document.getElementById('regimeShiftOutput');if(!host)return;const x=mvRegimeShift(candles),f=x.features||{};host.innerHTML=x.ready?`<div class="learning-grid">${[['ADX nu / tidigare',f.adxNow?.toFixed(1)+' / '+f.adxOld?.toFixed(1)],['ATR-skifte',f.volRatio?.toFixed(2)+'×'],['RSI-skifte',f.rsiPrev?.toFixed(1)+' → '+f.rsiNow?.toFixed(1)],['Relativ volym',f.relVol===null?'Saknas':f.relVol?.toFixed(2)+'×']].map(a=>`<div class="learning-metric"><span>${a[0]}</span><b>${a[1]||'—'}</b></div>`).join('')}</div><b>Tidiga varningssignaler</b>${x.alerts.map(a=>`<div class="learning-proposal">${intelEsc(a)}</div>`).join('')}<b>Möjliga scenarier – heuristiska poäng normaliserade till 100%</b>${x.scenarios.map(a=>`<div class="intel-stat"><span>${intelEsc(a.name)}</span><b>${a.probability}%</b></div>`).join('')}<p class="intel-muted">Scenariovikterna är indikatorbaserade heuristiska vikter, inte kalibrerade sannolikheter för framtida prisrörelser. Historisk träffsäkerhet kräver sparade prognoser och senare observerat utfall. Korrelation kan inte beräknas utan synkroniserad historik för benchmark/instrument; visas därför som ej tillgänglig.</p>`:`<div class="intel-muted">${intelEsc(x.alerts[0])}</div>`;}
 function renderStrategyLibrary(){const host=document.getElementById('strategyLibraryOutput');if(!host)return;const rows=MV_STRATEGIES.map(st=>({st,bt:mvBacktestStrategy(candles,st)}));host.innerHTML=`<div class="intel-muted">${MV_STRATEGIES.length} strategier · testas mot vald grafhistorik (${candles.length} candles). Resultat är in-sample och kan inte jämföras rättvist mellan olika marknader/tidsramar utan standardiserad testperiod.</div><div class="intel-controls"><label>Filtrera kategori <select id="mvStrategyCategory"><option value="all">Alla</option>${[...new Set(MV_STRATEGIES.map(x=>x.cat))].map(x=>`<option>${intelEsc(x)}</option>`).join('')}</select></label><label>Sortera <select id="mvStrategySort"><option value="name">Namn</option><option value="pf">Profit factor</option><option value="avg">Snitt/trade</option><option value="win">Träffandel</option></select></label></div><div id="mvStrategyRows">${mvStrategyRows(rows)}</div>`;
@@ -2673,7 +2686,7 @@ function renderIntelligence(){
  <article class="intel-card intel-full mv-safety-card"><div class="mv-safety-head"><div><h3>🛡️ Safety Control Center · Data Quality & Circuit Breaker</h3><p class="intel-muted">Kritiska dataproblem blockerar scannerförslag. Emergency Kill Switch stoppar nya förslag och orderförberedelser lokalt i denna webbläsare.</p></div><span id="mvSafetyState" class="intel-pill">Kontrollerar</span></div><div id="mvDataQualityOutput"></div><div class="mv-safety-actions"><button class="intel-button" id="mvKillToggle" type="button">Aktivera Emergency Kill Switch</button><button class="intel-button" id="mvKillReset" type="button">Återställ manuellt</button><button class="intel-button" id="mvRunQuality" type="button">Kontrollera data igen</button></div><div id="mvKillReason" class="intel-muted">Kill switch är lokal och påverkar inte redan öppna positioner eller externa order.</div></article>
  <article class="intel-card intel-full"><h3>🌐 Advanced Market Regime Detection Engine</h3><p class="intel-muted">10 marknadslägen · trendstruktur · ATR · ADX · relativ volym · EMA · breakout-detektion · automatisk strategipaus.</p><div class="intel-stat"><span>Aktivt instrument / period</span><b>${intelEsc(selected?.[0]||'—')} · ${intelEsc(range)} · ${candles.length} candles</b></div><div id="regimeEngineOutput"></div></article>
  <article class="intel-card intel-full"><h3>⚠️ Early Regime Shift Detector</h3><p class="intel-muted">Trendförsvagning, volatilitet, momentum, volym och scenarier. Prognoser är osäkra och inte kalibrerade sannolikheter.</p><div id="regimeShiftOutput"></div></article>
- <article class="intel-card intel-full"><h3>📚 Strategy Intelligence Library · 20 strategier</h3><p class="intel-muted">Inträde, exit, risk, invalidering och förenklat historiskt test för varje strategi.</p><div id="strategyLibraryOutput"></div></article>
+ <article class="intel-card intel-full"><h3>📚 Strategy Intelligence Library · '+MV_STRATEGIES.length+' strategier</h3><p class="intel-muted">Inträde, exit, risk, invalidering och förenklat historiskt test för varje strategi.</p><div id="strategyLibraryOutput"></div></article>
  <article class="intel-card intel-full"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h3>🧠 Trading Intelligence Engine</h3><p class="intel-muted">Modulär analys: teknik, fundamenta, sentiment, regim och kronologisk walk-forward-jämförelse. Ingen automatisk orderläggning.</p></div><button class="intel-button" id="runIntelEngine">Kör fullständig analys</button></div><div id="engineOutput"><div class="intel-muted">Tryck på Kör fullständig analys. Engine avstår om historik eller validering inte räcker.</div></div></article>
  <article class="intel-card intel-full"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h3>🤖 Multi-Agent Council · 10 agenter</h3><p class="intel-muted">Varje agent visar datastöd, invändningar och vilken annan agent som utmanar analysen. Saknade datakällor visas som otillgängliga.</p></div><button class="intel-button" id="saveAgentProposal">Spara analys som förslag</button></div><div id="agentOutput"><div class="intel-muted">Kör analysen för att visa agenternas separata bedömningar.</div></div></article>
  <article class="intel-card intel-full"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h3>🧪 Controlled Learning Lab</h3><p class="intel-muted">Jämför förväntat och faktiskt utfall, mät strategier/regimer och hitta försämrad effektivitet. Ingen automatisk produktionsändring.</p></div><button class="intel-button" id="refreshLearning">Uppdatera läranalys</button></div><div id="learningOutput"></div></article>
