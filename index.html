@@ -2700,10 +2700,32 @@ function mvPaperProcess(){
 }
 function mvPaperConsider(candidates){
  const s=mvPaperRead();if(!s.auto||window.mvKillSwitchActive)return;
- const today=new Date().toISOString().slice(0,10),todayTrades=s.trades.filter(t=>String(t.createdAt||'').slice(0,10)===today&&t.status!=='CANCELLED');
- const todayClosed=s.trades.filter(t=>String(t.closedAt||'').slice(0,10)===today&&t.status==='CLOSED'),todayPnl=todayClosed.reduce((a,t)=>a+(Number(t.pnl)||0),0);
- if(todayTrades.length>=5||todayPnl<=-(s.startingBalance*.02))return;
+ const today=new Date().toISOString().slice(0,10);
  const open=s.trades.filter(t=>t.status==='OPEN'||t.status==='PENDING');
+ // Daily loss is measured from the account equity at the start of the UTC day,
+ // including marked-to-market P/L on open paper positions (not only closed trades).
+ const unrealized=s.trades.filter(t=>t.status==='OPEN').reduce((sum,t)=>{
+  const bar=mvPaperSnapshots[t.symbol],risk=Math.abs(Number(t.entry)-Number(t.stop));
+  if(!bar||!(risk>0))return sum;
+  const direction=t.side==='LONG'?1:-1;
+  return sum+Number(t.riskAmount||0)*(direction*(Number(bar.close)-Number(t.entry))/risk-.05);
+ },0);
+ const currentEquity=Number(s.balance||0)+unrealized;
+ if(s.dailyStartDate!==today){
+  s.dailyStartDate=today;
+  s.dailyStartEquity=currentEquity;
+  s.dailyStopDate='';
+ }
+ const dayStart=Math.max(1,Number(s.dailyStartEquity)||Number(s.startingBalance)||MV_PAPER_START);
+ const dailyPnl=currentEquity-dayStart;
+ if(dailyPnl<=-(dayStart*.02)){
+  s.dailyStopDate=today;
+  for(const trade of open){if(trade.status==='PENDING'){trade.status='CANCELLED';trade.exitReason='Dagsstopp −2% aktiverat';}}
+  mvPaperWrite(s);mvPaperRender();return;
+ }
+ if(s.dailyStopDate===today)return;
+ const todayTrades=s.trades.filter(t=>String(t.createdAt||'').slice(0,10)===today&&t.status!=='CANCELLED');
+ if(todayTrades.length>=5)return;
  if(open.length>=3)return;
  const sorted=(candidates||[]).filter(x=>x&&x.confirmed&&x.validation?.qualifies&&x.liquidityVerified!==false&&Number(x.entry)>0&&Number(x.stop)>0&&Number(x.target)>0).sort((a,b)=>mvCompareScanner(a,b,'priority'));
  let changed=false;
