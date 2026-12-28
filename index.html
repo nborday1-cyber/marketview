@@ -360,6 +360,27 @@ table{max-width:100%}
 @media(max-width:700px){#priceChart .mv-live-price-card{top:8px;right:8px;padding:8px 10px}.mv-live-price-main{font-size:18px}.mv-ci-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 
+
+<style id="mv-consolidated-workspaces-v1">
+.workspace-tabs{grid-template-columns:repeat(6,minmax(0,1fr))!important}
+.mv-signal-workspace-intro{padding:21px 23px;margin-bottom:14px!important}
+.mv-signal-workspace-intro h2{margin:7px 0;font-size:22px}
+.mv-signal-workspace-intro p{margin:0;color:#9eb2c8;font-size:12px;line-height:1.6}
+.mv-signal-section{margin:0 0 18px;padding:0;border:1px solid rgba(103,155,205,.18);border-radius:15px;background:rgba(7,16,30,.28);overflow:hidden}
+.mv-signal-section-head{padding:15px 19px;border-bottom:1px solid rgba(103,155,205,.16);background:linear-gradient(100deg,rgba(23,64,91,.25),rgba(14,27,46,.2))}
+.mv-signal-section-head h3{margin:5px 0 3px;font-size:16px}
+.mv-signal-section-head p{margin:0;color:#91a9c2;font-size:11px;line-height:1.5}
+.mv-signal-section>.scanner,.mv-signal-section>#horizonRecommendations,.mv-signal-section>#recommendPanel{margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important}
+.mv-signal-section>#recommendPanel .watchhead{padding:15px 18px}
+.mv-signal-section>#horizonRecommendations{padding-bottom:12px}
+.mv-signal-section>#marketScanner{padding-bottom:10px}
+.mv-signal-section>#recommendPanel .scan-foot{border-top:1px solid rgba(103,155,205,.14)}
+.mv-auto-page+.mv-bot-panel{margin-top:14px!important}
+.mv-bot-panel{scroll-margin-top:145px}
+@media(max-width:1120px){.workspace-tabs{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:760px){.workspace-tabs{display:flex!important}.mv-signal-workspace-intro{padding:15px}.mv-signal-section-head{padding:13px}}
+</style>
+
 </head>
 <style id="mv-10-23-premium-beginner">
 :root{--mv-cyan:#69e6ef;--mv-violet:#9b8cff;--mv-gold:#e9c987;--mv-glass:rgba(9,18,33,.88)}
@@ -3050,7 +3071,7 @@ function activateWorkspaceTab(id){
  if(id==='overview'){setTimeout(()=>{const host=document.getElementById('priceChart');if(host&&chart){chart.applyOptions({width:Math.max(320,host.clientWidth),height:Math.max(360,host.clientHeight)});requestAnimationFrame(mvRenderTradePlan);}else if(chartFallbackMode)drawCanvasFallback(candles);},80);} 
  if(id==='analysis'&&candles.length){setTimeout(()=>{const host=document.getElementById('priceChart');if(host&&chart)chart.applyOptions({width:Math.max(320,host.clientWidth),height:Math.max(360,host.clientHeight)});},80);}
  if(id==='intelligence'){renderIntelligence();loadIntelNews();}
- if(id==='stocks'&&!stockScannerLastRun&&!stockScannerBusy)runStockScanner();
+ if(id==='signals'){if(!stockScannerLastRun&&!stockScannerBusy)runStockScanner();if(!horizonBusy&&!horizonResults.swing.length&&!horizonResults.longterm.length)runHorizonScans();}
 }
 function buildWorkspaceTabs(){
  const main=document.querySelector('.main'),side=document.querySelector('.side');
@@ -3061,18 +3082,24 @@ function buildWorkspaceTabs(){
  const horizonPanel=document.getElementById('horizonRecommendations');
  const watchPanel=side.children[0],recommendPanel=side.children[1];
  const nav=document.createElement('nav');nav.className='workspace-tabs';nav.setAttribute('aria-label','Huvudmeny');
- const tabs=[['overview','◫ Översikt'],['auto','⚡ Auto Trading'],['scanner','⌁ Marknader'],['horizons','◷ Day / Swing / Long-term'],['analysis','⌁ Teknisk analys'],['intelligence','✦ Intelligence'],['stocks','▤ Aktieidéer'],['watch','☆ Bevakning']];
+ const tabs=[['overview','◫ Översikt'],['signals','✦ Signaler & idéer'],['auto','⚡ Auto Trading'],['analysis','⌁ Analys'],['intelligence','✧ Intelligence'],['watch','☆ Bevakning']];
  const panes={};
  tabs.forEach(([id,label],i)=>{
   const b=document.createElement('button');b.type='button';b.className='workspace-tab'+(i===0?' active':'');b.dataset.tab=id;b.textContent=label;b.onclick=()=>activateWorkspaceTab(id);nav.appendChild(b);
   const pane=document.createElement('section');pane.className='workspace-pane'+(i===0?' active':'');pane.dataset.pane=id;panes[id]=pane;
  });
  const ideas=document.createElement('section');ideas.className='panel';ideas.id='recommendPanel';ideas.innerHTML='<div class="watchhead"><div><h3>Aktieidéer · separat aktieskanner</h3><span class="scanner-meta">Endast bolag. Nasdaq/guldterminer och ETF:er visas i fliken Nasdaq & guld.</span></div><div class="scan-refresh"><span id="stockScannerStatus" class="scan-status">Öppna fliken för att starta skanningen.</span><label class="mv-sort-control">Sortera <select id="ideasSort" aria-label="Sortera aktieidéer"><option value="priority">Prioriterad</option><option value="score">Signalstyrka</option><option value="rr">Risk/reward</option><option value="long">Long först</option><option value="short">Short först</option><option value="name">Namn A–Ö</option></select></label><button id="refreshStockScanner" type="button">↻ Skanna aktier</button></div></div><div class="scanner-meta" style="padding:0 17px 12px">Aktier hålls separat från index och råvaror. En kandidat markeras som OOS GODKÄND först när den passerar 5m/15m/1h-kontroll och separat historiskt test.</div><div id="stockRecommendations"><div class="scan-empty">Skanningen startar när du öppnar den här fliken.</div></div><div class="scan-foot">Detta är regelbaserad analys, inte personlig investeringsrådgivning. Historisk testning är inte en garanti för framtida utfall.</div>';
- panes.overview.append(searchPanel,mvDirectionBuildPanel(),chartPanel,mvAlarmBuildPanel(),mvBotBuildPanel());
- panes.auto.append(mvAutoBuildPanel());
- panes.scanner.append(scanner);
- panes.stocks.append(ideas);
- if(horizonPanel)panes.horizons.append(horizonPanel);
+ panes.overview.append(searchPanel,mvDirectionBuildPanel(),chartPanel,mvAlarmBuildPanel());
+ panes.auto.append(mvAutoBuildPanel(),mvBotBuildPanel());
+ const signalIntro=document.createElement('section');signalIntro.className='panel mv-signal-workspace-intro';signalIntro.innerHTML='<div class="mv-ind-kicker">MARKETVIEW · EN SAMLAD SIGNALCENTRAL</div><h2>Alla köp-, sälj- och bevakningsidéer</h2><p>Här samlas marknadsskannern, daytrades, swingtrades, långsiktiga aktieidéer och råvaror. Samma signal visas inte i flera separata huvudflikar.</p>';
+ const signalSections=[['Marknadsskanner','Index, råvaror, ETF:er och krypto.'],['Daytrade · Swing · Långsiktigt','Signaler med entry, stop, mål och historisk validering.'],['Aktieidéer','Bolag som skannas för konkreta köp- och säljupplägg.']];
+ const signalParts=[scanner,horizonPanel,ideas].filter(Boolean);
+ panes.signals.append(signalIntro);
+ signalParts.forEach((part,index)=>{const section=document.createElement('section');section.className='mv-signal-section';const head=document.createElement('div');head.className='mv-signal-section-head';head.innerHTML='<div><span class="mv-ind-kicker">SIGNALMODUL '+(index+1)+'</span><h3>'+signalSections[index][0]+'</h3><p>'+signalSections[index][1]+'</p></div>';section.append(head,part);panes.signals.append(section);});
+
+
+
+
  const advancedAnalysis=document.createElement('details');advancedAnalysis.className='mv-advanced-analysis';
  const advancedSummary=document.createElement('summary');advancedSummary.textContent='Fördjupad analys · indikatorvärden, bekräftelser & marknadsskanner';advancedAnalysis.appendChild(advancedSummary);
  advancedAnalysis.appendChild(mvIndBuildPanel());
