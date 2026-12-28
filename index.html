@@ -3682,7 +3682,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   if(enabled&&window.mvActiveChartTrade&&planSymbol!==(selected?.[0]||'')){enabled=false;window.mvActiveChartTrade=null;if(typeof mvClearTradePlan==='function')mvClearTradePlan();btn.textContent='✦ Hitta trade: AV';btn.classList.remove('active');}
  }
  document.addEventListener('DOMContentLoaded',install);install();
- setInterval(()=>{install();if(enabled&&window.mvActiveChartTrade&&chart&&candleSeries){if(!chartTradePlan||chartTradePlan.symbol!==planSymbol)draw();}},500);
+ setInterval(()=>{install();if(enabled&&window.mvActiveChartTrade&&chart&&candleSeries){if(!chartTradePlan||chartTradePlan.symbol!==planSymbol||!$('mvTradePlanOverlay'))draw();}},500);
  window.addEventListener('resize',()=>{if(enabled)requestAnimationFrame(draw);});
 })();
 </script>
