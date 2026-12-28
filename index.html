@@ -1555,9 +1555,10 @@ function scoreDaytrade(data,isFuture=false){
  const d=data.slice(0,-1).slice(-1800),last=d.at(-1),prev=d.at(-2);
  if(!last||!prev)return null;
  const e9=emaLast(d.slice(-120),9),e20=emaLast(d.slice(-180),20),e50=emaLast(d.slice(-360),50);
- const rsi=rsiValue(d,14),atr=atrValue(d,14),macd=macdValues(d);
+ const rsi=rsiValue(d,14),atr=atrValue(d,14),adx=adxValue(d,14),macd=macdValues(d);
  const vwap=isFuture?vwapRecent(d,288):vwapLastSession(d);
- if(!(atr>0&&rsi!==null&&e9>0&&e20>0&&e50>0&&vwap>0))return null;
+ if(!(atr>0&&rsi!==null&&Number.isFinite(adx)&&e9>0&&e20>0&&e50>0&&vwap>0))return null;
+ const extension=Math.abs(last.close-e20)/atr;
  const m5Up=e9>e20&&e20>e50&&last.close>e20,m5Down=e9<e20&&e20<e50&&last.close<e20;
  const fifteen=aggregateBars(d,900),hourly=aggregateBars(d,3600);
  const m15Up=fifteen.length>=30&&emaLast(fifteen.slice(-80),9)>emaLast(fifteen.slice(-100),20)&&fifteen.at(-1).close>emaLast(fifteen.slice(-100),20);
@@ -1581,7 +1582,8 @@ function scoreDaytrade(data,isFuture=false){
   {label:'MACD positivt och stigande',ok:hist>0&&hist>histPrev,pts:10},
   {label:'Relativ volym ≥1,2×',ok:relVol!==null&&relVol>=1.2,pts:10},
   {label:'Utbrott eller EMA-retest',ok:breakoutUp||pullbackLong,pts:10},
-  {label:'Ingen utsträckt entry',ok:true,pts:10}
+  {label:'ADX visar tillräcklig trendstyrka',ok:adx>=18,pts:5},
+  {label:'Pris inte översträckt från EMA20',ok:extension<=1.35,pts:5}
  ];
  const short=[
   {label:'5m EMA-struktur bearish',ok:m5Down,pts:12},
@@ -1608,16 +1610,15 @@ function scoreDaytrade(data,isFuture=false){
  const relVolOk=relVol!==null&&relVol>=1.1;
  const mtfOk=side==='LONG'?(m15Up&&m60Up):(m15Down&&m60Down);
  const structureOk=side==='LONG'?(m5Up&&(breakoutUp||pullbackLong)):(m5Down&&(breakoutDown||pullbackShort));
- const trendPullbackOk=side==='LONG'?pullbackLong:pullbackShort;
- const candidate=score>=82&&edge>=28&&mtfOk&&structureOk&&trendPullbackOk&&relVolOk&&rr>=2.0&&dist<=.40;
- const reason=(side==='LONG'?'Bullish':'Bearish')+' 5m-struktur · 15m '+(side==='LONG'?(m15Up?'bekräftad':'ej bekräftad'):(m15Down?'bekräftad':'ej bekräftad'))+' · 1h '+(side==='LONG'?(m60Up?'bekräftad':'ej bekräftad'):(m60Down?'bekräftad':'ej bekräftad'))+' · RSI '+rsi.toFixed(0)+' · relativ volym '+(relVol===null?'saknas':relVol.toFixed(1)+'×')+'.';
+ const candidate=score>=82&&edge>=28&&mtfOk&&structureOk&&adx>=18&&extension<=1.35&&relVolOk&&rr>=2.0&&dist<=.40;
+ const reason=(side==='LONG'?'Bullish':'Bearish')+' 5m-struktur · 15m '+(side==='LONG'?(m15Up?'bekräftad':'ej bekräftad'):(m15Down?'bekräftad':'ej bekräftad'))+' · 1h '+(side==='LONG'?(m60Up?'bekräftad':'ej bekräftad'):(m60Down?'bekräftad':'ej bekräftad'))+' · ADX '+adx.toFixed(0)+' · RSI '+rsi.toFixed(0)+' · relativ volym '+(relVol===null?'saknas':relVol.toFixed(1)+'×')+'. 
  const strategyTags=[];
  if((m5Up&&m15Up&&m60Up)||(m5Down&&m15Down&&m60Down))strategyTags.push('trend');
  if(breakoutUp||breakoutDown)strategyTags.push('breakout');
  if(pullbackLong||pullbackShort)strategyTags.push('pullback');
  if((side==='LONG'&&last.close>vwap)||(side==='SHORT'&&last.close<vwap))strategyTags.push('vwap');
  if((side==='LONG'&&hist>histPrev&&hist>0)||(side==='SHORT'&&hist<histPrev&&hist<0))strategyTags.push('momentum');
- return {side,score,edge,price:last.close,entry,stop,tp1,target,rr,rsi,atr,vwap,relVol,dist,reason,factors,time:last.time,candidate,confirmed:false,change:(last.close-prev.close)/prev.close*100,longScore,shortScore,opposingScore,strategyTags,interval:'5m',multiTimeframe:{m5:side==='LONG'?m5Up:m5Down,m15:side==='LONG'?m15Up:m15Down,m60:side==='LONG'?m60Up:m60Down},volumeConfirmed:relVolOk};
+ return {side,score,edge,price:last.close,entry,stop,tp1,target,rr,rsi,atr,adx,extension,vwap,relVol,dist,reason,factors,time:last.time,candidate,confirmed:false,change:(last.close-prev.close)/prev.close*100,longScore,shortScore,opposingScore,strategyTags,interval:'5m',multiTimeframe:{m5:side==='LONG'?m5Up:m5Down,m15:side==='LONG'?m15Up:m15Down,m60:side==='LONG'?m60Up:m60Down},volumeConfirmed:relVolOk};
 }
 function runMarketWalkForward(data,isFuture=false){
  const minTrades=35;
