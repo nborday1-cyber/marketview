@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MarketView 11.5 – Mobile Navigation Fix</title>
+<title>MarketView 11.7 – Chart & Mobile Reliability</title>
 <style>
 :root{--bg:#080c12;--panel:#101722;--panel2:#192535;--line:#253448;--muted:#91a2b8;--text:#edf3fb;--green:#19c995;--red:#f06470;--blue:#6aa9ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% -12%,#17283a 0,transparent 36%),var(--bg);color:var(--text);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -1100,8 +1100,12 @@ async function loadYahoo(row,newRange,token){
  const ticker=yahooMap[row[0]]||row[0];
  const url='/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range='+encodeURIComponent(yahooRange(newRange))+'&interval='+encodeURIComponent(yahooInterval(newRange))+'&includePrePost=false';
  let res;
- try{res=await fetch(url,{cache:'no-store'});}
- catch(fetchErr){throw new Error('Kan inte nå MarketViews lokala dataproxy ('+location.origin+'). Starta om med Starta MarketView.command och öppna http://127.0.0.1:8765/marketview.html. Webbläsarens fel: '+(fetchErr.message||fetchErr));}
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),16000);
+ try{res=await fetch(url,{cache:'no-store',signal:controller.signal});}
+ catch(fetchErr){throw new Error(fetchErr.name==='AbortError'?'Datakällan svarade inte inom 16 sekunder. Tryck på Försök igen eller byt timeframe.':'Kan inte nå MarketViews dataproxy ('+location.origin+'). Webbläsarens fel: '+(fetchErr.message||fetchErr));}
+ finally{clearTimeout(timeout);}
+ if(token!==loadToken)return;
  const body=await res.json().catch(()=>({}));
  if(!res.ok)throw new Error(body.error||('Dataproxyn svarade HTTP '+res.status+'.'));
  const raw=normalizeYahoo(body);if(token!==loadToken)return;
@@ -2845,7 +2849,7 @@ async function mvIndRunCurrent(){
 }
 
 
-/* MarketView 11.2 · Multi-timeframe compass + adaptive paper trading */
+/* MarketView 11.7 · Chart reliability + mobile layout */
 const MV_DIRECTION_TFS=[
  {key:'1m',label:'1 minut',style:'Snabb rörelse',maxAge:15},
  {key:'5m',label:'5 minuter',style:'Kortsiktig',maxAge:60},
@@ -3971,4 +3975,24 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 })();
 </script>
 
-</body></html>
+<style id="mv-mobile-reliability-v117">
+#priceChart{min-width:0;max-width:100%;overflow:hidden}#priceChart canvas{display:block;max-width:100%}.chartbox{min-width:0;max-width:100%;overflow:hidden}
+.strategy-bar{display:flex;flex-wrap:wrap;gap:7px;min-width:0}.strategy-filter{min-width:0;max-width:100%;white-space:normal;line-height:1.25}
+@media(max-width:760px){
+ body{overflow-x:hidden}header{height:auto;min-height:66px;padding:10px 12px;gap:9px;align-items:center}header .topright{gap:7px;flex-wrap:wrap;justify-content:flex-end}header button{min-height:40px;padding:8px 10px;font-size:12px}
+ .layout{display:block!important;width:100%;max-width:100%;padding:8px!important;margin:0}.main,.workspace-pane,.workspace-pane>*{width:100%;max-width:100%;min-width:0}
+ .workspace-tabs{position:sticky!important;top:66px!important;z-index:24;display:flex!important;flex-wrap:nowrap!important;gap:7px!important;padding:7px!important;margin:0 0 10px!important;overflow-x:auto!important;overscroll-behavior-x:contain;scrollbar-width:none}.workspace-tabs::-webkit-scrollbar,#strategyFilters::-webkit-scrollbar{display:none}
+ .workspace-tab{flex:0 0 auto!important;min-width:max-content!important;min-height:42px;padding:9px 12px!important;font-size:12px!important}.workspace-pane{padding:0 0 18px!important}
+ .workspace-pane>.panel,.workspace-pane>.scanner,.workspace-pane>.lower{margin-bottom:10px!important}.workspace-pane .panel,.workspace-pane .scanner{border-radius:13px}
+ #marketSearch{width:100%;min-width:0!important;flex:1 1 100%!important}.quickchips{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:5px}.quickchips button{flex:0 0 auto}
+ .statgrid{grid-template-columns:1fr!important}.scanner-head{padding:13px!important;gap:10px}.scanner-head h2{font-size:17px!important;line-height:1.3}.scanner-meta,.scan-foot{font-size:12px!important;line-height:1.5}
+ .scan-refresh{display:grid!important;grid-template-columns:1fr auto;align-items:center;gap:8px;width:100%}.scan-refresh .scan-status{grid-column:1/-1}.scan-refresh .mv-sort-control{grid-column:1/-1;width:100%;display:flex;justify-content:space-between}.scan-refresh .mv-sort-control select{flex:1;min-width:0;max-width:70%}
+ #strategyFilters{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;max-width:100%;padding:10px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}#strategyFilters .strategy-filter{flex:0 0 auto!important;white-space:nowrap!important;font-size:12px!important;padding:9px 12px!important}.strategy-summary{padding:0 12px 10px!important;font-size:12px;line-height:1.45}
+ .scanner-grid,.horizon-grid,#stockRecommendations,#recommendationsDynamic{grid-template-columns:1fr!important;gap:9px!important;padding:10px!important}.scan-card,.idea-card,.horizon-card{min-width:0!important;padding:13px!important}
+ .chartbox{height:390px!important;min-height:390px!important}#priceChart{height:390px!important;min-height:390px!important}.toolbar{gap:6px!important;padding:9px!important}.toolbar button,.chartTf{min-height:40px;padding:8px 10px!important;font-size:12px!important}
+ .chart-note{gap:7px;flex-wrap:wrap;font-size:10px!important;line-height:1.4}#mvPositionTool{margin:0 8px 10px!important;padding:12px!important}#mvPositionTool .statgrid{grid-template-columns:1fr!important}
+ .horizon-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px!important;padding:10px!important}.horizon-tab{min-width:0!important;width:100%}
+ .workspace-pane>.lower{display:grid!important;grid-template-columns:1fr!important}.workspace-pane .intel-subnav{display:flex!important;overflow-x:auto}.workspace-pane .intel-subtab{flex:0 0 auto;min-width:120px}
+}
+@media(max-width:390px){header .live{font-size:10px}.brand{font-size:18px!important}.workspace-tab{font-size:11px!important;padding:8px 10px!important}.chartbox,#priceChart{height:350px!important;min-height:350px!important}}
+</style></body></html>
