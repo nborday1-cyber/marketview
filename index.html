@@ -3510,7 +3510,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 /* MarketView 10.11 · enhanced regime intelligence layer.
    Deterministic indicator engine; no external AI/provider claims. */
 (function(){
-  const legacyRegime = getMarketRegime;
+  const legacyRegime = window.mvGetMarketRegime;
   const legacyRender = renderRegimeEngine;
   function mvEma(values, period){
     if(!Array.isArray(values)||values.length<period)return null;
@@ -3633,10 +3633,10 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
      out.innerHTML=`<b>${result.decision}</b>${result.errors.length?'<ul>'+result.errors.map(x=>'<li>'+intelEsc(x)+'</li>').join('')+'</ul>':''}${result.size?`<div class="regime-metrics"><div class="learning-metric"><span>Föreslagen kvantitet</span><b>${result.size.qty.toFixed(6)}</b></div><div class="learning-metric"><span>Nominell exponering</span><b>${result.size.notional.toFixed(2)}</b></div><div class="learning-metric"><span>Beräknad risk</span><b>${result.size.actualRisk.toFixed(2)}</b></div><div class="learning-metric"><span>Risk/reward</span><b>${result.size.rr===null?'—':'1:'+result.size.rr.toFixed(2)}</b></div><div class="learning-metric"><span>Exponering</span><b>${result.size.exposurePct.toFixed(2)}%</b></div></div>`:''}<div class="intel-muted">Datakvalitet: ${result.quality.ok?'godkänd':'underkänd'} · ${result.warnings.length} varningar. Detta är en analyskontroll, inte en order eller garanti för fill/risk.</div>`;
    });
  }
- const original=window.renderAnalysis||renderAnalysis;
+ const original=window.renderAnalysis||window.mvRenderAnalysis;
  if(typeof original==='function'){
    window.renderAnalysis=function(){original.apply(this,arguments);const old=document.getElementById('mvUnifiedRiskGate');if(old)old.remove();render();};
-   renderAnalysis=window.renderAnalysis;
+   window.mvRenderAnalysis=window.renderAnalysis;
  }
  document.addEventListener('DOMContentLoaded',()=>{if(document.getElementById('analysisOutput'))render();});
  window.MarketViewRisk={assess,validateConfig,version:VERSION};
