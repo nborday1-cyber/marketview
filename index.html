@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MarketView 11.2 – Adaptive Trading & Mobile Chart</title>
+<title>MarketView 11.3 – Mobile & All Trade Ideas</title>
 <style>
 :root{--bg:#080c12;--panel:#101722;--panel2:#192535;--line:#253448;--muted:#91a2b8;--text:#edf3fb;--green:#19c995;--red:#f06470;--blue:#6aa9ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% -12%,#17283a 0,transparent 36%),var(--bg);color:var(--text);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -444,6 +444,56 @@ table{max-width:100%}
 #mvChartZoomControls button{min-width:38px;padding:7px 10px;border:1px solid #47708f;border-radius:8px;background:#102b3e;color:#e8f4ff;font-weight:900;font-size:15px}
 #mvChartZoomControls button:active{background:#145b46;border-color:#24d6a0}
 @media(max-width:640px){.chartbox{overflow:hidden}#priceChart{min-height:390px}}
+</style><style id="mv-mobile-performance-v113">
+/* MarketView 11.3 · responsive layout and lower-cost rendering */
+html{scroll-behavior:smooth;-webkit-overflow-scrolling:touch}
+body{overflow-x:hidden}
+.layout,.main,.side,.panel,.lower,.chartbox,#analysisPanel,#horizonGrid,#scannerGrid,#stockRecommendations{min-width:0;max-width:100%}
+button,a,[role="button"]{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button{min-height:42px}
+.scan-card,.horizon-card,.idea-card{overflow-wrap:anywhere;word-break:normal}
+#scannerGrid,#horizonGrid,#stockRecommendations{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+#scannerGrid .scan-card,#horizonGrid .horizon-card,#stockRecommendations .idea-card{min-width:0;height:100%}
+@media(max-width:760px){
+ header{position:relative}
+ .layout{display:flex;flex-direction:column;padding:8px;gap:10px}
+ .main,.side{width:100%;display:flex;flex-direction:column;gap:10px}
+ .side>.panel{width:100%}
+ .chartbox{height:clamp(360px,55svh,500px);min-height:360px}
+ .toolbar{display:flex;gap:6px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;max-width:100%;-webkit-overflow-scrolling:touch}
+ .toolbar::-webkit-scrollbar{display:none}
+ .toolbar>*{flex:0 0 auto}
+ #scannerGrid,#horizonGrid,#stockRecommendations{grid-template-columns:minmax(0,1fr);gap:9px}
+ .scan-card,.horizon-card,.idea-card{padding:12px}
+ .heading{gap:8px}
+ .heading>*{min-width:0}
+ .statgrid,.mv-paper-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #mvPaperAccount{overflow:hidden}
+ .mv-paper-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .mv-paper-row>*{min-width:0}
+ .mv-paper-controls{display:flex;flex-wrap:wrap;gap:8px}
+ .mv-paper-controls span{width:100%}
+ #mvAdaptiveEngine{padding:12px}
+ .mv-ai-grid{grid-template-columns:minmax(0,1fr)!important}
+ .mv-ai-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(max-width:390px){
+ header{padding:8px}
+ .brand{font-size:17px}
+ .topright{gap:4px}
+ .chartbox{height:370px;min-height:350px}
+ .scan-top{flex-wrap:wrap}
+ .scan-kind{white-space:normal}
+ .horizon-card-head{flex-wrap:wrap}
+ .horizon-levels{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Avoid costly animated blur layers on phones and low-power devices */
+@media(max-width:760px),(prefers-reduced-motion:reduce){
+ body:before{display:none!important;animation:none!important}
+ .panel,.intel-card,.scan-card{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+ .intel-card{transition:none!important;transform:none!important}
+ *{scroll-behavior:auto!important}
+}
 </style></head>
 <style id="mv-10-23-premium-beginner">
 :root{--mv-cyan:#69e6ef;--mv-violet:#9b8cff;--mv-gold:#e9c987;--mv-glass:rgba(9,18,33,.88)}
@@ -570,7 +620,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 </style>
 
 <body>
-<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">11.2</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
+<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">11.3</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
 <div id="settingsOverlay" style="display:none;position:fixed;inset:0;background:#000a;z-index:20;padding:18px;overflow:auto">
  <section class="panel" style="max-width:620px;margin:6vh auto;padding:20px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div class="sectiontitle">Anslut marknadsdata</div><div class="sectiondesc">API-nycklar sparas endast lokalt i den här webbläsaren.</div></div><button id="closeSettings" type="button">Stäng</button></div>
@@ -1832,11 +1882,11 @@ async function runScanner(){
    batch.forEach(x=>{if(x?.scanError)scannerFailures++;else if(x)found.push(x);});
    statusEl.textContent=`Skannat ${Math.min(i+5,scannerUniverse.length)}/${scannerUniverse.length} instrument · ${found.length} kandidater`;
   }
-  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority')).slice(0,3);captureScannerIdeas();mvPaperProcess();mvPaperConsider(found.concat(stockScannerHits||[]));mvAlarmCheck();
+  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority'));captureScannerIdeas();mvPaperProcess();mvPaperConsider(found.concat(stockScannerHits||[]));mvAlarmCheck();
   if(!scannerHits.length){
    grid.innerHTML=`<div class="scan-empty">Inga setups klarade nuvarande filter. ${scannerFailures?`Datafel: ${scannerFailures}/${scannerUniverse.length}.`:'Det kan vara helt rätt att avvakta när marknaden saknar tydligt momentum.'}<details style="margin-top:12px"><summary style="cursor:pointer;color:#a9c5e7">Visa datakällor/fel</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#ffb1b8;margin-top:8px">${scannerErrorSamples.slice(0,12).join('\\n').replace(/</g,'&lt;')}</pre></details></div>`;
   }else{
-   grid.innerHTML=scannerHits.slice(0,18).map(x=>{
+   grid.innerHTML=scannerHits.map(x=>{
     const fmtv=v=>Number(v).toLocaleString('sv-SE',{maximumFractionDigits:4,minimumFractionDigits:2});
     const color=x.side==='LONG'?'#75e4bd':'#ff9eaa';
     return `<article class="scan-card daytrade-card" data-scan="${x.id}" data-strategies="${(x.strategyTags||[]).join(",")}" data-paused="${regimeStrategyPause(x.regime).filter(z=>z.paused).map(z=>z.id).join(",")}" tabindex="0">
@@ -1867,7 +1917,7 @@ async function runScanner(){
    applyStrategyFilter();
   }
   scannerLastRun=Date.now();
-  statusEl.textContent=`${new Date().toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'})} · ${scannerHits.length} kandidater · ${scannerFailures} datafel · 5m`;
+  statusEl.textContent=`${new Date().toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'})} · ${scannerHits.length} förslag visas · ${scannerFailures} datafel · 5m`;
   renderDynamicIdeas();
   if(activeHorizon==='daytrade'||activeHorizon==='all')renderHorizonCards();
   if(document.querySelector('[data-pane="intelligence"]')?.classList.contains('active'))renderIntelligence();
@@ -1888,7 +1938,7 @@ async function runStockScanner(){
    batch.forEach(x=>{if(x?.scanError)stockScannerFailures++;else if(x&&x.candidate)found.push(x);});
    if(statusEl)statusEl.textContent='Skannat '+Math.min(i+2,stockScannerUniverse.length)+'/'+stockScannerUniverse.length+' bolag · '+found.length+' kvalificerade kandidater';
   }
-  stockScannerHits=found.sort((a,b)=>mvCompareScanner(a,b,'priority')).slice(0,3);
+  stockScannerHits=found.sort((a,b)=>mvCompareScanner(a,b,'priority'));
   captureScannerIdeas(stockScannerHits);mvPaperProcess();mvPaperConsider((scannerHits||[]).concat(stockScannerHits));renderDynamicIdeas();
   stockScannerLastRun=Date.now();
   if(statusEl)statusEl.textContent='Klart · '+stockScannerHits.length+' kandidater · '+stockScannerFailures+' datafel · 5m/15m/1h · endast aktier';
@@ -2210,7 +2260,7 @@ async function runHorizonScans(){
 document.querySelectorAll('.horizon-tab').forEach(b=>b.addEventListener('click',()=>{activeHorizon=b.dataset.horizon;document.querySelectorAll('.horizon-tab').forEach(t=>{const on=t===b;t.classList.toggle('active',on);t.setAttribute('aria-selected',String(on));});renderHorizonCards();}));
 document.getElementById('horizonSort')?.addEventListener('change',renderHorizonCards);
 document.getElementById('refreshHorizons')?.addEventListener('click',runHorizonScans);
-runHorizonScans();
+setTimeout(()=>{if(!document.hidden)runHorizonScans();},1800);
 
 function renderDynamicIdeas(){
  const box=document.getElementById('stockRecommendations');if(!box)return;
