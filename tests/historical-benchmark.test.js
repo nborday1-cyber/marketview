@@ -129,3 +129,13 @@ test('pair signal refuses insufficient history', () => {
   const bars=Array.from({length:100},(_,i)=>({time:i,open:100,high:101,low:99,close:100,volume:1000}));
   assert.equal(pairSignalAt(bars,bars,50),null);
 });
+
+test('parameterized range expansion detects a high-volume wide candle', () => {
+  const bars = Array.from({length:400},(_,i)=>({
+    time:i*14400000,open:100,high:100.5,low:99.5,close:100,volume:1000
+  }));
+  const i=350;
+  bars[i]={time:i*14400000,open:100,high:105,low:99.8,close:104.9,volume:2200};
+  const x=indicators(bars);
+  assert.equal(signalAt(bars,x,i,'range_expansion_15x_v12'),1);
+});
