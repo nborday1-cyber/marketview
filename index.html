@@ -5174,11 +5174,11 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  }
  async function daytrade(row){
   const id=row[0],ticker=yahooMap[id]||id;
-  const response=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range=1mo&interval=5m&includePrePost=true',{cache:'no-store'});
+  const response=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range=3mo&interval=5m&includePrePost=true',{cache:'no-store'});
   const body=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(body.error||'Intraday-data HTTP '+response.status);
   const now=Math.floor(Date.now()/1000),bars=normalizeYahoo(body).filter(b=>b.time+300<=now-5).slice(-1800);
-  if(bars.length<660)throw Error('För lite 5m-historik: '+bars.length+' candles, minst 660 krävs.');
+  if(bars.length<900)throw Error('För lite 5m-historik för separat out-of-sample-test: '+bars.length+' candles, minst 900 krävs.');
   const validation=mvValidateCandles(bars);
   const critical=(validation.warnings||[]).filter(w=>/Extrem prisförändring|Volym saknas eller är ogiltig/i.test(String(w)));
   if(!validation.ok||critical.length)throw Error('Datakvaliteten blockerar daytrade: '+[...(validation.errors||[]),...critical].join(' · '));
