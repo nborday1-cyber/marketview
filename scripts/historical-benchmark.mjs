@@ -304,21 +304,27 @@ async function main() {
   }
   const strategyAssessment = [];
   for (const strategy of [...new Set(portfolioResults.map(x => x.strategy))]) {
-    const training = portfolioResults.find(x => x.strategy === strategy && x.split === 'training');
-    const validation = portfolioResults.find(x => x.strategy === strategy && x.split === 'validation');
-    const test = portfolioResults.find(x => x.strategy === strategy && x.split === 'untouchedTest');
-    const diversifiedValidation = diversifiedPortfolioResults.find(x => x.strategy === strategy && x.split === 'validation');
-    const diversifiedTest = diversifiedPortfolioResults.find(x => x.strategy === strategy && x.split === 'untouchedTest');
-    const failures = [];
-    if (!training || training.profitFactor < 1.0) failures.push('training PF below 1.00');
-    if (!validation || validation.profitFactor < 1.10) failures.push('validation PF below 1.10');
-    if (!test || test.trades < 200) failures.push('fewer than 200 executed test trades');
-    if (!test || test.profitFactor < 1.10) failures.push('test PF below 1.10');
-    if (!test || test.netUsd <= 0) failures.push('test net P&L is not positive');
-    if (!test || test.realizedMaxDrawdownPct > 20) failures.push('test realized drawdown exceeds 20%');
-    if (!diversifiedValidation || diversifiedValidation.profitFactor < 1.10) failures.push('diversified validation PF below 1.10');
-    if (!diversifiedTest || diversifiedTest.trades < 200 || diversifiedTest.profitFactor < 1.10 || diversifiedTest.netUsd <= 0) failures.push('diversified test portfolio fails PF/trade-count/net criteria');
-    strategyAssessment.push({ strategy, status: failures.length ? 'not_qualified' : 'paper_candidate', failures, trainingPF: training?.profitFactor ?? null, validationPF: validation?.profitFactor ?? null, testTrades: test?.trades ?? 0, testPF: test?.profitFactor ?? null, testNetUsd: test?.netUsd ?? null, testRealizedMaxDrawdownPct: test?.realizedMaxDrawdownPct ?? null, diversifiedValidationPF: diversifiedValidation?.profitFactor ?? null, diversifiedTestTrades: diversifiedTest?.trades ?? 0, diversifiedTestPF: diversifiedTest?.profitFactor ?? null, diversifiedTestNetUsd: diversifiedTest?.netUsd ?? null });
+    const conservative = Object.fromEntries(['training','validation','untouchedTest'].map(split => [split, portfolioResults.find(x => x.strategy === strategy && x.split === split)]));
+    const diversified = Object.fromEntries(['training','validation','untouchedTest'].map(split => [split, diversifiedPortfolioResults.find(x => x.strategy === strategy && x.split === split)]));
+    const failuresFor = model => {
+      const failures = [];
+      const train = model.training, val = model.validation, test = model.untouchedTest;
+      if (!train || train.profitFactor < 1.0) failures.push('training PF below 1.00');
+      if (!val || val.profitFactor < 1.10) failures.push('validation PF below 1.10');
+      if (!test || test.trades < 200) failures.push('fewer than 200 executed test trades');
+      if (!test || test.profitFactor < 1.10) failures.push('test PF below 1.10');
+      if (!test || test.netUsd <= 0) failures.push('test net P&L is not positive');
+      if (!test || test.realizedMaxDrawdownPct > 20) failures.push('test realized drawdown exceeds 20%');
+      return failures;
+    };
+    const conservativeFailures = failuresFor(conservative);
+    const diversifiedFailures = failuresFor(diversified);
+    strategyAssessment.push({
+      strategy,
+      status: !conservativeFailures.length && !diversifiedFailures.length ? 'paper_candidate' : 'not_qualified',
+      conservative: { status: conservativeFailures.length ? 'not_qualified' : 'paper_candidate', failures: conservativeFailures, trainingPF: conservative.training?.profitFactor ?? null, validationPF: conservative.validation?.profitFactor ?? null, testTrades: conservative.untouchedTest?.trades ?? 0, testPF: conservative.untouchedTest?.profitFactor ?? null, testNetUsd: conservative.untouchedTest?.netUsd ?? null, testDrawdownPct: conservative.untouchedTest?.realizedMaxDrawdownPct ?? null },
+      diversified: { status: diversifiedFailures.length ? 'not_qualified' : 'paper_candidate', failures: diversifiedFailures, trainingPF: diversified.training?.profitFactor ?? null, validationPF: diversified.validation?.profitFactor ?? null, testTrades: diversified.untouchedTest?.trades ?? 0, testPF: diversified.untouchedTest?.profitFactor ?? null, testNetUsd: diversified.untouchedTest?.netUsd ?? null, testDrawdownPct: diversified.untouchedTest?.realizedMaxDrawdownPct ?? null }
+    });
   }
   const aggregateTrades = researchMemory.length;
   const output = {
