@@ -2678,7 +2678,7 @@ function mvAgentSnapshot(bars,news,engine){
  const risk=agent('risk','Risk Manager',t.available?'OK':'LIMITED',t.available?`Volatilitet ${t.vol.toFixed(2)}% av priset. Ingen verifierad portföljriskbudget finns.`:'Risk kan inte beräknas utan tillräcklig prisdata.',t.available?['Volatilitet mätt med ATR/close.']:[],riskCons,'Portfolio Analyst: risk per trade måste ses tillsammans med befintlig exponering, som saknas här.');
  const regimeA=agent('regime','Market Regime Analyst',reg.name.includes('Otillräcklig')?'LIMITED':'OK',`${reg.name}. ${reg.detail}`,[reg.name],[], 'Strategy Selector: en regimklassificering från en grafperiod är inte en full marknadsbreddsmätning.');
  const selector=agent('selector','Strategy Selector',strat?'OK':'BLOCKED',strat?`${strat.label}. Validation expectancy ${strat.validation.expectancy.toFixed(3)}%; test n=${strat.test.n}.`:'Ingen strategi valdes: validerings-/testvillkoren är inte uppfyllda.',strat?[`Valideringsurval n=${strat.validation.n}`,`Test expectancy ${strat.test.expectancy.toFixed(3)}%`]:[],strat&&strat.test.n<20?['Testurvalet är litet; resultatet är osäkert.']:[], 'Risk Manager: historisk expectancy garanterar inte att strategin passar aktuell riskbudget.');
- const validatorOk=!!(strat&&strat.validation.n>=8&&strat.test.n>=8&&strat.validation.expectancy>0&&strat.test.expectancy>0&&t.available);
+ const validatorOk=!!(strat&&strat.validation.n>=12&&strat.test.n>=12&&strat.validation.expectancy>0&&strat.test.expectancy>0&&t.available);
  const validator=agent('validator','Trade Validator',validatorOk?'PASS':'BLOCKED',validatorOk?'Historiska minimikrav uppfyllda. Detta är inte ett exekveringsgodkännande.':'Förslag blockerat eller otillräckligt underlag. Kräver tillräcklig data, positiv validation/test och teknisk data.',validatorOk?['Separat testperiod positiv.']:[],['Ingen fundamental verifiering.','Ingen portföljkopplad positionsstorlek.','Ingen orderkontroll eller live fill-verifiering.'],'Chief AI Analyst: PASS betyder endast analysgrind, inte att order ska skickas.');
  const portfolio=agent('portfolio','Portfolio Analyst','UNAVAILABLE','Nordnet-portfölj eller innehav är inte verifierat anslutna. Ingen koncentration, korrelation eller sektorvikt kan beräknas.',[],['Portföljdata saknas.'],'Risk Manager: trade kan öka koncentration eller korrelation; exponering är okänd.');
  const chiefStatus=validatorOk&&fund.status!=='UNAVAILABLE'&&portfolio.status!=='UNAVAILABLE'?'CONDITIONAL':'CAUTIOUS';
@@ -2948,6 +2948,42 @@ function renderIntelligence(){
   }
   workspace.append(nav,pages);intelGrid.replaceWith(workspace);
  }
+
+ // Strategy Research Lab: turn educational transcripts into testable, non-promoted hypotheses.
+ const strategyPage=host.querySelector('[data-intel-page="strategies"] .intel-grid');
+ if(strategyPage&&!document.getElementById('mvStrategyResearchCard')){
+  const card=document.createElement('article');card.className='intel-card intel-full';card.id='mvStrategyResearchCard';
+  card.innerHTML='<h3>🧪 Strategy Research · lär av tradingutbildning</h3><p class="intel-muted">Klistra in en transkription eller egna anteckningar från TradingLabOfficial eller annan utbildningskälla. AI:n extraherar regler och bygger en testplan. Den kan inte verifiera en video genom enbart en Instagram-länk och skapar aldrig en aktiv strategi direkt.</p><label for="mvStrategySource">Källa / videolänk (valfritt)</label><input id="mvStrategySource" maxlength="500" placeholder="TradingLabOfficial · Instagram URL eller videonamn" style="width:100%;margin:7px 0 10px"><label for="mvStrategyTranscript">Transkription eller anteckningar</label><textarea id="mvStrategyTranscript" rows="7" maxlength="18000" placeholder="Klistra in videons text, captions eller dina anteckningar här…" style="width:100%;margin:7px 0 10px;resize:vertical"></textarea><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button id="mvStrategyResearchRun" class="intel-button" type="button">Analysera strategi</button><span id="mvStrategyResearchStatus" class="intel-muted" aria-live="polite">Hypotesläge · ingen automatisk aktivering</span></div><div id="mvStrategyResearchOutput" style="margin-top:12px"></div>';
+  strategyPage.appendChild(card);
+  const run=card.querySelector('#mvStrategyResearchRun'),status=card.querySelector('#mvStrategyResearchStatus'),output=card.querySelector('#mvStrategyResearchOutput');
+  const renderResearch=(r)=>{
+   output.replaceChildren();
+   const title=document.createElement('h4');title.textContent='Forskningsresultat · HYPOTES ENDAST';output.appendChild(title);
+   const summary=document.createElement('p');summary.textContent=r.summary||'Ingen sammanfattning returnerades.';output.appendChild(summary);
+   for(const [key,label] of [['concepts','Identifierade koncept'],['rules','Föreslagna testbara regler'],['requiredData','Data som krävs'],['marketRegimes','Relevanta marknadslägen'],['risks','Risker och bias'],['ambiguities','Otydligheter'],['testPlan','Föreslagen testplan'],['baselineComparisons','Jämför med']]){
+    const values=Array.isArray(r[key])?r[key]:[];if(!values.length)continue;
+    const h=document.createElement('b');h.textContent=label;h.style.display='block';h.style.marginTop='10px';output.appendChild(h);
+    const ul=document.createElement('ul');ul.style.paddingLeft='20px';values.forEach(v=>{const li=document.createElement('li');li.textContent=v;ul.appendChild(li)});output.appendChild(ul);
+   }
+   const gate=document.createElement('p');gate.textContent='Krav före eventuell promotion: '+(r.promotionGate||'Oberoende out-of-sample-test, kostnader, walk-forward och paper trading.');gate.style.borderTop='1px solid #2a4057';gate.style.paddingTop='10px';output.appendChild(gate);
+  };
+  run.addEventListener('click',async()=>{
+   if(run.disabled)return;const transcript=card.querySelector('#mvStrategyTranscript').value.trim(),source=card.querySelector('#mvStrategySource').value.trim()||'User-provided educational transcript';
+   if(transcript.length<120){status.textContent='Lägg till minst 120 tecken transkription eller anteckningar.';return;}
+   run.disabled=true;run.textContent='Analyserar…';status.textContent='Extraherar hypoteser och granskar bias…';output.replaceChildren();
+   try{
+    const response=await fetch('/api/strategy-research',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({source,transcript})});
+    const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Research request failed ('+response.status+')');
+    renderResearch(data.research||{});
+    const history=(()=>{try{const x=JSON.parse(localStorage.getItem('mv_strategy_research_v1')||'[]');return Array.isArray(x)?x:[]}catch{return []}})();
+    history.unshift({id:Date.now(),createdAt:new Date().toISOString(),source,summary:data.research?.summary||'',research:data.research,status:'HYPOTHESIS_ONLY'});
+    try{localStorage.setItem('mv_strategy_research_v1',JSON.stringify(history.slice(0,30)))}catch(e){console.warn('Strategy research history could not be saved',e)}
+    status.textContent='Analys klar · sparad som obekräftad hypotes. Ingen strategi har aktiverats.';
+   }catch(error){status.textContent=error.message||'Strategy Research är inte tillgänglig.';}
+   finally{run.disabled=false;run.textContent='Analysera strategi';}
+  });
+ }
+
  renderTradingIntelligence();renderAgentPanels();renderLearningPanel();
  const nordnetPill=document.getElementById('nordnetStatus'),nordnetInfo=document.getElementById('nordnetInfo');if(nordnetPill)nordnetPill.textContent='Inte integrerad';if(nordnetInfo)nordnetInfo.textContent='Nordnet-anslutning är inte implementerad i den publicerade webbversionen. Inga konton läses och inga order skickas. Använd inte den här panelen för att anta att ett konto är anslutet.';document.getElementById('nordnetConnect')?.setAttribute('disabled','disabled');document.getElementById('nordnetDisconnect')?.setAttribute('disabled','disabled');
  document.getElementById('intelRefreshNews')?.addEventListener('click',loadIntelNews);document.getElementById('intelSaveIdea')?.addEventListener('click',saveTradeIdea);document.getElementById('intelClearJournal')?.addEventListener('click',()=>{if(confirm('Rensa hela den lokala tradejournalen?')){localStorage.removeItem('mv_trade_journal_v102');renderIntelligence();}});host.querySelectorAll('[data-journal]').forEach(b=>b.addEventListener('click',()=>updateJournal(Number(b.dataset.journal),b.dataset.status)));
