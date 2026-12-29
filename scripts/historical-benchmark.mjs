@@ -102,6 +102,42 @@ function signalAt(bars, x, i, id) {
     default: return 0;
   }
 }
+function portfolioMetric(trades, initial = START_EQUITY, riskFraction = 0.0025, maxPositions = 4) {
+  const ordered = [...trades].sort((a,b) => a.entryTime - b.entryTime || a.exitTime - b.exitTime);
+  let equity = initial, peak = initial, maxDD = 0, wins = 0, grossWin = 0, grossLoss = 0, executed = 0, skipped = 0;
+  const active = [];
+  const settle = (cutoff) => {
+    active.sort((a,b) => a.exitTime - b.exitTime);
+    while (active.length && active[0].exitTime <= cutoff) {
+      const t = active.shift();
+      equity = Math.max(0, equity + t.pnl);
+      peak = Math.max(peak, equity);
+      maxDD = Math.max(maxDD, peak ? (peak - equity) / peak : 0);
+      if (t.pnl > 0) { wins++; grossWin += t.pnl; } else grossLoss += Math.abs(t.pnl);
+    }
+  };
+  for (const t of ordered) {
+    settle(t.entryTime);
+    if (active.length >= maxPositions || !(t.riskUsd > 0) || !(t.notionalUsd > 0)) { skipped++; continue; }
+    const riskUsd = equity * riskFraction;
+    const scale = riskUsd / t.riskUsd;
+    const notionalUsd = t.notionalUsd * scale;
+    const openNotional = active.reduce((sum,p) => sum + p.notionalUsd, 0);
+    if (openNotional + notionalUsd > equity || equity <= 0) { skipped++; continue; }
+    const pnl = (t.pnl / t.riskUsd) * riskUsd;
+    active.push({ exitTime: t.exitTime, pnl, notionalUsd });
+    executed++;
+  }
+  settle(Infinity);
+  return {
+    trades: executed, skippedTrades: skipped, winRate: executed ? wins / executed * 100 : 0,
+    profitFactor: grossLoss ? grossWin / grossLoss : grossWin ? 99 : 0,
+    netUsd: equity - initial, returnPct: (equity - initial) / initial * 100,
+    realizedMaxDrawdownPct: maxDD * 100, endingEquity: equity,
+    riskPerPositionPct: riskFraction * 100, maxConcurrentPositions: maxPositions,
+    maxGrossExposure: '1x'
+  };
+}
 function buyHoldMetric(bars, from, to) {
   const start = Math.max(0, Math.min(from + 1, bars.length - 1));
   const end = Math.max(start, Math.min(to, bars.length - 1));
@@ -186,7 +222,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
     const pnl = gross - fees;
     const regime = x.adx[i] >= 22 ? (side === 1 ? 'Bull trend' : 'Bear trend') : 'Range / weak trend';
     const score = Math.max(0, Math.min(100, 45 + Math.min(35, Number(x.adx[i] || 0)) * 0.6 + (rsiDistance(x.rsi[i], side) * 0.2)));
-    trades.push({ symbol, strategy: id, side: side === 1 ? 'LONG' : 'SHORT', horizon: 'swing', regime, score, entryTime: entryBar.time, exitTime: bars[exitIndex].time, entry: entryFill, exit: exitFill, stop, target, riskUsd, reason, pnl, returnOnEquityPct: pnl / equity * 100 });
+    trades.push({ symbol, strategy: id, side: side === 1 ? 'LONG' : 'SHORT', horizon: 'swing', regime, score, entryTime: entryBar.time, exitTime: bars[exitIndex].time, entry: entryFill, exit: exitFill, stop, target, riskUsd, notionalUsd: entryFill * qty, reason, pnl, returnOnEquityPct: pnl / equity * 100 });
     equity = Math.max(0, equity + pnl);
     lastExit = exitIndex;
     i = exitIndex + 1;
@@ -237,10 +273,17 @@ async function main() {
         const validation = simulate(bars, id, warm, validationEnd, symbol);
         const test = simulate(bars, id, validationEnd, bars.length - 2, symbol);
         assetResults.push({ symbol, candles: bars.length, firstCandle: new Date(bars[0].time).toISOString(), lastCandle: new Date(bars.at(-1).time).toISOString(), strategy:id, all:metric(all), training:metric(training), validation:metric(validation), untouchedTest:metric(test), buyHold: { training: buyHoldMetric(bars, 220, warm), validation: buyHoldMetric(bars, warm, validationEnd), untouchedTest: buyHoldMetric(bars, validationEnd, bars.length - 2) } });
-        researchMemory.push(...all.map(t => ({...t, status:'RESOLVED', source:'backtest_research', verified:false, realizedPct:t.returnOnEquityPct, realizedR: t.riskUsd > 0 ? t.pnl / t.riskUsd : null })));
+        researchMemory.push(...all.map(t => ({...t, split: t.entryTime <= bars[warm].time ? 'training' : t.entryTime <= bars[validationEnd].time ? 'validation' : 'untouchedTest', status:'RESOLVED', source:'backtest_research', verified:false, realizedPct:t.returnOnEquityPct, realizedR: t.riskUsd > 0 ? t.pnl / t.riskUsd : null })));
       }
     } catch (error) {
       console.warn(symbol, 'skipped due to data error:', error.message);
+    }
+  }
+  const portfolioResults = [];
+  for (const strategy of [...new Set(researchMemory.map(t => t.strategy))]) {
+    const strategyTrades = researchMemory.filter(t => t.strategy === strategy);
+    for (const split of ['training','validation','untouchedTest']) {
+      portfolioResults.push({ strategy, split, ...portfolioMetric(strategyTrades.filter(t => t.split === split)) });
     }
   }
   const aggregateTrades = researchMemory.length;
