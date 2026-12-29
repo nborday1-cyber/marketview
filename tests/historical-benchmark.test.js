@@ -38,4 +38,5 @@ test('EMA trend strategy identifies a sustained upward regime', async () => {
   });
   const x = indicators(bars);
   assert.equal(signalAt(bars,x,300,'ema_trend'),1);
+  assert.equal(signalAt(bars,x,300,'trend_ensemble'),1);
 });
