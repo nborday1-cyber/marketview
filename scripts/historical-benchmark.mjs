@@ -370,7 +370,7 @@ export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric,
 async function main() {
   console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
   const assetResults = [], researchMemory = [], walkForwardTrades = [];
-  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','ts_mom_30d_adx30','vol_squeeze_q30','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx27'];
+  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','ts_mom_30d_adx30','vol_squeeze_q30','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28'];
   for (const symbol of SYMBOLS) {
     try {
       const bars = await fetchHistory(symbol);
