@@ -100,3 +100,10 @@ test('adaptive analysis lists the actual candle warnings, not only their count',
   assert.ok(html.includes('mv-ai-warning-list'));
   assert.ok(html.includes('mv-adaptive-warning-details-v125'));
 });
+
+test('scanner and paper exit monitor are not explicitly paused by hidden-tab checks', () => {
+  assert.ok(html.includes('setInterval(()=>runScanner(),5*60*1000)'));
+  assert.ok(html.includes('setInterval(()=>mvPaperMonitorOpenPositions(),5000)'));
+  assert.ok(html.includes('setInterval(()=>{if(!horizonBusy)runHorizonScans();},5*60*1000)'));
+  assert.ok(html.includes('if(stockScannerBusy)return;const now=Date.now(),due=mvUsCashSessionOpen()?60*1000:15*60*1000'));
+});
