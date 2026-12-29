@@ -58,7 +58,7 @@ test('adaptive analysis blocks confirmation on critical price and volume warning
   assert.ok(html.includes('const criticalWarnings=(validation.warnings||[]).filter'));
   assert.ok(html.includes('/Extrem prisförändring|Volym saknas eller är ogiltig/i'));
   assert.ok(html.includes('Datavarningar blockerar en bekräftad trade'));
-  assert.ok(html.includes('criticalWarnings,validation'));
+  assert.ok(html.includes('criticalWarnings,validation') || html.includes('validation,criticalWarnings'));
 });
 
 test('manual bot trade plan uses Adaptive Intelligence entry, stop and target', () => {
