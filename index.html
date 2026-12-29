@@ -3367,7 +3367,7 @@ function mvPaperRender(){
  '<div><small>Öppna / väntande</small><b>'+open.filter(t=>t.status==='OPEN').length+' / '+open.filter(t=>t.status==='PENDING').length+'</b></div>'+
  '<div><small>Avslutade · träff</small><b>'+closed.length+' · '+(closed.length?(wins/closed.length*100).toFixed(1)+'%':'—')+'</b></div>'+
  '</div>'+
- '<div class="mv-paper-controls"><button id="mvPaperToggle" type="button" class="mv-paper-toggle '+(s.auto?'is-on':'is-off')+'" aria-pressed="'+String(!!s.auto)+'">'+(s.auto?'● AUTO TRADING PÅ':'○ AUTO TRADING AV')+'</button><span>Risk '+riskCfg.perTradeRiskPct+'% / trade · max '+riskCfg.maxOpen+' positioner · max '+riskCfg.portfolioRiskPct+'% total risk · max '+riskCfg.maxTradesPerDay+' nya/dag · dagsstopp −'+riskCfg.dailyLossPct+'%</span><button id="mvPaperReset" type="button">Återställ demo</button></div>'+
+ '<div class="mv-paper-controls"><button id="mvPaperToggle" type="button" class="mv-paper-toggle '+(s.auto?'is-on':'is-off')+'" aria-pressed="'+String(!!s.auto)+'">'+(s.auto?'● AUTO TRADING PÅ':'○ AUTO TRADING AV')+'</button><button id="mvPaperScanAll" type="button">↻ Hitta trades nu · alla horisonter</button><span>Risk '+riskCfg.perTradeRiskPct+'% / trade · max '+riskCfg.maxOpen+' positioner · max '+riskCfg.portfolioRiskPct+'% total risk · max '+riskCfg.maxTradesPerDay+' nya/dag · dagsstopp −'+riskCfg.dailyLossPct+'%</span><button id="mvPaperReset" type="button">Återställ demo</button></div>'+
  '<div class="mv-paper-foot">Endast simulering. Nya paper-trades öppnas när signalen klarar minst 72/100, minst 52% historisk OOS-träff, PF ≥1,2, expectancy ≥0,10R och minst 30 testade trades. Lägre tröskel ger fler möjligheter men också fler svaga signaler. Riskbeloppet är en USD-baserad demo-riskenhet; instrumentets pris visas i sin egen noteringsvaluta. Daytrade hanteras på 5m-candles; swing och long-term hanteras på dagliga candles med separata innehavstider.</div>'+
  '<div class="mv-paper-list">'+(s.trades.length?s.trades.slice(0,12).map(t=>'<div class="mv-paper-row"><div><b>'+mvPaperEsc(t.symbol)+' · '+t.side+' · '+(t.status==='PENDING'?'VÄNTAR PÅ ENTRY':t.status==='OPEN'?'ÖPPEN':'STÄNGD')+'</b><small>'+new Date(t.createdAt).toLocaleString('sv-SE')+' · '+mvPaperEsc(t.strategy||'Trend pullback')+'</small></div><div class="mv-paper-levels"><span>Entry '+mvPaperEsc(Number(t.entry).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>SL '+mvPaperEsc(Number(t.stop).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>TP '+mvPaperEsc(Number(t.target).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span></div><div class="mv-paper-result" style="color:'+(t.status==='CLOSED'?(t.pnl>=0?'#75e4bd':'#ff9eaa'):'#a9c5e7')+'">'+(t.status==='CLOSED'?(t.pnl>=0?'+':'')+mvPaperMoney(t.pnl)+' · '+(t.rMultiple>=0?'+':'')+t.rMultiple.toFixed(2)+'R':t.status==='OPEN'?'Risk '+mvPaperMoney(t.riskAmount):'Risk '+mvPaperMoney(t.riskAmount))+'</div></div>').join(''):'<div class="scan-empty">Inga paper trades ännu. När botten hittar en stark, OOS-validerad setup öppnar den automatiskt en simulerad position med demo-saldot.</div>')+'</div>';
  const riskPanel=document.createElement('section');riskPanel.className='mv-risk-guard';riskPanel.id='mvAutoRiskPanel';
@@ -3383,6 +3383,7 @@ function mvPaperRender(){
  const saveRisk=()=>{const fields={perTradeRiskPct:'mvAutoPerTradeRisk',dailyLossPct:'mvAutoDailyLoss',maxOpen:'mvAutoMaxOpen',lossStreak:'mvAutoLossStreak',portfolioRiskPct:'mvAutoPortfolioRisk',maxTradesPerDay:'mvAutoTradesDay'},patch={};for(const [k,id] of Object.entries(fields)){const el=document.getElementById(id);if(!el)continue;const limits={perTradeRiskPct:[.1,2],dailyLossPct:[.5,10],maxOpen:[1,20],lossStreak:[2,10],portfolioRiskPct:[.5,5],maxTradesPerDay:[1,20]}[k];patch[k]=Math.max(limits[0],Math.min(limits[1],Number(el.value)||limits[0]));el.value=patch[k];}mvAutoRiskSave(patch);const status=document.getElementById('mvAutoRiskStatus');if(status)status.textContent='Sparat · dagsförlust '+patch.dailyLossPct+'% · öppna positioner '+patch.maxOpen+' · förlustsvit '+patch.lossStreak+' · total risk '+patch.portfolioRiskPct+'% · trades/dag '+patch.maxTradesPerDay+'.';};
  ['mvAutoPerTradeRisk','mvAutoDailyLoss','mvAutoMaxOpen','mvAutoLossStreak','mvAutoPortfolioRisk','mvAutoTradesDay'].forEach(id=>document.getElementById(id)?.addEventListener('change',saveRisk));
  document.getElementById('mvPaperToggle')?.addEventListener('click',()=>{const x=mvPaperRead();x.auto=!x.auto;if(x.auto){x.autoPauseReason='';}mvPaperWrite(x);mvPaperRender();});
+ document.getElementById('mvPaperScanAll')?.addEventListener('click',async()=>{const b=document.getElementById('mvPaperScanAll');if(b)b.disabled=true;const st=document.getElementById('mvAutoRiskStatus');if(st)st.textContent='Skannar daytrade, aktier, swing och long-term…';try{await Promise.all([runScanner(),runStockScanner(),runHorizonScans()]);const d=window.mvPaperEntryDiagnostics||{};if(st)st.textContent='Skanning klar · '+(d.candidates||0)+' kandidater · '+(d.qualified||0)+' kvalificerade · öppnade '+(d.opened||0)+'.';}catch(e){if(st)st.textContent='Skanningen misslyckades: '+String(e.message||e);}finally{if(b)b.disabled=false;}});
  document.getElementById('mvPaperReset')?.addEventListener('click',()=>{if(!confirm('Återställa demo-balansen till $10 000 och radera paper trading-historiken?'))return;const x={balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:false,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};mvPaperWrite(x);mvPaperRender();});
 }
 const MV_SMART_COPY_KEY='mv_smart_copy_demo_v1';
@@ -3606,7 +3607,8 @@ async function mvGetNewsRisk(candidate){
  }
 }
 async function mvPaperNewsScreen(candidates){
- const eligible=(candidates||[]).slice(0,12);
+ // Screen every ranked candidate in a bounded batch; do not silently ignore qualified setups after rank 12.
+ const eligible=(candidates||[]).slice(0,40);
  const checks=await Promise.all(eligible.map(async x=>({candidate:x,risk:await mvGetNewsRisk(x)})));
  return checks;
 }
@@ -3653,12 +3655,13 @@ async function mvPaperConsiderUnlocked(candidates){
   const rank=x=>{const v=x.validation||{};return Number(x.priorityScore??x.score)*.35+Number(v.winRate||0)*.25+Math.min(3,Number(v.profitFactor)||0)*8+Math.min(1,Number(v.expectancyR)||0)*12-Math.max(0,Number(v.maxDrawdownR)||0)*1.5-Math.max(0,Number(x.dataAgeSec)||0)/120;};
   return rank(b)-rank(a);
  });
- window.mvPaperEntryDiagnostics={at:Date.now(),candidates:(candidates||[]).length,qualified:sorted.length,rejected};
+ window.mvPaperEntryDiagnostics={at:Date.now(),candidates:(candidates||[]).length,qualified:sorted.length,rejected,opened:0,topCandidates:sorted.slice(0,8).map(x=>({symbol:x.id,horizon:x.horizon||'daytrade',side:x.side,score:x.score,validationTrades:x.validation?.n,winRate:x.validation?.winRate,pf:x.validation?.profitFactor}))};
  const newsChecks=await mvPaperNewsScreen(sorted);
  const newsById=new Map(newsChecks.map(({candidate,risk})=>[candidate.id+'|'+(candidate.horizon||'daytrade'),risk]));
- let changed=false,newTodayCount=0;
+ let changed=false,newTodayCount=0;const openedHorizons=new Set();
  for(const x of sorted){
-  if(newTodayCount>=1)break; // At most the single best new setup per full scan cycle.
+  const horizon=x.horizon||'daytrade';if(openedHorizons.has(horizon))continue;
+  if(newTodayCount>=3)break; // At most one best setup per horizon per scan cycle; shared portfolio risk still applies.
   const newsRisk=newsById.get(x.id+'|'+(x.horizon||'daytrade'));
   if(!newsRisk||!newsRisk.ok||newsRisk.blocked)continue;
   if(open.length>=riskCfg.maxOpen||todayTrades.length+newTodayCount>=riskCfg.maxTradesPerDay)break;
@@ -3669,7 +3672,9 @@ async function mvPaperConsiderUnlocked(candidates){
   const riskAmount=Math.min(equity*riskCfg.perTradeRiskPct/100,maxPortfolioRisk-openRisk);
   if(riskAmount<1)break;
   const distance=Math.abs(Number(x.entry)-Number(x.stop));if(!(distance>0))continue;
-  const horizon=x.horizon||'daytrade',snapshotKey=x.snapshotKey||x.id;
+  // Daily technical signals alone are not sufficient for a long-term investment.
+  if(horizon==='longterm'&&x.fundamentalVerified!==true)continue;
+  const snapshotKey=x.snapshotKey||x.id;
   const snap=mvPaperSnapshots[snapshotKey]||mvPaperSnapshots[x.id];
   if(!snap||!Number.isFinite(Number(snap.close))||Number(snap.close)<=0)continue;
   // Convert the signal into a simulated market fill at the latest verified closed candle.
@@ -3681,9 +3686,10 @@ async function mvPaperConsiderUnlocked(candidates){
   const target=side==='LONG'?Math.max(Number(x.target),fill+risk*2):Math.min(Number(x.target),fill-risk*2);
   const strategy=horizon==='swing'?'Swing · daglig trend/ATR + OOS':'Daytrade · 5m trend pullback + 15m/1h';
   const trade={id:'auto-'+x.id+'-'+horizon+'-'+(x.dataTimestamp||Date.now())+'-'+side,symbol:x.id,name:x.name,side,entry:fill,stop,target,riskAmount,rr:Math.abs(target-fill)/risk,status:'OPEN',createdAt:new Date().toISOString(),filledAt:new Date().toISOString(),fillPrice:fill,entrySlippage:slip,slippageRate:horizon==='daytrade'?.0002:.0005,feeModelR:.05,createdBarTime:Number(x.dataTimestamp)||Math.floor(Date.now()/1000),entryBarTime:Number(x.dataTimestamp)||Math.floor(Date.now()/1000),lastBarTime:Number(x.dataTimestamp)||0,strategy,horizon,snapshotKey,score:x.score,validation:{n:x.validation.n,winRate:x.validation.winRate,profitFactor:x.validation.profitFactor,expectancyR:x.validation.expectancyR}};
-  trade.assetClass=x.region||x.market||'market';trade.newsCheck={status:'CLEAR',checkedAt:newsRisk.checkedAt,headlineCount:newsRisk.count,reason:newsRisk.reason,headlines:newsRisk.headlines||[]};s.trades.unshift(trade);open.push(trade);openRisk+=riskAmount;newTodayCount++;changed=true;
+  trade.assetClass=x.region||x.market||'market';trade.newsCheck={status:'CLEAR',checkedAt:newsRisk.checkedAt,headlineCount:newsRisk.count,reason:newsRisk.reason,headlines:newsRisk.headlines||[]};s.trades.unshift(trade);open.push(trade);openRisk+=riskAmount;newTodayCount++;openedHorizons.add(horizon);changed=true;
  }
  if(changed){mvPaperWrite(s);mvPaperRender();}
+ window.mvPaperEntryDiagnostics={...(window.mvPaperEntryDiagnostics||{}),opened:newTodayCount,openPositions:mvPaperRead().trades.filter(t=>t.status==='OPEN'||t.status==='PENDING').length,checkedAt:Date.now()};
 }
 
 let mvPaperEntryBusy=false;
