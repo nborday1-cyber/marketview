@@ -89,3 +89,8 @@ test('paper auto-entry refuses candidates without matching adaptive approval', (
 test('swing scanner requires at least 100 daily bars for adaptive analysis', () => {
   assert.ok(html.includes("const minBars=horizon==='longterm'?205:100"));
 });
+
+test('expired daily and loss-streak lockouts clear their stale status while auto remains armed', () => {
+  assert.ok(html.includes("if(s.auto&&String(s.autoPauseReason||'').startsWith('Nya entries blockerade resten av dagen'))s.autoPauseReason=''"));
+  assert.ok(html.includes("if(s.auto&&String(s.autoPauseReason||'').startsWith('Nya entries blockerade i en 4-timmars'))s.autoPauseReason=''"));
+});
