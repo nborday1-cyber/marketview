@@ -3383,7 +3383,7 @@ function mvPaperRender(){
  const saveRisk=()=>{const fields={perTradeRiskPct:'mvAutoPerTradeRisk',dailyLossPct:'mvAutoDailyLoss',maxOpen:'mvAutoMaxOpen',lossStreak:'mvAutoLossStreak',portfolioRiskPct:'mvAutoPortfolioRisk',maxTradesPerDay:'mvAutoTradesDay'},patch={};for(const [k,id] of Object.entries(fields)){const el=document.getElementById(id);if(!el)continue;const limits={perTradeRiskPct:[.1,2],dailyLossPct:[.5,10],maxOpen:[1,20],lossStreak:[2,10],portfolioRiskPct:[.5,5],maxTradesPerDay:[1,20]}[k];patch[k]=Math.max(limits[0],Math.min(limits[1],Number(el.value)||limits[0]));el.value=patch[k];}mvAutoRiskSave(patch);const status=document.getElementById('mvAutoRiskStatus');if(status)status.textContent='Sparat · dagsförlust '+patch.dailyLossPct+'% · öppna positioner '+patch.maxOpen+' · förlustsvit '+patch.lossStreak+' · total risk '+patch.portfolioRiskPct+'% · trades/dag '+patch.maxTradesPerDay+'.';};
  ['mvAutoPerTradeRisk','mvAutoDailyLoss','mvAutoMaxOpen','mvAutoLossStreak','mvAutoPortfolioRisk','mvAutoTradesDay'].forEach(id=>document.getElementById(id)?.addEventListener('change',saveRisk));
  document.getElementById('mvPaperToggle')?.addEventListener('click',()=>{const x=mvPaperRead();x.auto=!x.auto;if(x.auto){x.autoPauseReason='';}mvPaperWrite(x);mvPaperRender();});
- document.getElementById('mvPaperScanAll')?.addEventListener('click',async()=>{const b=document.getElementById('mvPaperScanAll');if(b)b.disabled=true;const st=document.getElementById('mvAutoRiskStatus');if(st)st.textContent='Skannar daytrade, aktier, swing och long-term…';try{await Promise.all([runScanner(),runStockScanner(),runHorizonScans()]);const d=window.mvPaperEntryDiagnostics||{};if(st)st.textContent='Skanning klar · '+(d.candidates||0)+' kandidater · '+(d.qualified||0)+' kvalificerade · öppnade '+(d.opened||0)+'.';}catch(e){if(st)st.textContent='Skanningen misslyckades: '+String(e.message||e);}finally{if(b)b.disabled=false;}});
+ document.getElementById('mvPaperScanAll')?.addEventListener('click',async()=>{const b=document.getElementById('mvPaperScanAll');if(b)b.disabled=true;const st=document.getElementById('mvAutoRiskStatus');if(st)st.textContent='Skannar daytrade, aktier, swing och long-term…';try{await runScanner();await runStockScanner();await runHorizonScans();const d=window.mvPaperEntryDiagnostics||{};if(st)st.textContent='Skanning klar · '+(d.candidates||0)+' kandidater · '+(d.qualified||0)+' kvalificerade · öppnade '+(d.opened||0)+'.';}catch(e){if(st)st.textContent='Skanningen misslyckades: '+String(e.message||e);}finally{if(b)b.disabled=false;}});
  document.getElementById('mvPaperReset')?.addEventListener('click',()=>{if(!confirm('Återställa demo-balansen till $10 000 och radera paper trading-historiken?'))return;const x={balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:false,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};mvPaperWrite(x);mvPaperRender();});
 }
 const MV_SMART_COPY_KEY='mv_smart_copy_demo_v1';
@@ -3609,7 +3609,8 @@ async function mvGetNewsRisk(candidate){
 async function mvPaperNewsScreen(candidates){
  // Screen every ranked candidate in a bounded batch; do not silently ignore qualified setups after rank 12.
  const eligible=(candidates||[]).slice(0,40);
- const checks=await Promise.all(eligible.map(async x=>({candidate:x,risk:await mvGetNewsRisk(x)})));
+ const checks=[];
+ for(let i=0;i<eligible.length;i+=8){checks.push(...await Promise.all(eligible.slice(i,i+8).map(async x=>({candidate:x,risk:await mvGetNewsRisk(x)}))));}
  return checks;
 }
 
