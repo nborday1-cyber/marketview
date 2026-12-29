@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Crypto 1h short-term reversal benchmark. Research only; never places orders.
+ * Crypto 1h short-term reversal benchmark. Research only; never places orders. Reproducible benchmark version 2.
  * Signal uses completed candle returns and ATR; entries occur next candle open.
  */
 import fs from 'node:fs/promises';
