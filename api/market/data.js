@@ -8,6 +8,51 @@ const TIMEFRAMES = {
 };
 const INDEX_TICKERS = { SPX: "I:SPX", NDX: "I:NDX", DJI: "I:DJI", VIX: "I:VIX" };
 const finite = n => Number.isFinite(Number(n));
+function yahooInterval(timeframe) {
+  return ({ "1m":"1m", "5m":"5m", "15m":"15m", "1h":"60m", "4h":"60m", "1d":"1d" })[timeframe] || "5m";
+}
+async function fetchYahooFallback(symbol, timeframe) {
+  const interval = yahooInterval(timeframe);
+  const range = timeframe === "1m" ? "7d" : timeframe === "1d" ? "1y" : "1mo";
+  const path = "/v8/finance/chart/" + encodeURIComponent(symbol) + "?range=" + range + "&interval=" + interval + "&includePrePost=false";
+  let lastError = "";
+  for (const host of ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]) {
+    try {
+      const response = await fetch("https://" + host + path, {
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; MarketView/1.0)", "Accept": "application/json" },
+        signal: AbortSignal.timeout(7000)
+      });
+      if (!response.ok) { lastError = "Yahoo HTTP " + response.status; continue; }
+      const payload = await response.json();
+      const result = payload?.chart?.result?.[0];
+      if (!result?.timestamp?.length) { lastError = payload?.chart?.error?.description || "Yahoo saknar candles"; continue; }
+      const q = result.indicators?.quote?.[0] || {};
+      let bars = result.timestamp.map((time, i) => ({
+        time, open:Number(q.open?.[i]), high:Number(q.high?.[i]), low:Number(q.low?.[i]),
+        close:Number(q.close?.[i]), volume:Number(q.volume?.[i] || 0)
+      })).filter(b => Number.isFinite(b.time) && [b.open,b.high,b.low,b.close].every(v => Number.isFinite(v) && v > 0));
+      if (timeframe === "4h") {
+        const grouped = new Map();
+        for (const b of bars) {
+          const bucket = Math.floor(b.time / 14400) * 14400;
+          const x = grouped.get(bucket);
+          if (!x) grouped.set(bucket, {time:bucket,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume});
+          else { x.high=Math.max(x.high,b.high);x.low=Math.min(x.low,b.low);x.close=b.close;x.volume+=b.volume; }
+        }
+        bars = [...grouped.values()];
+      }
+      if (bars.length < 30) { lastError = "Yahoo returnerade färre än 30 giltiga candles"; continue; }
+      const latest = bars[bars.length - 1];
+      const ageSeconds = Math.max(0, Math.floor(Date.now()/1000) - latest.time);
+      return { symbol, assetType:"equity", provider:"Yahoo Finance", feed:"Yahoo chart fallback", timeframe,
+        bars:bars.slice(-1000), latestPrice:Number(result.meta?.regularMarketPrice) || latest.close,
+        latestTradeAt:latest.time, ageSeconds, marketOpen:null,
+        stale:ageSeconds > (timeframe==="1m"?180:timeframe==="5m"?600:timeframe==="15m"?1800:timeframe==="1h"?7200:timeframe==="4h"?28800:345600),
+        quote:null, warning:"Fallback-data från Yahoo Finance. Fördröjning och täckning styrs av Yahoo; detta är inte garanterad realtidsdata." };
+    } catch (error) { lastError = String(error?.message || error); }
+  }
+  throw new Error(lastError || "Yahoo Finance fallback är otillgänglig.");
+}
 function validBars(rows) {
   return (Array.isArray(rows) ? rows : []).map(x => ({
     time: Math.floor(new Date(x.t || x.timestamp).getTime() / 1000),
@@ -73,7 +118,16 @@ export default async function handler(req,res) {
       return res.status(200).json({symbol,assetType,provider:"Massive",feed:"licensed index aggregates",timeframe,bars:bars.slice(-1000),latestPrice:latest.close,latestTradeAt:latest.time,ageSeconds,stale:ageSeconds>(timeframe==="1m"?180:timeframe==="5m"?600:3600),marketClock:"not supplied by provider"});
     }
     const key=process.env.ALPACA_API_KEY_ID,secret=process.env.ALPACA_API_SECRET_KEY;
-    if(!key||!secret) return res.status(503).json({error:"Server market data is not configured. Set ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY in Vercel.",provider:"Alpaca"});
+    if(!key||!secret) {
+      try {
+        const fallback = await fetchYahooFallback(symbol, timeframe);
+        res.setHeader("Cache-Control", "no-store, max-age=0");
+        res.setHeader("X-MV-Data-Provider", "Yahoo-Fallback");
+        return res.status(200).json(fallback);
+      } catch (error) {
+        return res.status(503).json({error:"Alpaca credentials are not configured and Yahoo fallback failed: "+String(error?.message||error).slice(0,180),provider:"Yahoo Finance"});
+      }
+    }
     const feed=String(process.env.ALPACA_DATA_FEED||"iex").toLowerCase()==="sip"?"sip":"iex";
     const base="https://data.alpaca.markets/v2/stocks/"+encodeURIComponent(symbol);
     const headers={"APCA-API-KEY-ID":key,"APCA-API-SECRET-KEY":secret,Accept:"application/json"};
