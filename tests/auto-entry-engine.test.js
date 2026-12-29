@@ -43,7 +43,7 @@ test('long-term auto-entry requires verified fundamentals', () => {
 
 test('manual all-horizon discovery button runs all scanners', () => {
   assert.match(html, /mvPaperScanAll/);
-  assert.match(html, /Promise\.all\(\[runScanner\(\),runStockScanner\(\),runHorizonScans\(\)\]\)/);
+  assert.match(html, /await runScanner\(\);await runStockScanner\(\);await runHorizonScans\(\)/);
 });
 
 test('US cash-session equity scanner refreshes every minute during regular hours', () => {
