@@ -5057,13 +5057,13 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 #mvCopilotFoot{padding:0 13px 10px;color:#8ea1b6;font-size:10px;line-height:1.4;background:#101b28}
 @media(max-width:600px){#mvCopilot{right:8px;bottom:72px;width:calc(100vw - 16px);height:calc(100dvh - 92px)}#mvCopilotLauncher{right:12px;bottom:12px;padding:12px 15px}}
 </style>
-<button id="mvCopilotLauncher" type="button" aria-controls="mvCopilot" aria-expanded="false"><span class="mv-copilot-dot"></span> Talk to Trading AI</button>
-<section id="mvCopilot" role="dialog" aria-label="MarketView Trading Copilot" aria-modal="false">
- <header id="mvCopilotHead"><div><strong>MarketView Trading Copilot</strong><small>Ask about markets, setups, risk and strategy</small></div><button id="mvCopilotClose" type="button" aria-label="Close chat">✕</button></header>
- <div id="mvCopilotMessages" aria-live="polite"><div class="mv-copilot-msg assistant">Hi! I'm your MarketView Trading Copilot. Ask me to explain a setup, compare long and short scenarios, discuss a strategy, or help interpret the current chart. I will tell you when I don't have enough data.</div></div>
- <div id="mvCopilotQuick"><button type="button" data-prompt="Analyse the current chart and explain the bullish and bearish scenarios.">Analyse current chart</button><button type="button" data-prompt="What would invalidate the current trading setup?">What invalidates it?</button><button type="button" data-prompt="Explain the main risks before entering a trade.">Trade risks</button></div>
- <form id="mvCopilotForm"><textarea id="mvCopilotInput" rows="2" maxlength="2500" placeholder="Ask your trading question..." aria-label="Message to Trading Copilot"></textarea><button id="mvCopilotSend" type="submit">Send</button></form>
- <div id="mvCopilotFoot">Research assistant only. It cannot place or close orders. Market data may be delayed or incomplete; verify prices and risk before acting.</div>
+<button id="mvCopilotLauncher" type="button" aria-controls="mvCopilot" aria-expanded="false"><span class="mv-copilot-dot"></span> Prata med Trading AI</button>
+<section id="mvCopilot" role="dialog" aria-label="MarketView Trading AI" aria-modal="false">
+ <header id="mvCopilotHead"><div><strong>MarketView Trading Copilot</strong><small>Fråga om marknader, strategier, risk och trades</small></div><button id="mvCopilotClose" type="button" aria-label="Close chat">✕</button></header>
+ <div id="mvCopilotMessages" aria-live="polite"><div class="mv-copilot-msg assistant">Hej! Jag är MarketViews Trading AI. Jag använder appens strategier, marknadsanalys och paper trading-historik när jag svarar. Fråga mig om en strategi, en trade eller den aktuella grafen. Jag säger tydligt när underlaget inte räcker.</div></div>
+ <div id="mvCopilotQuick"><button type="button" data-prompt="Analysera den aktuella grafen och ge ett tydligt LONG, SHORT eller WAIT med motivering.">Analysera grafen</button><button type="button" data-prompt="Vad skulle ogiltigförklara den aktuella trading-setuppen?">Vad ogiltigförklarar den?</button><button type="button" data-prompt="Vilka är de viktigaste riskerna innan en trade?">Traderisker</button></div>
+ <form id="mvCopilotForm"><textarea id="mvCopilotInput" rows="2" maxlength="2500" placeholder="Ställ din tradingfråga..." aria-label="Meddelande till Trading AI"></textarea><button id="mvCopilotSend" type="submit">Send</button></form>
+ <div id="mvCopilotFoot">Gemini-baserad analys med MarketViews strategier och historik. Chatten kan inte lägga eller stänga order. Marknadsdata kan vara fördröjd eller ofullständig.</div>
 </section>
 <script id="mv-trading-copilot-client">
 (()=>{const panel=document.getElementById('mvCopilot'),launcher=document.getElementById('mvCopilotLauncher'),close=document.getElementById('mvCopilotClose'),form=document.getElementById('mvCopilotForm'),input=document.getElementById('mvCopilotInput'),messagesEl=document.getElementById('mvCopilotMessages'),send=document.getElementById('mvCopilotSend');if(!panel||panel.dataset.ready)return;panel.dataset.ready='1';let history=[],busy=false;
