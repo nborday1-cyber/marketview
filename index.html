@@ -3491,11 +3491,13 @@ async function mvPaperConsiderUnlocked(candidates){
  const sorted=(candidates||[]).filter(x=>{
   const v=x?.validation||{},n=Number(v.n)||0,wr=Number(v.winRate),pf=Number(v.profitFactor),exp=Number(v.expectancyR),dd=Number(v.maxDrawdownR);
   const entry=Number(x?.entry),stop=Number(x?.stop),target=Number(x?.target),rr=Number(x?.rr)||Math.abs(target-entry)/Math.abs(entry-stop);
+  const memory=mvBrainRecall(x);
+  const memoryAllows=!memory.usable||(memory.winRate>=48&&Number(memory.avg)>0);
   return !!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&
    Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&
    Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&
    Number(x.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x.dataTimestamp||0)))<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&
-   (x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
+   memoryAllows&&(x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
  }).sort((a,b)=>(Number(b.priorityScore??b.score)||0)-(Number(a.priorityScore??a.score)||0));
  const newsChecks=await mvPaperNewsScreen(sorted);
  const newsById=new Map(newsChecks.map(({candidate,risk})=>[candidate.id+'|'+(candidate.horizon||'daytrade'),risk]));
