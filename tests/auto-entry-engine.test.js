@@ -10,28 +10,29 @@ test('new demo accounts start armed in paper mode', () => {
 });
 
 test('schema migration preserves the existing explicit auto-trading choice', () => {
-  assert.match(html, /x\.auto=x\.auto!==false/);
-  assert.doesNotMatch(html, /x\.auto=false;x\.autoPauseReason='Säkerhetsuppdatering installerad/);
+  assert.match(html, /x\\.auto=x\\.auto!==false/);
+  assert.doesNotMatch(html, /x\\.auto=false;x\\.autoPauseReason='Säkerhetsuppdatering installerad/);
 });
 
 test('daily loss and loss-streak protections block entries without switching auto off', () => {
-  assert.match(html, /s\.dailyStopDate=today;s\.autoPauseReason='Nya entries blockerade resten av dagen/);
-  assert.match(html, /if\(lossStreak>=riskCfg\.lossStreak\)\{s\.autoPauseReason='Nya entries blockerade/);
-  assert.doesNotMatch(html, /s\.dailyStopDate=today;s\.auto=false/);
-  assert.doesNotMatch(html, /if\(lossStreak>=riskCfg\.lossStreak\)\{s\.auto=false/);
+  assert.match(html, /s\\.dailyStopDate=today;s\\.autoPauseReason='Nya entries blockerade resten av dagen/);
+  assert.match(html, /if\\(lossStreak>=riskCfg\\.lossStreak\\)\\{const latestLoss=/);
+  assert.match(html, /Nya entries blockerade i en 4-timmars återhämtningsperiod/);
+  assert.doesNotMatch(html, /s\\.dailyStopDate=today;s\\.auto=false/);
+  assert.doesNotMatch(html, /if\\(lossStreak>=riskCfg\\.lossStreak\\)\\{s\\.auto=false/);
 });
 
 test('entry engine ranks qualified candidates using edge, validation and freshness', () => {
-  assert.match(html, /const rank=x=>\{const v=x\.validation\|\|\{\}/);
-  assert.match(html, /window\.mvPaperEntryDiagnostics=/);
+  assert.match(html, /const rank=x=>\\{const v=x\\.validation\\|\\|\\{\\}/);
+  assert.match(html, /window\\.mvPaperEntryDiagnostics=/);
 });
 
 test('only the top eligible setup may open per full scan cycle', () => {
-  assert.match(html, /if\(newTodayCount>=1\)break; \/\/ At most the single best new setup per full scan cycle/);
+  assert.match(html, /if\\(newTodayCount>=1\\)break; \/\\/ At most the single best new setup per full scan cycle/);
 });
 
 test('US cash-session equity scanner refreshes every minute during regular hours', () => {
-  assert.match(html, /timeZone:'America\/New_York'/);
+  assert.match(html, /timeZone:'America\\/New_York'/);
   assert.match(html, /m>=570&&m<960/);
-  assert.match(html, /mvUsCashSessionOpen\(\)\?60\*1000:15\*60\*1000/);
+  assert.match(html, /mvUsCashSessionOpen\\(\\)\\?60\\*1000:15\\*60\\*1000/);
 });
