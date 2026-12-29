@@ -38,18 +38,18 @@ test('US cash-session equity scanner refreshes every minute during regular hours
 });
 
 test('adaptive analysis is exposed and required before the bot can propose a trade', () => {
-  assert.match(html, /window\\.mvGetAdaptiveTradeAnalysis=\\(\\)=>analyze\\(\\)/);
-  assert.match(html, /const adaptive=window\\.mvGetAdaptiveTradeAnalysis\\?\\.\\(\\)/);
-  assert.match(html, /!adaptive\\.plan\\?\\.confirmed/);
-  assert.match(html, /adaptive\\.plan\\.side!==adaptiveSide/);
+  assert.ok(html.includes('window.mvGetAdaptiveTradeAnalysis=()=>analyze()'));
+  assert.ok(html.includes('const adaptive=window.mvGetAdaptiveTradeAnalysis?.()'));
+  assert.ok(html.includes('!adaptive.plan?.confirmed'));
+  assert.ok(html.includes('adaptive.plan.side!==adaptiveSide'));
 });
 
 test('adaptive backtest does not present performance statistics from fewer than 30 trades', () => {
-  assert.match(html, /r\\.test\\.available&&r\\.test\\.n>=30/);
-  assert.match(html, /Minst 30 krävs för att visa win rate, profit factor och expectancy/);
+  assert.ok(html.includes('r.test.available&&r.test.n>=30'));
+  assert.ok(html.includes('Minst 30 krävs för att visa win rate, profit factor och expectancy'));
 });
 
 test('bot checks the selected instrument again after asynchronous timeframe refresh', () => {
-  assert.match(html, /liveContext=window\\.mvChartContext\\?\\.\\(\\)\\|\\|\\{\\}/);
-  assert.match(html, /liveContext\\.selected\\?\\.\\[0\\]===rowSymbol/);
+  assert.ok(html.includes('liveContext=window.mvChartContext?.()||{}'));
+  assert.ok(html.includes('liveContext.selected?.[0]===rowSymbol'));
 });
