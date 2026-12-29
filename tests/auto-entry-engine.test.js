@@ -53,3 +53,62 @@ test('bot checks the selected instrument again after asynchronous timeframe refr
   assert.ok(html.includes('liveContext=window.mvChartContext?.()||{}'));
   assert.ok(html.includes('liveContext.selected?.[0]===rowSymbol'));
 });
+
+test('adaptive analysis blocks confirmation on critical price and volume warnings', () => {
+  assert.ok(html.includes('const criticalWarnings=(validation.warnings||[]).filter'));
+  assert.ok(html.includes('/Extrem prisförändring|Volym saknas eller är ogiltig/i'));
+  assert.ok(html.includes('Datavarningar blockerar en bekräftad trade'));
+  assert.ok(html.includes('criticalWarnings,validation') || html.includes('validation,criticalWarnings'));
+});
+
+test('manual bot trade plan uses Adaptive Intelligence entry, stop and target', () => {
+  assert.ok(html.includes('adaptivePlan=adaptive.plan'));
+  assert.ok(html.includes('entry=Number(adaptivePlan.entry),stop=Number(adaptivePlan.stop),target=Number(adaptivePlan.target)'));
+  assert.ok(html.includes('rewardDistance/riskDistance>=2.5'));
+  assert.ok(html.includes('adaptiveAge<=timeframeSeconds*2'));
+  assert.ok(html.includes('adaptiveQuality:adaptive.quality'));
+});
+
+test('intraday scanner requires per-symbol Adaptive Intelligence confirmation', () => {
+  assert.ok(html.includes('window.mvAnalyzeAdaptiveBars?.(data,\'5m\',id)'));
+  assert.ok(html.includes('adaptive.plan.side===signal.side'));
+  assert.ok(html.includes('!adaptiveConfirmed)return null'));
+});
+
+test('swing and long-term scanner require daily Adaptive Intelligence confirmation', () => {
+  assert.ok(html.includes('window.mvAnalyzeAdaptiveBars?.(bars,\'1d\',id)'));
+  assert.ok(html.includes('adaptive.plan.side===result.side'));
+  assert.ok(html.includes('validation.qualifies&&adaptiveConfirmed'));
+});
+
+test('paper auto-entry refuses candidates without matching adaptive approval', () => {
+  assert.ok(html.includes('x?.adaptive?.confirmed===true&&x.adaptive.side===x.side'));
+  assert.ok(html.includes('!adaptiveAllows||!x?.confirmed||v.qualifies!==true'));
+});
+
+test('swing scanner requires at least 100 daily bars for adaptive analysis', () => {
+  assert.ok(html.includes("const minBars=horizon==='longterm'?205:100"));
+});
+
+test('expired daily and loss-streak lockouts clear their stale status while auto remains armed', () => {
+  assert.ok(html.includes("if(s.auto&&String(s.autoPauseReason||'').startsWith('Nya entries blockerade resten av dagen'))s.autoPauseReason=''"));
+  assert.ok(html.includes("if(s.auto&&String(s.autoPauseReason||'').startsWith('Nya entries blockerade i en 4-timmars'))s.autoPauseReason=''"));
+});
+
+test('adaptive analysis lists the actual candle warnings, not only their count', () => {
+  assert.ok(html.includes('const warningDetails=(r.validation?.warnings||[]).map'));
+  assert.ok(html.includes('mv-ai-warning-list'));
+  assert.ok(html.includes('mv-adaptive-warning-details-v125'));
+});
+
+test('scanner and paper exit monitor are not explicitly paused by hidden-tab checks', () => {
+  assert.ok(html.includes('setInterval(()=>runScanner(),5*60*1000)'));
+  assert.ok(html.includes('setInterval(()=>mvPaperMonitorOpenPositions(),5000)'));
+  assert.ok(html.includes('setInterval(()=>{if(!horizonBusy)runHorizonScans();},5*60*1000)'));
+  assert.ok(html.includes('if(stockScannerBusy)return;const now=Date.now(),due=mvUsCashSessionOpen()?60*1000:15*60*1000'));
+});
+
+test('emergency kill switch blocks new entries but never disables protective exits', () => {
+  assert.ok(html.includes('if(mvPaperExitMonitorBusy)return; // Kill switch blocks new entries, never protective exits.'));
+  assert.ok(html.includes('if(!s.auto||window.mvKillSwitchActive)return'));
+});
