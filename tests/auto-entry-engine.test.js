@@ -60,3 +60,11 @@ test('adaptive analysis blocks confirmation on critical price and volume warning
   assert.ok(html.includes('Datavarningar blockerar en bekräftad trade'));
   assert.ok(html.includes('criticalWarnings,validation'));
 });
+
+test('manual bot trade plan uses Adaptive Intelligence entry, stop and target', () => {
+  assert.ok(html.includes('adaptivePlan=adaptive.plan'));
+  assert.ok(html.includes('entry=Number(adaptivePlan.entry),stop=Number(adaptivePlan.stop),target=Number(adaptivePlan.target)'));
+  assert.ok(html.includes('rewardDistance/riskDistance>=2.5'));
+  assert.ok(html.includes('adaptiveAge<=timeframeSeconds*2'));
+  assert.ok(html.includes('adaptiveQuality:adaptive.quality'));
+});
