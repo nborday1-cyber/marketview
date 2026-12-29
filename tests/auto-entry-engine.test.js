@@ -107,3 +107,8 @@ test('scanner and paper exit monitor are not explicitly paused by hidden-tab che
   assert.ok(html.includes('setInterval(()=>{if(!horizonBusy)runHorizonScans();},5*60*1000)'));
   assert.ok(html.includes('if(stockScannerBusy)return;const now=Date.now(),due=mvUsCashSessionOpen()?60*1000:15*60*1000'));
 });
+
+test('emergency kill switch blocks new entries but never disables protective exits', () => {
+  assert.ok(html.includes('if(mvPaperExitMonitorBusy)return; // Kill switch blocks new entries, never protective exits.'));
+  assert.ok(html.includes('if(!s.auto||window.mvKillSwitchActive)return'));
+});
