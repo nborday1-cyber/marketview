@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt, walkForwardWindows } from '../scripts/historical-benchmark.mjs';
 import { fitSpread, adfTstat, pairSignalAt } from '../scripts/pairs-benchmark.mjs';
 import { carrySignal, carryPnl, parseKlineCsv, parseFundingCsv, unzipCsv } from '../scripts/funding-carry-benchmark.mjs';
+import { crossSectionalScores, selectLongShort, calculateBasketPnl } from '../scripts/cross-sectional-benchmark.mjs';
 import { deflateRawSync } from 'node:zlib';
 
 test('EMA returns a stable series after warmup', () => {
@@ -203,4 +204,30 @@ test('intermediate ADX27 momentum variant detects a confirmed strong trend', () 
   });
   const x=indicators(bars);
   assert.equal(signalAt(bars,x,650,'ts_mom_30d_adx27'),1);
+});
+
+test('cross-sectional ranking selects strongest and weakest assets without lookahead', () => {
+  const symbols=['A','B','C','D','E','F'];
+  const barsBySymbol=new Map(symbols.map((symbol,i)=>[symbol,[
+    {time:0,open:100,high:101,low:99,close:100,volume:1000},
+    {time:1,open:100,high:101+i,low:99,close:101+i,volume:1000}
+  ]]));
+  const scores=crossSectionalScores(barsBySymbol,symbols,1,{lookback:1,mode:'momentum'});
+  const selected=selectLongShort(scores,3);
+  assert.deepEqual(selected.longs,['F','E','D']);
+  assert.deepEqual(selected.shorts,['A','B','C']);
+});
+
+test('cross-sectional basket PnL includes six legs and round-trip execution costs', () => {
+  const symbols=['A','B','C','D','E','F'];
+  const barsBySymbol=new Map(symbols.map((symbol,i)=>[symbol,[
+    {time:0,open:100,high:101,low:99,close:100,volume:1000},
+    {time:1,open:100,high:101,low:99,close:100,volume:1000},
+    {time:2,open:i<3?101:99,high:102,low:98,close:i<3?101:99,volume:1000}
+  ]]));
+  const positions=[...symbols.slice(0,3).map(symbol=>({symbol,side:1})),...symbols.slice(3).map(symbol=>({symbol,side:-1}))];
+  const result=calculateBasketPnl(positions,barsBySymbol,1,2,10000,0.001,0.0002);
+  assert.ok(Math.abs(result.grossPnl-90)<1e-8);
+  assert.ok(Math.abs(result.costs-21.6)<1e-8);
+  assert.ok(Math.abs(result.netPnl-68.4)<1e-8);
 });
