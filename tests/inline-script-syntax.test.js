@@ -6,13 +6,14 @@ const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const scripts = html.split('<script').slice(1).map(part => {
   const start = part.indexOf('>');
   const end = part.indexOf('</script>');
-  return start >= 0 && end > start ? part.slice(start + 1, end).trim() : '';
-});
+  const tag = part.slice(0, start);
+  const source = start >= 0 && end > start ? part.slice(start + 1, end).trim() : '';
+  return { tag, source };
+}).filter(x => x.source && !x.tag.includes('application/json'));
 
-test('all inline application scripts are syntactically valid JavaScript', () => {
-  assert.ok(scripts.length > 0, 'expected inline scripts');
-  for (const [index, source] of scripts.entries()) {
-    if (!source) continue;
-    assert.doesNotThrow(() => new Function(source), 'inline script #' + (index + 1));
+test('all inline JavaScript application scripts are syntactically valid', () => {
+  assert.ok(scripts.length > 0, 'expected inline JavaScript scripts');
+  for (const [index, script] of scripts.entries()) {
+    assert.doesNotThrow(() => new Function(script.source), 'inline JavaScript #' + (index + 1));
   }
 });
