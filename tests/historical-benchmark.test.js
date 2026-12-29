@@ -257,3 +257,16 @@ test('high-volume Donchian breakout requires strong aligned trend', () => {
   assert.ok(x.adx[i]>=30);
   assert.equal(signalAt(bars,x,i,'donchian_adx30_vol'),1);
 });
+
+
+test('stricter Donchian breakout requires ADX35 and relative volume 2x', () => {
+  const bars=Array.from({length:700},(_,i)=>{
+    const close=50+i*0.25;
+    return {time:i*14400000,open:close-0.05,high:close+0.5,low:close-0.5,close,volume:1200};
+  });
+  const i=650, priorHigh=Math.max(...bars.slice(i-55,i).map(z=>z.high));
+  bars[i]={time:i*14400000,open:priorHigh+0.1,high:priorHigh+2,low:priorHigh,close:priorHigh+1.8,volume:3000};
+  const x=indicators(bars);
+  assert.ok(x.adx[i]>=35);
+  assert.equal(signalAt(bars,x,i,'donchian_adx35_vol20'),1);
+});
