@@ -927,7 +927,7 @@ window.mvRenderAnalysis=()=>renderAnalysis();
 // Independent chart boot watchdog: the large dashboard contains optional modules;
 // if one of them throws during startup, still start the core price chart.
 setTimeout(()=>{if(!window.__mvInstrumentLoadStarted){window.__mvInstrumentLoadStarted=true;try{loadInstrument(selected,'1h');}catch(e){console.error('MarketView chart boot failed:',e);}}},250);
-function symbolFor(row){return ({BTCUSD:'BTCUSDT',ETHUSD:'ETHUSDT',SOLUSD:'SOLUSDT',DOGEUSD:'DOGEUSDT',XRPUSD:'XRPUSDT'})[row[0]]||null;}
+function symbolFor(row){return ({BTCUSD:'BTCUSDT',ETHUSD:'ETHUSDT',SOLUSD:'SOLUSDT',DOGEUSD:'DOGEUSDT',XRPUSD:'XRPUSDT',BNBUSD:'BNBUSDT',ADAUSD:'ADAUSDT',LINKUSD:'LINKUSDT',LTCUSD:'LTCUSDT',AVAXUSD:'AVAXUSDT',DOTUSD:'DOTUSDT',BCHUSD:'BCHUSDT',TRXUSD:'TRXUSDT',ATOMUSD:'ATOMUSDT'})[row[0]]||null;}
 function fmt(v){return Number(v).toLocaleString('sv-SE',{maximumFractionDigits:v<1?6:v<100?4:2});}
 function status(t){document.getElementById('chartStatus').textContent=t;}
 let mvYahooRefreshTimer=null,mvYahooRefreshBusy=false;
@@ -1857,7 +1857,7 @@ function applyTradeSignalOverlay(){
 }
 
 const scannerUniverse=[
- ['NQ=F','Nasdaq 100 E-mini Futures','cmegroup.com','future','NQ'],['GC=F','Gold Futures (COMEX)','cmegroup.com','future','GC'],['ES=F','S&P 500 E-mini Futures','cmegroup.com','future','ES'],['CL=F','WTI Crude Oil Futures','cmegroup.com','future','CL'],['QQQ','Invesco QQQ Trust','invesco.com','us'],['GLD','SPDR Gold Shares','ssga.com','us'],['BTCUSD','Bitcoin','binance.com','crypto'],['ETHUSD','Ethereum','ethereum.org','crypto'],['SOLUSD','Solana','solana.com','crypto'],['XRPUSD','XRP','xrpl.org','crypto']
+ ['NQ=F','Nasdaq 100 E-mini Futures','cmegroup.com','future','NQ'],['GC=F','Gold Futures (COMEX)','cmegroup.com','future','GC'],['ES=F','S&P 500 E-mini Futures','cmegroup.com','future','ES'],['CL=F','WTI Crude Oil Futures','cmegroup.com','future','CL'],['QQQ','Invesco QQQ Trust','invesco.com','us'],['GLD','SPDR Gold Shares','ssga.com','us'],['BTCUSD','Bitcoin','binance.com','crypto'],['ETHUSD','Ethereum','ethereum.org','crypto'],['SOLUSD','Solana','solana.com','crypto'],['XRPUSD','XRP','xrpl.org','crypto'],['BNBUSD','BNB','binance.com','crypto'],['ADAUSD','Cardano','cardano.org','crypto'],['LINKUSD','Chainlink','chain.link','crypto'],['LTCUSD','Litecoin','litecoin.org','crypto'],['AVAXUSD','Avalanche','avax.network','crypto'],['DOTUSD','Polkadot','polkadot.com','crypto'],['BCHUSD','Bitcoin Cash','bitcoincash.org','crypto'],['TRXUSD','TRON','tron.network','crypto'],['ATOMUSD','Cosmos','cosmos.network','crypto']
 ];
 const stockScannerUniverse=[
  ['NVDA','NVIDIA','nvidia.com','us'],['AAPL','Apple','apple.com','us'],['MSFT','Microsoft','microsoft.com','us'],['AMZN','Amazon','amazon.com','us'],['META','Meta Platforms','meta.com','us'],['GOOGL','Alphabet','google.com','us'],['AMD','Advanced Micro Devices','amd.com','us'],['TSLA','Tesla','tesla.com','us'],
@@ -1871,7 +1871,7 @@ const stockScannerUniverse=[
  ['SMCI','Super Micro Computer','supermicro.com','us'],['APP','AppLovin','applovin.com','us'],['DKNG','DraftKings','draftkings.com','us'],['TTD','The Trade Desk','thetradedesk.com','us'],['CVNA','Carvana','carvana.com','us'],['F','Ford','ford.com','us'],['GM','General Motors','gm.com','us'],['NKE','Nike','nike.com','us'],
  ['MCD','McDonald’s','mcdonalds.com','us'],['SBUX','Starbucks','starbucks.com','us'],['PLD','Prologis','prologis.com','us'],['IWM','iShares Russell 2000 ETF','ishares.com','us'],['XLF','Financial Select Sector SPDR','ssga.com','us'],['XLE','Energy Select Sector SPDR','ssga.com','us']
 ];
-const cryptoScanMap={BTCUSD:'BTCUSDT',ETHUSD:'ETHUSDT',SOLUSD:'SOLUSDT',XRPUSD:'XRPUSDT',DOGEUSD:'DOGEUSDT'};
+const cryptoScanMap={BTCUSD:'BTCUSDT',ETHUSD:'ETHUSDT',SOLUSD:'SOLUSDT',XRPUSD:'XRPUSDT',DOGEUSD:'DOGEUSDT',BNBUSD:'BNBUSDT',ADAUSD:'ADAUSDT',LINKUSD:'LINKUSDT',LTCUSD:'LTCUSDT',AVAXUSD:'AVAXUSDT',DOTUSD:'DOTUSDT',BCHUSD:'BCHUSDT',TRXUSD:'TRXUSDT',ATOMUSD:'ATOMUSDT'};
 let scannerBusy=false,scannerLastRun=0,scannerHits=[],scannerFailures=0,scannerErrorSamples=[],activeStrategyFilter="all";
 let stockScannerBusy=false,stockScannerLastRun=0,stockScannerHits=[],stockScannerFailures=0;
 let mvDexBusy=false,mvDexLastRun=0,mvDexItems=[];
