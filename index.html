@@ -2581,12 +2581,12 @@ if(horizonSortControl){
  horizonSortControl.onchange=()=>renderHorizonCards();
 }
 document.getElementById('refreshHorizons')?.addEventListener('click',runHorizonScans);
-setTimeout(()=>{if(!document.hidden)runHorizonScans();},1800);
+setTimeout(()=>runHorizonScans(),1800);
 // Keep US equities warm at the open: refresh every minute during the cash session, every 15m otherwise.
 function mvUsCashSessionOpen(){try{const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()),v=Object.fromEntries(p.map(x=>[x.type,x.value])),m=Number(v.hour)*60+Number(v.minute);return ['Mon','Tue','Wed','Thu','Fri'].includes(v.weekday)&&m>=570&&m<960;}catch{return false;}}
 let mvLastStockScan=0;
-setInterval(()=>{if(document.hidden||stockScannerBusy)return;const now=Date.now(),due=mvUsCashSessionOpen()?60*1000:15*60*1000;if(now-mvLastStockScan>=due){mvLastStockScan=now;runStockScanner();}},15000);
-setInterval(()=>{if(!document.hidden&&!horizonBusy)runHorizonScans();},5*60*1000);
+setInterval(()=>{if(stockScannerBusy)return;const now=Date.now(),due=mvUsCashSessionOpen()?60*1000:15*60*1000;if(now-mvLastStockScan>=due){mvLastStockScan=now;runStockScanner();}},15000);
+setInterval(()=>{if(!horizonBusy)runHorizonScans();},5*60*1000);
 
 function renderDynamicIdeas(){
  const box=document.getElementById('stockRecommendations');if(!box)return;
@@ -4148,8 +4148,8 @@ setInterval(()=>{if(!document.hidden&&document.querySelector('[data-pane="meme"]
 document.getElementById('refreshScanner').onclick=runScanner;
 runScanner();
 mvPaperMonitorOpenPositions();
-setInterval(()=>{if(!document.hidden)runScanner();},5*60*1000);
-setInterval(()=>{if(!document.hidden)mvPaperMonitorOpenPositions();},5000);
+setInterval(()=>runScanner(),5*60*1000);
+setInterval(()=>mvPaperMonitorOpenPositions(),5000);
 window.addEventListener('focus',mvPaperMonitorOpenPositions);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)mvPaperMonitorOpenPositions();});
 setInterval(()=>mvAlarmCheck(),60*1000);
