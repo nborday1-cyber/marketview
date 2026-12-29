@@ -68,7 +68,7 @@ export default async function handler(req,res) {
   if(req.method==="POST"){
     const body=typeof req.body==="string"?(()=>{try{return JSON.parse(req.body)}catch{return {}}})():(req.body||{});
     if(body.action==="strategy-review"){
-      const sourceText=String(body.transcript||"").replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g,"").trim();
+      const sourceText=String(body.transcript||"").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,"").trim();
       const sourceUrl=String(body.url||"").trim().slice(0,1000),sourceTitle=String(body.title||"").trim().slice(0,240);
       if(sourceText.length<80)return res.status(400).json({error:"Klistra in en faktisk transkription eller bildtext på minst 80 tecken. En länk ensam räcker inte."});
       if(sourceText.length>24000)return res.status(413).json({error:"Källtexten är för lång. Dela upp den i mindre delar (max 24 000 tecken)."});
