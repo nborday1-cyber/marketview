@@ -2647,45 +2647,129 @@ function mvRegimeShift(bars){
  return {ready:true,alerts,scenarios,features:{adxNow,adxOld,slopeNow,slopeOld,volRatio,rsiNow,rsiPrev,relVol,correlation:'UNAVAILABLE'}};
 }
 function mvSignalForStrategy(bars,strategy){
- const n=bars.length,c=bars.map(x=>x.close),last=bars.at(-1),prev=bars.at(-2),e9=intelEMA(c,9),e20=intelEMA(c,20),e50=intelEMA(c,50),rsi=IntelModules.technical(bars).rsi??50,adx=regimeADX(bars,14)??0;
+ const n=bars?.length||0;if(n<60)return {side:0,reason:'Otillräcklig historik'};
+ const c=bars.map(x=>Number(x.close)),last=bars[n-1],prev=bars[n-2],e9=intelEMA(c,9),e20=intelEMA(c,20),e50=intelEMA(c,50),e200=intelEMA(c,200);
  const tr=bars.slice(-14).map((_,i)=>regimeTrueRange(bars,n-14+i)),atr=tr.reduce((a,b)=>a+b,0)/tr.length;
- const hi=Math.max(...bars.slice(-21,-1).map(x=>x.high)),lo=Math.min(...bars.slice(-21,-1).map(x=>x.low)),vols=bars.slice(-20).map(x=>x.volume||0),vAvg=vols.slice(0,15).reduce((a,b)=>a+b,0)/15,relVol=vAvg?vols.at(-1)/vAvg:1;
- const up=e20.at(-1)>e50.at(-1),down=e20.at(-1)<e50.at(-1),macd=e9.at(-1)-e20.at(-1),macdPrev=e9.at(-2)-e20.at(-2),side=up?1:down?-1:0;
- let s=0;
+ const rsi=IntelModules.technical(bars).rsi??50,adx=regimeADX(bars,14)??0;
+ const vols=bars.slice(-21).map(x=>Number(x.volume)||0),vAvg=vols.slice(0,20).reduce((a,b)=>a+b,0)/20,relVol=vAvg>0?(vols.at(-1)/vAvg):null;
+ const up=e20.at(-1)>e50.at(-1),down=e20.at(-1)<e50.at(-1),trendSide=up?1:down?-1:0;
+ const high=(arr)=>Math.max(...arr.map(x=>Number(x.high))),low=(arr)=>Math.min(...arr.map(x=>Number(x.low)));
+ const prior20=bars.slice(-21,-1),hi20=high(prior20),lo20=low(prior20);
+ const mean=c.slice(-20).reduce((a,b)=>a+b,0)/20,sd=Math.sqrt(c.slice(-20).reduce((a,b)=>a+(b-mean)**2,0)/20),z=sd?(last.close-mean)/sd:0;
+ const emaCross=(e20.at(-2)<=e50.at(-2)&&e20.at(-1)>e50.at(-1))?1:(e20.at(-2)>=e50.at(-2)&&e20.at(-1)<e50.at(-1))?-1:0;
+ const macdNow=e9.at(-1)-e20.at(-1),macdPrev=e9.at(-2)-e20.at(-2),macdOlder=e9.at(-3)-e20.at(-3),histNow=macdNow-macdPrev,histPrev=macdPrev-macdOlder;
+ let side=0,reason='Inget giltigt triggerläge';
  switch(strategy.id){
- case 'trend_follow':case 'swing':case 'atr_trend':s=side&&adx>18?side:0;break;
- case 'ema_cross':s=(e20.at(-2)-e50.at(-2))*(e20.at(-1)-e50.at(-1))<0?(up?1:-1):0;break;
- case 'vwap_reversion':case 'mean_rev':{const mean=c.slice(-20).reduce((a,b)=>a+b,0)/20,sd=Math.sqrt(c.slice(-20).reduce((a,b)=>a+(b-mean)**2,0)/20),z=sd?(last.close-mean)/sd:0;s=z<-1.7&&rsi<40?1:z>1.7&&rsi>60?-1:0;break;}
- case 'vwap_breakout':case 'volume_break':case 'breakout_retest':case 'donchian':case 'bb_squeeze':s=last.close>hi&&relVol>1.15?1:last.close<lo&&relVol>1.15?-1:0;break;
- case 'rsi_div':s=(rsi<32&&last.close>prev.close)?1:(rsi>68&&last.close<prev.close)?-1:0;break;
- case 'macd_mom':s=macd>0&&macd>macdPrev?1:macd<0&&macd<macdPrev?-1:0;break;
- case 'pullback':case 'fib':s=up&&last.close>e20.at(-1)&&prev.close<e20.at(-2)?1:down&&last.close<e20.at(-1)&&prev.close>e20.at(-2)?-1:0;break;
- case 'orb':case 'gap':case 'scalp':s=relVol>1.6&&Math.abs((last.close-prev.close)/prev.close)>.004?(last.close>prev.close?1:-1):0;break;
- case 'sr':s=last.low<=lo*1.005&&last.close>last.open?1:last.high>=hi*.995&&last.close<last.open?-1:0;break;
- case 'relative_strength':s=side&&((c.at(-1)/c.at(-21)-1)*100>0.5)?side:0;break;
+  case 'trend_follow':side=trendSide&&adx>20&&((trendSide===1?e20.at(-1)>e20.at(-4):e20.at(-1)<e20.at(-4)))?trendSide:0;break;
+  case 'ema_cross':side=emaCross;break;
+  case 'vwap_reversion':{
+   if(!relVol||bars.slice(-20).some(x=>!(Number(x.volume)>0)))break;
+   const vw=bars.slice(-20).reduce((a,x)=>a+Number(x.close)*Number(x.volume),0)/bars.slice(-20).reduce((a,x)=>a+Number(x.volume),0);
+   const dev=vw?(last.close-vw)/vw:0;
+   side=dev<-.012&&last.close>prev.close&&rsi<45?1:dev>.012&&last.close<prev.close&&rsi>55?-1:0;break;
+  }
+  case 'vwap_breakout':{
+   if(!relVol)break;
+   const vw=bars.slice(-20).reduce((a,x)=>a+Number(x.close)*(Number(x.volume)||0),0)/Math.max(1,bars.slice(-20).reduce((a,x)=>a+(Number(x.volume)||0),0));
+   side=last.close>vw&&prev.close<=vw&&relVol>1.2?1:last.close<vw&&prev.close>=vw&&relVol>1.2?-1:0;break;
+  }
+  case 'rsi_div':{
+   // Compare the latest two confirmed local swing pivots; require price/RSI disagreement and a reversal candle.
+   const piv=[];for(let j=Math.max(2,n-45);j<n-2;j++){if(c[j]<=c[j-1]&&c[j]<c[j+1])piv.push({i:j,p:c[j]});}
+   const tops=[];for(let j=Math.max(2,n-45);j<n-2;j++){if(c[j]>=c[j-1]&&c[j]>c[j+1])tops.push({i:j,p:c[j]});}
+   const rsiAt=j=>{let g=0,l=0;for(let k=Math.max(1,j-13);k<=j;k++){const d=c[k]-c[k-1];g+=Math.max(0,d);l+=Math.max(0,-d);}return l?100-100/(1+g/l):100;};
+   const a=piv.at(-2),b=piv.at(-1),u=tops.at(-2),v=tops.at(-1);
+   if(a&&b&&b.p<a.p&&rsiAt(b.i)>rsiAt(a.i)&&last.close>prev.close)side=1;
+   else if(u&&v&&v.p>u.p&&rsiAt(v.i)<rsiAt(u.i)&&last.close<prev.close)side=-1;
+   break;
+  }
+  case 'macd_mom':side=macdNow>macdPrev&&macdPrev<=macdOlder&&trendSide===1?1:macdNow<macdPrev&&macdPrev>=macdOlder&&trendSide===-1?-1:0;break;
+  case 'bb_squeeze':{
+   const widths=[];for(let j=Math.max(19,n-100);j<n-1;j++){const a=c.slice(j-19,j+1),m=a.reduce((x,y)=>x+y,0)/20,v=Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/20);widths.push(m?4*v/m:0);}
+   const a=c.slice(-20),m=a.reduce((x,y)=>x+y,0)/20,v=Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/20),w=m?4*v/m:0;
+   const q=widths.length?widths.filter(x=>x<=w).length/widths.length:1;
+   side=q<=.2&&last.close>m+2*v?1:q<=.2&&last.close<m-2*v?-1:0;break;
+  }
+  case 'orb':{
+   // Opening range: first 3 intraday bars of the current UTC session. Only use if bars are intraday.
+   const day=Math.floor(Number(last.time)/86400),session=bars.filter(x=>Math.floor(Number(x.time)/86400)===day);
+   if(session.length>=4&&Number(last.time)-Number(session[0].time)<86400){
+    const opening=session.slice(0,3),oh=high(opening),ol=low(opening);
+    side=last.close>oh&&relVol!==null&&relVol>1.2?1:last.close<ol&&relVol!==null&&relVol>1.2?-1:0;
+   }break;
+  }
+  case 'breakout_retest':{
+   const prior=bars.slice(-8,-3),rh=high(prior),rl=low(prior),recent=bars.slice(-3,-1);
+   side=recent.some(x=>x.low<=rh*1.003)&&last.close>rh&&last.close>last.open?1:recent.some(x=>x.high>=rl*.997)&&last.close<rl&&last.close<last.open?-1:0;break;
+  }
+  case 'pullback':side=up&&prev.close<e20.at(-2)&&last.close>e20.at(-1)&&last.close>last.open?1:down&&prev.close>e20.at(-2)&&last.close<e20.at(-1)&&last.close<last.open?-1:0;break;
+  case 'sr':{
+   const lows=bars.slice(-60,-2).filter((x,i,a)=>i>0&&i<a.length-1&&x.low<=a[i-1].low&&x.low<=a[i+1].low).map(x=>x.low);
+   const highs=bars.slice(-60,-2).filter((x,i,a)=>i>0&&i<a.length-1&&x.high>=a[i-1].high&&x.high>=a[i+1].high).map(x=>x.high);
+   const support=lows.length?lows.slice(-4).reduce((a,b)=>a+b,0)/Math.min(4,lows.length):null,resistance=highs.length?highs.slice(-4).reduce((a,b)=>a+b,0)/Math.min(4,highs.length):null;
+   side=support&&last.low<=support+atr*.25&&last.close>support&&last.close>last.open?1:resistance&&last.high>=resistance-atr*.25&&last.close<resistance&&last.close<last.open?-1:0;break;
+  }
+  case 'fib':{
+   const swingHigh=high(bars.slice(-60,-1)),swingLow=low(bars.slice(-60,-1)),range=swingHigh-swingLow;
+   if(range>atr*3){const retrUp=(swingHigh-last.close)/range,retrDown=(last.close-swingLow)/range;
+    side=up&&retrUp>=.382&&retrUp<=.618&&last.close>last.open?1:down&&retrDown>=.382&&retrDown<=.618&&last.close<last.open?-1:0;}break;
+  }
+  case 'mean_rev':side=adx<22&&z<-1.8&&rsi<38?1:adx<22&&z>1.8&&rsi>62?-1:0;break;
+  case 'scalp':side=relVol!==null&&relVol>1.5&&Math.abs((last.close-prev.close)/prev.close)>.002&&Math.sign(last.close-prev.close)===trendSide?trendSide:0;break;
+  case 'swing':side=trendSide&&adx>18&&last.close>e20.at(-1)&&prev.close<=e20.at(-2)?trendSide:0;break;
+  case 'volume_break':side=relVol!==null&&relVol>1.8&&last.close>hi20?1:relVol!==null&&relVol>1.8&&last.close<lo20?-1:0;break;
+  case 'relative_strength':side=trendSide&&c.at(-1)/c.at(-21)>1.005?1:trendSide===-1&&c.at(-1)/c.at(-21)<.995?-1:0;break;
+  case 'gap':{
+   const prevDay=bars.slice(-8,-1),prior=prevDay.at(-1),gap=prior?.close?(last.open-prior.close)/prior.close:0;
+   side=gap>.01&&last.close>last.open?1:gap<-.01&&last.close<last.open?-1:0;break;
+  }
+  case 'donchian':side=last.close>hi20?1:last.close<lo20?-1:0;break;
+  case 'atr_trend':{
+   const e200v=e200?.at(-1);if(e200v){const filter=last.close>e200v?1:-1;side=filter===1&&last.close>prev.high+atr*.1?1:filter===-1&&last.close<prev.low-atr*.1?-1:0;}break;
+  }
  }
- return {side:s,atr,relVol,rsi,adx,entry:last.close,stop:last.close-s*2*atr,target:last.close+s*3*atr,rr:1.5};
+ if(!Number.isFinite(atr)||atr<=0)side=0;
+ const entry=Number(last.close),stop=entry-side*2*atr,target=entry+side*3*atr;
+ return {side,atr,relVol,rsi,adx,entry,stop,target,rr:1.5,reason:side?'Strategispecifik trigger bekräftad':reason};
 }
-function mvBacktestStrategy(bars,strategy,cost=.001,holdBars=4){
- if(!bars||bars.length<100)return {trades:[],n:0,win:null,avg:null,pf:null,dd:null,note:'Minst 100 candles krävs.'};
+function mvBacktestStrategy(bars,strategy,cost=.0015,holdBars=4){
+ if(!Array.isArray(bars)||bars.length<100)return {trades:[],n:0,win:null,avg:null,pf:null,dd:null,note:'Minst 100 candles krävs.'};
  const hold=Math.max(1,Math.min(50,Math.floor(Number(holdBars)||4))),fee=Math.max(0,Math.min(.05,Number(cost)||0));
- const trades=[];let next=60;
- for(let i=60;i<bars.length-hold-1;i++){
+ const trades=[];let next=60,totalCost=0;
+ for(let i=60;i<bars.length-1;i++){
   if(i<next)continue;
   const sig=mvSignalForStrategy(bars.slice(0,i+1),strategy);
   if(!sig.side)continue;
-  const entryBar=bars[i+1],exitBar=bars[Math.min(i+1+hold,bars.length-1)];
-  const entry=Number(entryBar?.open),exit=Number(exitBar?.close);
-  if(!(entry>0&&exit>0&&Number.isFinite(entry)&&Number.isFinite(exit)))continue;
-  const gross=((exit/entry)-1)*sig.side,net=gross-fee;
-  trades.push({net,gross,entryTime:entryBar.time,exitTime:exitBar.time,entry,exit,side:sig.side>0?'LONG':'SHORT',strategy:strategy.id});
-  next=i+1+hold;
+  const entryBar=bars[i+1],entry=Number(entryBar?.open);
+  if(!(entry>0&&Number.isFinite(entry)))continue;
+  let exit=Number(bars[Math.min(i+1+hold,bars.length-1)]?.close),exitBar=bars[Math.min(i+1+hold,bars.length-1)],reason='Tidsbaserad exit';
+  const side=sig.side,stop=Number(sig.stop),target=Number(sig.target);
+  const maxJ=Math.min(bars.length-1,i+hold+1);let exitIndex=Math.min(i+1+hold,bars.length-1);
+  for(let j=i+1;j<=maxJ;j++){
+   const b=bars[j],o=Number(b.open),h=Number(b.high),l=Number(b.low);
+   if(!(o>0&&h>0&&l>0))continue;
+   const stopHit=side===1?(l<=stop):(h>=stop),targetHit=side===1?(h>=target):(l<=target);
+   if(stopHit||targetHit){
+    // If both levels occur in the same OHLC candle, assume the adverse stop was hit first.
+    if(stopHit){exit=side===1?(o<stop?o:stop):(o>stop?o:stop);reason='Stop loss';}
+    else{exit=side===1?(o>target?target:o):(o<target?target:o);reason='Take profit';}
+    exitBar=b;exitIndex=j;break;
+   }
+  }
+  if(!(exit>0&&Number.isFinite(exit)))continue;
+  const gross=side*((exit-entry)/entry),net=gross-fee;
+  totalCost+=fee;
+  const risk=Math.abs(entry-stop)/entry,rMultiple=risk>0?net/risk:null;
+  trades.push({net,gross,cost:fee,entryTime:entryBar.time,exitTime:exitBar.time,entry,exit,stop,target,side:side>0?'LONG':'SHORT',strategy:strategy.id,exitReason:reason,holdBars:exitIndex-i, rMultiple});
+  next=exitIndex+1;
  }
- if(!trades.length)return {trades,n:0,win:null,avg:null,pf:null,dd:null,note:'Inga historiska signaler i vald grafhistorik.'};
+ if(!trades.length)return {trades,n:0,win:null,avg:null,pf:null,dd:null,avgWin:null,avgLoss:null,expectancy:null,totalCost:0,note:'Inga historiska signaler i vald grafhistorik.'};
  const wins=trades.filter(x=>x.net>0),loss=trades.filter(x=>x.net<=0),gp=wins.reduce((a,b)=>a+b.net,0),gl=Math.abs(loss.reduce((a,b)=>a+b.net,0));
  let eq=1,peak=1,dd=0;trades.forEach(x=>{eq*=1+x.net;peak=Math.max(peak,eq);dd=Math.max(dd,(peak-eq)/peak);});
- return {trades,n:trades.length,win:wins.length/trades.length*100,avg:trades.reduce((a,b)=>a+b.net,0)/trades.length*100,pf:gl?gp/gl:(gp?'∞':0),dd:dd*100,note:'Kronologiskt OHLC-test: signal på stängd candle, entry nästa candles open, exit efter '+hold+' candles. Round-trip kostnad dras från varje trade. Saknar intrabar stop/target-simulering, spreaddata, finansiering och market impact; resultat är inte liveprestanda.'};
+ const avgWin=wins.length?wins.reduce((a,b)=>a+b.net,0)/wins.length*100:null,avgLoss=loss.length?loss.reduce((a,b)=>a+b.net,0)/loss.length*100:null;
+ return {trades,n:trades.length,win:wins.length/trades.length*100,avg:trades.reduce((a,b)=>a+b.net,0)/trades.length*100,pf:gl?gp/gl:(gp?'∞':0),dd:dd*100,avgWin,avgLoss,expectancy:trades.reduce((a,b)=>a+b.rMultiple,0)/trades.length,totalReturn:(eq-1)*100,totalCost:totalCost*100,avgHold:trades.reduce((a,b)=>a+b.holdBars,0)/trades.length,note:'Kronologiskt OHLC-test: signal på stängd candle, entry nästa candles open, stop/target kontrolleras intrabar och om båda träffas samma candle räknas stop först. Kostnad är en förenklad round-trip procentsats. Spread, faktisk slippage, finansiering, likviditet och market impact saknas fortfarande.'};
 }
+
 function renderRegimeShift(){const host=document.getElementById('regimeShiftOutput');if(!host)return;const x=mvRegimeShift(candles),f=x.features||{};host.innerHTML=x.ready?`<div class="learning-grid">${[['ADX nu / tidigare',f.adxNow?.toFixed(1)+' / '+f.adxOld?.toFixed(1)],['ATR-skifte',f.volRatio?.toFixed(2)+'×'],['RSI-skifte',f.rsiPrev?.toFixed(1)+' → '+f.rsiNow?.toFixed(1)],['Relativ volym',f.relVol===null?'Saknas':f.relVol?.toFixed(2)+'×']].map(a=>`<div class="learning-metric"><span>${a[0]}</span><b>${a[1]||'—'}</b></div>`).join('')}</div><b>Tidiga varningssignaler</b>${x.alerts.map(a=>`<div class="learning-proposal">${intelEsc(a)}</div>`).join('')}<b>Möjliga scenarier – heuristiska poäng normaliserade till 100%</b>${x.scenarios.map(a=>`<div class="intel-stat"><span>${intelEsc(a.name)}</span><b>${a.probability}%</b></div>`).join('')}<p class="intel-muted">Scenariovikterna är indikatorbaserade heuristiska vikter, inte kalibrerade sannolikheter för framtida prisrörelser. Historisk träffsäkerhet kräver sparade prognoser och senare observerat utfall. Korrelation kan inte beräknas utan synkroniserad historik för benchmark/instrument; visas därför som ej tillgänglig.</p>`:`<div class="intel-muted">${intelEsc(x.alerts[0])}</div>`;}
 function renderStrategyLibrary(){const host=document.getElementById('strategyLibraryOutput');if(!host)return;const rows=MV_STRATEGIES.map(st=>({st,bt:mvBacktestStrategy(candles,st)}));host.innerHTML=`<div class="intel-muted">${MV_STRATEGIES.length} strategier · testas mot vald grafhistorik (${candles.length} candles). Resultat är in-sample och kan inte jämföras rättvist mellan olika marknader/tidsramar utan standardiserad testperiod.</div><div class="intel-controls"><label>Filtrera kategori <select id="mvStrategyCategory"><option value="all">Alla</option>${[...new Set(MV_STRATEGIES.map(x=>x.cat))].map(x=>`<option>${intelEsc(x)}</option>`).join('')}</select></label><label>Sortera <select id="mvStrategySort"><option value="name">Namn</option><option value="pf">Profit factor</option><option value="avg">Snitt/trade</option><option value="win">Träffandel</option></select></label></div><div id="mvStrategyRows">${mvStrategyRows(rows)}</div>`;
  const redraw=()=>{let r=rows.slice(),cat=document.getElementById('mvStrategyCategory').value,sort=document.getElementById('mvStrategySort').value;if(cat!=='all')r=r.filter(x=>x.st.cat===cat);r.sort((a,b)=>sort==='name'?a.st.name.localeCompare(b.st.name):((Number(b.bt[sort])||-Infinity)-(Number(a.bt[sort])||-Infinity)));document.getElementById('mvStrategyRows').innerHTML=mvStrategyRows(r);};host.querySelector('#mvStrategyCategory').onchange=redraw;host.querySelector('#mvStrategySort').onchange=redraw;
