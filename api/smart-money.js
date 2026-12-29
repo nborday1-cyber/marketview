@@ -3,13 +3,14 @@ const arr=x=>Array.isArray(x)?x:Array.isArray(x?.items)?x.items:[];
 async function getJson(path,key){const r=await fetch(BASE+path,{headers:{"X-API-KEY":key,"x-chain":"solana",Accept:"application/json"},signal:AbortSignal.timeout(10000)});const body=await r.text();if(!r.ok)throw new Error("Birdeye HTTP "+r.status+": "+body.slice(0,180));const j=JSON.parse(body);if(j.success===false)throw new Error(j.message||"Birdeye API error");return j.data??j;}
 async function leaderboard(req,res,key){
  // Free Standard plan: use the public trending-token feed, not the paid Smart Money feed.
- const tokenLimit=Math.max(5,Math.min(20,Number(req.query?.tokens)||20)),walletLimit=Math.max(10,Math.min(100,Number(req.query?.wallets)||100));
+ const tokenLimit=Math.max(5,Math.min(5,Number(req.query?.tokens)||5)),walletLimit=Math.max(10,Math.min(100,Number(req.query?.wallets)||100));
  const data=await getJson("/defi/token_trending?sort_by=volume24hUSD&sort_type=desc&offset=0&limit="+Math.min(20,tokenLimit),key);
  const tokens=arr(data?.tokens??data).filter(x=>x&&typeof (x.address||x.token)==="string").slice(0,tokenLimit);
  const results=new Array(tokens.length);let cursor=0;
  // Standard plan is rate-limited; serialize calls and keep the request count low.
  for(let i=0;i<tokens.length;i++){
   const t=tokens[i],address=t.address||t.token;
+  if(i>0||true)await new Promise(resolve=>setTimeout(resolve,1100));
   try{const q=new URLSearchParams({address,time_frame:"7d",sort_by:"realized_pnl",sort_type:"desc",limit:"10"});results[i]={token:t,traders:arr(await getJson("/defi/v2/tokens/top_traders?"+q,key))};}
   catch(e){results[i]={error:String(e.message||e)};}
  }
