@@ -2747,7 +2747,7 @@ function runTradingIntelligence(bars,news=[]){
  const technical=IntelModules.technical(bars),fundamental=IntelModules.fundamental(),sentiment=IntelModules.sentiment(news),regime=getMarketRegime(bars);
  if(!bars||bars.length<240)return {ready:false,technical,fundamental,sentiment,regime,message:'Otillräcklig historik för kronologisk walk-forward-validering. Minst 240 candles krävs; engine avstår från att utse en bästa strategi.'};
  const n=bars.length,trainEnd=Math.floor(n*.55),valEnd=Math.floor(n*.78),cost=.15,hold=4;
- const library=typeof MV_STRATEGIES!=='undefined'?MV_STRATEGIES:[];
+ const library=typeof MV_STRATEGIES!=='undefined'?MV_STRATEGIES:[]; // Each candidate is tested on chronological train/validation/test segments; no strategy is assumed profitable.
  const results=library.map(strategy=>({id:strategy.id,label:strategy.name,category:strategy.cat,train:intelEvalSegment(bars,strategy.id,55,trainEnd,cost,hold),validation:intelEvalSegment(bars,strategy.id,trainEnd,valEnd,cost,hold),test:intelEvalSegment(bars,strategy.id,valEnd,n,cost,hold)}));
  const ranked=results.filter(x=>x.validation.n>=12&&x.validation.expectancy>0&&x.validation.pf>=1.10&&x.validation.dd<=20).sort((a,b)=>{
   const quality=x=>x.validation.expectancy*Math.sqrt(Math.min(40,x.validation.n))+(Math.log(Math.max(.1,x.validation.pf))*.25)-(x.validation.dd*.02);
@@ -2854,7 +2854,12 @@ const MV_STRATEGIES=[
 {id:'relative_strength',name:'Relative Momentum Proxy',cat:'Relative',entry:'20-bars momentum och trendfilter i instrumentet. Benchmark jämförs inte i denna version.',exit:'Relativ styrka vänder eller trendbrott.',risk:'Diversifiera korrelerade positioner.',invalid:'Relativ styrka faller under noll/benchmark.',kind:'trend'},
 {id:'gap',name:'Candle Gap Momentum Proxy',cat:'Intraday',entry:'Gap mellan senaste bars öppning och föregående bars stängning med candle-bekräftelse. Identifierar inte automatiskt börsöppning eller gap-fill.',exit:'Gapnivå, VWAP eller 2R.',risk:'Gaprisk kräver mindre storlek och definierad maxförlust.',invalid:'Pris bryter öppningsrange motsatt riktning.',kind:'intraday'},
 {id:'donchian',name:'Donchian Channel Breakout',cat:'Breakout',entry:'Stängning över 20-perioders high eller under low.',exit:'Motsatt 10-perioders kanal eller ATR-trailing.',risk:'ATR-position sizing; flera små förluster förväntas.',invalid:'Pris återgår in i kanalen.',kind:'breakout'},
-{id:'atr_trend',name:'EMA200 + ATR Momentum Proxy',cat:'Trend',entry:'EMA200 trendfilter och utbrott förbi föregående bars high/low med ATR-buffert. Ingen full Supertrend/chandelier-implementation.',exit:'ATR-trailing stop vänder.',risk:'Stop 2–3×ATR; volatilitetsjusterad storlek.',invalid:'Trendfilter bryts.',kind:'trend'}
+{id:'atr_trend',name:'EMA200 + ATR Momentum Proxy',cat:'Trend',entry:'EMA200 trendfilter och utbrott förbi föregående bars high/low med ATR-buffert. Ingen full Supertrend/chandelier-implementation.',exit:'ATR-trailing stop vänder.',risk:'Stop 2–3×ATR; volatilitetsjusterad storlek.',invalid:'Trendfilter bryts.',kind:'trend'},
+{id:'obv_flow',name:'OBV Volume Flow Breakout',cat:'Volume flow',entry:'OBV bryter sin 10-perioders medellinje samtidigt som priset håller EMA20/50 och volymflödet bekräftar riktningen.',exit:'OBV tappar signalnivån eller priset bryter trendens invalidationsnivå.',risk:'Stop bakom senaste swing; undvik instrument med saknad/konstgjord volym.',invalid:'OBV faller tillbaka under signalen eller priset tappar EMA50.',kind:'volume'},
+{id:'keltner_break',name:'Keltner Channel Expansion',cat:'Volatility breakout',entry:'Stängning bryter Keltner-kanalen efter låg volatilitet, med EMA-trend och relativ volym som filter.',exit:'Stängning tillbaka innanför kanalen eller ATR-baserad exit.',risk:'Breakouts kan fejka; invänta stängd candle och använd stop innanför kanal/range.',invalid:'Pris återgår in i kanalen eller volymen uteblir.',kind:'breakout'},
+{id:'mfi_reversal',name:'Money Flow Index Reversal',cat:'Volume flow',entry:'MFI lämnar extremzon 20/80 med bekräftande candle och sidledes/låg trendstyrka.',exit:'MFI återgår mot 50 eller motsatt swingnivå nås.',risk:'Mottrendssignal; liten risk och ingen averaging down.',invalid:'Ny extrem i samma riktning eller ADX visar stark trend.',kind:'reversal'},
+{id:'ichimoku_cloud',name:'Ichimoku Cloud Breakout',cat:'Trend / breakout',entry:'Pris stänger ut ur molnet med Tenkan/Kijun-bekräftelse och molnets riktning.',exit:'Pris stänger tillbaka i molnet eller Kijun bryts.',risk:'Molnet kan vara brett; storlek efter stopavstånd och gaprisk.',invalid:'Pris återgår in i molnet eller Tenkan korsar tillbaka.',kind:'trend'},
+{id:'vwap_reclaim',name:'Rolling VWAP Reclaim',cat:'Volume flow',entry:'Pris återtar 20-bars volymvägt snitt efter att ha handlats på andra sidan, med volymbekräftelse.',exit:'VWAP förloras igen eller nästa swingnivå nås.',risk:'Detta är en rullande VWAP-proxy, inte börsens officiella sessions-VWAP.',invalid:'Stängning tillbaka på fel sida om VWAP.',kind:'volume'}
 ];
 window.MV_STRATEGIES=MV_STRATEGIES;
 function mvRegimeShift(bars){
@@ -2951,6 +2956,36 @@ function mvSignalForStrategy(bars,strategy){
   case 'donchian':side=last.close>hi20?1:last.close<lo20?-1:0;break;
   case 'atr_trend':{
    const e200v=e200?.at(-1);if(e200v){const filter=last.close>e200v?1:-1;side=filter===1&&last.close>prev.high+atr*.1?1:filter===-1&&last.close<prev.low-atr*.1?-1:0;}break;
+  }
+  case 'obv_flow':{
+   if(bars.slice(-25).some(x=>!(Number(x.volume)>0)))break;
+   const obv=[0];for(let j=1;j<n;j++){const v=Number(bars[j].volume)||0;obv.push(obv[j-1]+(c[j]>c[j-1]?v:c[j]<c[j-1]?-v:0));}
+   const recent=obv.slice(-11),signal=recent.slice(0,10).reduce((a,b)=>a+b,0)/10,prior=obv.at(-2),priorSignal=obv.slice(-12,-2).reduce((a,b)=>a+b,0)/10;
+   side=prior<=priorSignal&&obv.at(-1)>signal&&last.close>e20.at(-1)&&e20.at(-1)>e50.at(-1)&&relVol!==null&&relVol>=1.15?1:prior>=priorSignal&&obv.at(-1)<signal&&last.close<e20.at(-1)&&e20.at(-1)<e50.at(-1)&&relVol!==null&&relVol>=1.15?-1:0;break;
+  }
+  case 'keltner_break':{
+   const mid=e20.at(-1),upper=mid+1.5*atr,lower=mid-1.5*atr,priorMid=e20.at(-2),priorAtr=Math.max(0.0000001,atrValue(bars.slice(0,-1),14)||atr),priorUpper=priorMid+1.5*priorAtr,priorLower=priorMid-1.5*priorAtr;
+   const compressed=atr/Math.max(.0000001,last.close)<(priorAtr/Math.max(.0000001,prev.close))*1.12;
+   side=prev.close<=priorUpper&&last.close>upper&&last.close>mid&&mid>e50.at(-1)&&relVol!==null&&relVol>=1.2&&compressed?1:prev.close>=priorLower&&last.close<lower&&last.close<mid&&mid<e50.at(-1)&&relVol!==null&&relVol>=1.2&&compressed?-1:0;break;
+  }
+  case 'mfi_reversal':{
+   if(bars.slice(-16).some(x=>!(Number(x.volume)>0)))break;
+   const mfiAt=end=>{let pos=0,neg=0;for(let j=end-13;j<=end;j++){const a=bars[j],b=bars[j-1],tp=(a.high+a.low+a.close)/3,pt=(b.high+b.low+b.close)/3,flow=tp*(Number(a.volume)||0);if(tp>pt)pos+=flow;else if(tp<pt)neg+=flow;}return neg?100-100/(1+pos/neg):100;};
+   const mfi=mfiAt(n-1),old=mfiAt(n-2);
+   side=old<=20&&mfi>20&&last.close>last.open&&adx<25?1:old>=80&&mfi<80&&last.close<last.open&&adx<25?-1:0;break;
+  }
+  case 'ichimoku_cloud':{
+   const mid=(period,end)=>{const a=bars.slice(end-period+1,end+1);return (high(a)+low(a))/2;};
+   if(n<60)break;
+   const tenkan=mid(9,n-1),kijun=mid(26,n-1),spanA=(tenkan+kijun)/2,spanB=mid(52,n-1),cloudTop=Math.max(spanA,spanB),cloudBottom=Math.min(spanA,spanB);
+   const pTenkan=mid(9,n-2),pKijun=mid(26,n-2),pA=(pTenkan+pKijun)/2,pB=mid(52,n-2),pTop=Math.max(pA,pB),pBottom=Math.min(pA,pB);
+   side=prev.close<=pTop&&last.close>cloudTop&&tenkan>kijun&&spanA>spanB?1:prev.close>=pBottom&&last.close<cloudBottom&&tenkan<kijun&&spanA<spanB?-1:0;break;
+  }
+  case 'vwap_reclaim':{
+   if(bars.slice(-22).some(x=>!(Number(x.volume)>0)))break;
+   const vw=end=>{const a=bars.slice(end-19,end+1);let pv=0,v=0;for(const x of a){const vol=Number(x.volume)||0;pv+=((x.high+x.low+x.close)/3)*vol;v+=vol;}return v?pv/v:null;};
+   const now=vw(n-1),before=vw(n-2);
+   side=now&&before&&prev.close<=before&&last.close>now&&last.close>last.open&&relVol!==null&&relVol>=1.15?1:now&&before&&prev.close>=before&&last.close<now&&last.close<last.open&&relVol!==null&&relVol>=1.15?-1:0;break;
   }
  }
  if(!Number.isFinite(atr)||atr<=0)side=0;
