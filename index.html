@@ -3388,6 +3388,14 @@ async function mvPaperMonitorOpenPositions(){
  const initial=mvPaperRead();
  const active=initial.trades.filter(t=>t.status==='OPEN'||t.status==='PENDING');
  if(!active.length)return;
+ // On first monitor pass, start at the fill/creation candle so old history
+ // cannot retroactively trigger a newly opened paper position.
+ let seeded=false;
+ for(const t of active)if(!Number(t.lastBarTime||0)){
+  const anchor=Number(t.entryBarTime||t.createdBarTime||0);
+  if(anchor>0){t.lastBarTime=anchor;seeded=true;}
+ }
+ if(seeded)mvPaperWrite(initial);
  mvPaperExitMonitorBusy=true;
  try{
   const symbols=[...new Set(active.map(t=>String(t.symbol||'').toUpperCase()).filter(Boolean))];
