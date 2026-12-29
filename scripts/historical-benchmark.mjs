@@ -96,6 +96,8 @@ function signalAt(bars, x, i, id) {
     case 'ts_mom_30d_adx22': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 22 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 22 ? -1 : 0;
     case 'ts_mom_30d_adx25': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 25 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 25 ? -1 : 0;
     case 'ts_mom_30d_adx30': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 30 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 30 ? -1 : 0;
+    case 'ts_mom_30d_adx35': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 35 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 35 ? -1 : 0;
+    case 'ts_mom_30d_adx40': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 40 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 40 ? -1 : 0;
     case 'ts_mom_90d': return momentum540 > 0.15 && b.close > e200[i] ? 1 : momentum540 < -0.15 && b.close < e200[i] ? -1 : 0;
     case 'trend_ensemble': {
       const emaSignal = signalAt(bars, x, i, 'ema_trend');
@@ -173,7 +175,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   const x = indicators(bars), trades = [];
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
-  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_90d','trend_ensemble'].includes(id);
+  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble'].includes(id);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
     const side = signalAt(bars, x, i, id);
@@ -269,7 +271,7 @@ async function main() {
       const bars = await fetchHistory(symbol);
       if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_90d','trend_ensemble'];
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble'];
       for (const id of ids) {
         const all = simulate(bars, id, 220, bars.length - 2, symbol);
         const training = simulate(bars, id, 220, warm, symbol);
