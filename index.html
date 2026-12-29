@@ -4128,14 +4128,14 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    <div class="regime-metrics">
     <label class="learning-metric">Kapital (kontovaluta)<input id="mvRiskEquity" type="number" min="0" step="any" placeholder="Ange kapital"></label>
     <label class="learning-metric">Risk per trade (%)<input id="mvRiskPct" type="number" min="0" max="2" step="0.05" placeholder="0–2 %"></label>
-    <label class="learning-metric">Max daglig förlust<input id="mvRiskDailyLimit" type="number" min="0" step="any" placeholder="Ange gräns"></label>
+    <label class="learning-metric">Max daglig förlust<input id="mvRiskGateDailyLimit" type="number" min="0" step="any" placeholder="Ange gräns"></label>
     <label class="learning-metric">Dagens förlust hittills<input id="mvRiskDailyLoss" type="number" min="0" step="any" placeholder="Ange belopp, 0 om ingen"></label>
     <label class="learning-metric">Max exponering (% kapital)<input id="mvRiskExposure" type="number" min="0" max="100" step="1" placeholder="1–100 %"></label>
    </div>
    <button id="mvRunUnifiedRisk" class="intel-button" type="button">Kör riskkontroll</button><div id="mvUnifiedRiskResult" class="intel-muted" aria-live="polite">Riskkontroll ej körd. Ange dina egna gränser.</div>`;
    host.appendChild(box);
    box.querySelector('#mvRunUnifiedRisk').addEventListener('click',()=>{
-     const config={equity:box.querySelector('#mvRiskEquity').value,riskPct:box.querySelector('#mvRiskPct').value,dailyLimit:box.querySelector('#mvRiskDailyLimit').value,dailyLoss:box.querySelector('#mvRiskDailyLoss').value,maxExposurePct:box.querySelector('#mvRiskExposure').value};
+     const config={equity:box.querySelector('#mvRiskEquity').value,riskPct:box.querySelector('#mvRiskPct').value,dailyLimit:box.querySelector('#mvRiskGateDailyLimit').value,dailyLoss:box.querySelector('#mvRiskDailyLoss').value,maxExposurePct:box.querySelector('#mvRiskExposure').value};
      const result=assess({bars:typeof candles!=='undefined'?candles:[],setup:typeof currentTradeSetup!=='undefined'?currentTradeSetup:null,config,killSwitch:!!window.mvKillSwitchActive});
      const out=box.querySelector('#mvUnifiedRiskResult');
      out.innerHTML=`<b>${result.decision}</b>${result.errors.length?'<ul>'+result.errors.map(x=>'<li>'+intelEsc(x)+'</li>').join('')+'</ul>':''}${result.size?`<div class="regime-metrics"><div class="learning-metric"><span>Föreslagen kvantitet</span><b>${result.size.qty.toFixed(6)}</b></div><div class="learning-metric"><span>Nominell exponering</span><b>${result.size.notional.toFixed(2)}</b></div><div class="learning-metric"><span>Beräknad risk</span><b>${result.size.actualRisk.toFixed(2)}</b></div><div class="learning-metric"><span>Risk/reward</span><b>${result.size.rr===null?'—':'1:'+result.size.rr.toFixed(2)}</b></div><div class="learning-metric"><span>Exponering</span><b>${result.size.exposurePct.toFixed(2)}%</b></div></div>`:''}<div class="intel-muted">Datakvalitet: ${result.quality.ok?'godkänd':'underkänd'} · ${result.warnings.length} varningar. Detta är en analyskontroll, inte en order eller garanti för fill/risk.</div>`;
@@ -4683,7 +4683,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 @media(max-width:390px){header .live{font-size:10px}.brand{font-size:18px!important}.workspace-tab{font-size:11px!important;padding:8px 10px!important}.chartbox,#priceChart{height:350px!important;min-height:350px!important}}
 </style>
 <!-- MarketView 12.1 · Horizon-aware strategy ranking and multi-market setup scanner -->
-<style id="mv-horizon-scanner">
+<style id="mv-horizon-scanner-styles">
 .mv-horizon-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
 .mv-horizon-tab{border:1px solid #35516f;border-radius:10px;padding:11px 8px;background:#0b1b2e;color:#b9cce0;font-weight:750;cursor:pointer;min-width:0}
 .mv-horizon-tab.active{border-color:#65d8c4;background:linear-gradient(135deg,rgba(23,105,103,.35),rgba(22,51,78,.8));color:#e8fffb}
@@ -4845,7 +4845,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 
-<style id="mv-quality-upgrade-v12">
+<style id="mv-quality-upgrade-v12-styles">
 :root{--mv-focus:#72dcff}
 button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,[tabindex="0"]:focus-visible{outline:2px solid var(--mv-focus)!important;outline-offset:3px!important}
 @media(max-width:760px){
@@ -4961,7 +4961,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,su
 </script>
 
 <!-- MarketView 12.0 · Context-aware news + technical trade planner -->
-<style id="mv-deep-analysis-v120">
+<style id="mv-deep-analysis-v120-styles">
 .mv-deep-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.mv-deep-card{min-width:0;padding:14px;border:1px solid #2b4563;border-radius:12px;background:linear-gradient(145deg,rgba(18,37,59,.96),rgba(9,20,35,.96))}.mv-deep-card h3{margin:0 0 9px;font-size:14px}.mv-deep-muted{font-size:11px;color:#9eb2ca;line-height:1.55}.mv-deep-stat{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #263a53;font-size:12px}.mv-deep-stat:last-child{border:0}.mv-deep-good{color:#75e5bc}.mv-deep-bad{color:#ff9eaa}.mv-deep-warn{color:#ffd18a}.mv-deep-news{padding:9px 0;border-bottom:1px solid #263a53}.mv-deep-news:last-child{border:0}.mv-deep-news a{color:#b8d7ff;text-decoration:none;font-size:12px;font-weight:650}.mv-deep-news p{margin:4px 0 0;color:#9eb2ca;font-size:10px;line-height:1.45}.mv-deep-score{font-size:25px;font-weight:850;letter-spacing:-.7px}.mv-deep-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}.mv-deep-plan>div{padding:9px;background:#0a1728;border:1px solid #2a405a;border-radius:8px;min-width:0}.mv-deep-plan small{display:block;color:#9eb2ca;font-size:10px}.mv-deep-plan b{display:block;margin-top:4px;font-size:12px;overflow-wrap:anywhere}@media(max-width:650px){.mv-deep-grid{grid-template-columns:1fr}.mv-deep-plan{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <script id="mv-deep-analysis-v120">
