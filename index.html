@@ -1973,7 +1973,10 @@ async function scanOne(item){
   }else if(region!=='crypto'&&!data.length){
    data=await fetchYahoo();provider='Yahoo Finance';quality=mvValidateCandles(data);
   }
-  if(data.length<660)throw new Error('För få datapunkter för 5m/15m/1h-kontroll ('+data.length+' candles; minst 660 krävs).'+(sourceErrors.length?' Källfel: '+sourceErrors.join(' | '):''));
+  // Re-apply after any provider fallback: fallback feeds may include an unfinished current bar too.
+  data=data.filter(bar=>{const time=Number(bar?.time),ct=Number(bar?.closeTime),values=[bar?.open,bar?.high,bar?.low,bar?.close].map(Number);return Number.isFinite(time)&&time>0&&values.every(v=>Number.isFinite(v)&&v>0)&&(Number.isFinite(ct)&&ct>0?ct<=Date.now()-1000:time*1000+300000<=Date.now()-1000);});
+  quality=mvValidateCandles(data);
+  if(data.length<660)throw new Error('För få stängda datapunkter för 5m/15m/1h-kontroll ('+data.length+' candles; minst 660 krävs).'+(sourceErrors.length?' Källfel: '+sourceErrors.join(' | '):''));
   if(!quality.ok)throw new Error('DATA_QUALITY_BLOCK · '+quality.errors.join('; '));
   const nowSec=Math.floor(Date.now()/1000),analysisBar=data[data.length-1];
   mvPaperCaptureBar(id,analysisBar);
@@ -2339,6 +2342,9 @@ async function scanHorizonOne(row,horizon){
    bars=await fetchYahoo();
    quality=mvValidateCandles(bars);
   }
+  // Re-check completion after fallback and before any daily indicator or walk-forward calculation.
+  bars=bars.filter(bar=>{const t=Number(bar?.time),ct=Number(bar?.closeTime);return Number.isFinite(t)&&t>0&&(Number.isFinite(ct)&&ct>0?ct<=Date.now()-1000:t+86400<=Math.floor(Date.now()/1000)-60);});
+  quality=mvValidateCandles(bars);
   if(!quality.ok)throw Error('Datakvalitet underkänd: '+quality.errors.join('; '));
   if(bars.length<minBars)throw Error('För lite historik: '+bars.length+' candles, minst '+minBars+' krävs för '+(horizon==='longterm'?'Long-term':'Swing')+'.');
   const result=horizonScore(bars,horizon);
