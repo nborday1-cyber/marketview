@@ -367,7 +367,7 @@ export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric,
 async function main() {
   console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
   const assetResults = [], researchMemory = [], walkForwardTrades = [];
-  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','ts_mom_30d_adx30'];
+  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','ts_mom_30d_adx30','vol_squeeze_q30','ts_mom_30d_adx22','ts_mom_30d_adx25'];
   for (const symbol of SYMBOLS) {
     try {
       const bars = await fetchHistory(symbol);
@@ -442,17 +442,23 @@ async function main() {
     });
   }
   const walkForwardWindowsUsed = walkForwardWindows(Math.min(...assetResults.map(x=>x.candles)));
-  const walkForwardCandidates = wfStrategies.map(strategy=>({
-    strategy,fixedParameters:true,
-    folds:walkForwardWindowsUsed.map((window,fold)=> {
+  const walkForwardCandidates = wfStrategies.map(strategy=>{
+    const folds=walkForwardWindowsUsed.map((window,fold)=> {
       const trades=walkForwardTrades.filter(t=>t.walkForwardStrategy===strategy&&t.walkForwardFold===fold+1);
       return {
         fold:fold+1,fromIndex:window.from,toIndex:window.to,
         diversified:portfolioMetric(trades,START_EQUITY,0.001,9,0.9),
         conservative:portfolioMetric(trades,START_EQUITY,0.0025,4,1)
       };
-    })
-  }));
+    });
+    const failures=[];
+    if(folds.length!==4)failures.push('four complete walk-forward folds not available');
+    if(folds.some(f=>f.diversified.trades<25))failures.push('fewer than 25 diversified trades in a fold');
+    if(folds.some(f=>f.diversified.profitFactor<1.05))failures.push('diversified fold PF below 1.05');
+    if(folds.some(f=>f.diversified.netUsd<=0))failures.push('negative diversified fold net P&L');
+    if(folds.some(f=>f.diversified.realizedMaxDrawdownPct>10))failures.push('diversified fold drawdown above 10%');
+    return {strategy,fixedParameters:true,status:failures.length?'not_qualified':'historical_walk_forward_candidate_only',failures,folds};
+  });
   const aggregateTrades = researchMemory.length;
   const output = {
     generatedAt: new Date().toISOString(), symbolsRequested: SYMBOLS, interval: INTERVAL, yearsRequested: YEARS,
