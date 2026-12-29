@@ -3657,10 +3657,16 @@ async function mvPaperConsiderUnlocked(candidates){
   const rank=x=>{const v=x.validation||{};return Number(x.priorityScore??x.score)*.35+Number(v.winRate||0)*.25+Math.min(3,Number(v.profitFactor)||0)*8+Math.min(1,Number(v.expectancyR)||0)*12-Math.max(0,Number(v.maxDrawdownR)||0)*1.5-Math.max(0,Number(x.dataAgeSec)||0)/120;};
   return rank(b)-rank(a);
  });
- window.mvPaperEntryDiagnostics={at:Date.now(),candidates:(candidates||[]).length,qualified:sorted.length,rejected,opened:0,topCandidates:sorted.slice(0,8).map(x=>({symbol:x.id,horizon:x.horizon||'daytrade',side:x.side,score:x.score,validationTrades:x.validation?.n,winRate:x.validation?.winRate,pf:x.validation?.profitFactor}))};
+ const scanCycle=window.mvPaperScanCycle||null;
+ const previousDiagnostics=scanCycle?(window.mvPaperEntryDiagnostics||{}):{};
+ const previousRejected=previousDiagnostics.rejected||{};
+ const aggregateRejected={};
+ for(const key of new Set([...Object.keys(previousRejected),...Object.keys(rejected)]))aggregateRejected[key]=(Number(previousRejected[key])||0)+(Number(rejected[key])||0);
+ const currentTop=sorted.slice(0,8).map(x=>({symbol:x.id,horizon:x.horizon||'daytrade',side:x.side,score:x.score,validationTrades:x.validation?.n,winRate:x.validation?.winRate,pf:x.validation?.profitFactor}));
+ window.mvPaperEntryDiagnostics={at:scanCycle?.startedAt||Date.now(),candidates:(Number(previousDiagnostics.candidates)||0)+(candidates||[]).length,qualified:(Number(previousDiagnostics.qualified)||0)+sorted.length,rejected:aggregateRejected,opened:Number(previousDiagnostics.opened)||0,topCandidates:[...(previousDiagnostics.topCandidates||[]),...currentTop].slice(0,8)};
  const newsChecks=await mvPaperNewsScreen(sorted);
  const newsById=new Map(newsChecks.map(({candidate,risk})=>[candidate.id+'|'+(candidate.horizon||'daytrade'),risk]));
- let changed=false,newTodayCount=0;const scanCycle=window.mvPaperScanCycle||null;const openedHorizons=scanCycle?.openedHorizons||new Set();
+ let changed=false,newTodayCount=0;const openedHorizons=scanCycle?.openedHorizons||new Set();
  for(const x of sorted){
   const horizon=x.horizon||'daytrade';if(openedHorizons.has(horizon))continue;
   if(newTodayCount>=3||Number(scanCycle?.openedCount||0)>=3)break; // Shared cap across all scanners in one manual scan cycle.
