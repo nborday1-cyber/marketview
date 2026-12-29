@@ -70,3 +70,12 @@ A separate daily cointegration-pairs experiment examined 36 pairs across the sam
 A newer 2026 published pairs study reports a more sophisticated cointegration/error-correction approach with out-of-sample median maximum drawdown of 15.29% and average annual Sharpe of 0.69 per pair; this is a research reference, not a promise that MarketView's simpler model should work. A separate 2025 copula-based study also documents how transaction costs can erase gross pair-trading returns in some variants.
 
 The live approval flag remains hard-coded false. Before any live consideration, MarketView needs a truly future forward-paper period, reliable executable quotes and fills, funding/borrow costs, mark-to-market portfolio drawdown, delisted-asset controls, venue reconciliation and operational kill-switch tests.
+
+
+## Walk-forward robustness findings
+
+The 60/20/20 split alone made `range_expansion_20x` look strong: under higher costs its diversified portfolio had training/validation/test PF 1.253/1.276/1.201, +$292.35 test net and 4.39% realized drawdown. However, four fixed-parameter sequential walk-forward windows after the initial 60% warmup exposed a regime failure: the third fold lost $81.62 with PF 0.894 under higher costs. The stricter `range_expansion_20x_v18` also lost $122.62 in that fold (PF 0.779). Both are rejected as robust live candidates despite passing the aggregate 60/20/20 gate.
+
+`ts_mom_30d_adx30` had positive diversified results in all four base-cost walk-forward folds (PF 1.041, 1.351, 1.176, 1.225), but the first higher-cost fold lost $37.25 (PF 0.973). Its higher-cost training PF was 0.973, below the 1.00 gate. It is not approved.
+
+The walk-forward screen has been expanded to six fixed-parameter candidates: the two range-expansion variants, 30-day momentum ADX 30, volatility squeeze q30, and 30-day momentum ADX 22/25. A fold must have at least 25 diversified trades, PF >=1.05, positive net P&L and realized drawdown <=10% to qualify as a historical walk-forward candidate. This is still not a live approval or a future paper test.
