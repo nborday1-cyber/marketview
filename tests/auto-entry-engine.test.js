@@ -112,3 +112,30 @@ test('emergency kill switch blocks new entries but never disables protective exi
   assert.ok(html.includes('if(mvPaperExitMonitorBusy)return; // Kill switch blocks new entries, never protective exits.'));
   assert.ok(html.includes('if(!s.auto||window.mvKillSwitchActive)return'));
 });
+
+test('company analysis compares daytrade, swing and long-term for the selected symbol', () => {
+  assert.ok(html.includes('mv-company-horizons-v126'));
+  assert.ok(html.includes('daytrade(companyRow)'));
+  assert.ok(html.includes("scanHorizonOne(companyRow,'swing')"));
+  assert.ok(html.includes("scanHorizonOne(companyRow,'longterm')"));
+  assert.ok(html.includes('Tradeförslag för'));
+});
+
+test('company daytrade requires closed 5m candles and sufficient out-of-sample history', () => {
+  assert.ok(html.includes("range=3mo&interval=5m&includePrePost=true"));
+  assert.ok(html.includes('bars.length<900'));
+  assert.ok(html.includes('runMarketWalkForward(bars,false)'));
+  assert.ok(html.includes('adaptive.plan.side===signal.side'));
+});
+
+test('company horizon comparison shows levels only for fully validated setups', () => {
+  assert.ok(html.includes('data.confirmed&&data.entry>0&&data.stop>0&&data.target>0'));
+  assert.ok(html.includes('Ingen godkänd trade just nu.'));
+  assert.ok(html.includes('Bästa godkända alternativ:'));
+});
+
+test('company horizon analysis runs after the full analysis button without changing auto-trading', () => {
+  assert.ok(html.includes("button?.addEventListener('click',()=>setTimeout(()=>run()"));
+  assert.ok(html.includes("scanHorizonOne(companyRow,'longterm')"));
+  assert.doesNotMatch(html.slice(html.indexOf('<script id="mv-company-horizons-v126">'),html.indexOf('</script>',html.indexOf('<script id="mv-company-horizons-v126">'))),/mvPaperOpen|mvPaperConsider|auto=true/);
+});
