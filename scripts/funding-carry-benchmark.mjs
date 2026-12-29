@@ -155,8 +155,8 @@ function portfolioMetric(trades,riskFraction=0.001,maxPositions=4,maxGross=0.9){
 }
 export {carrySignal,carryPnl,simulateCarry,metric,portfolioMetric,parseKlineCsv,parseFundingCsv,normalizeTimestamp,unzipCsv};
 async function main(){
-  const endDate=new Date();endDate.setUTCDate(1);endDate.setUTCHours(0,0,0,0);const end=endDate.getTime();
-  const start=new Date(end-YEARS*365.25*86400000),loaded=new Map();
+  const end=new Date();end.setUTCDate(1);end.setUTCHours(0,0,0,0);
+  const start=new Date(end.getTime()-YEARS*365.25*86400000),loaded=new Map();
   for(const symbol of SYMBOLS){try{loaded.set(symbol,await loadSymbol(symbol,start,end));console.log('loaded',symbol,loaded.get(symbol).spot.length,'bars',loaded.get(symbol).fundingRows.length,'funding payments');}catch(e){console.warn('skip',symbol,e.message);}}
   const variants=[
     {id:'carry_20bp',entry:0.0002,exit:0.00005,hold:21*3},
