@@ -9,7 +9,7 @@ const scripts = html.split('<script').slice(1).map(part => {
   const tag = part.slice(0, start);
   const source = start >= 0 && end > start ? part.slice(start + 1, end).trim() : '';
   return { tag, source };
-}).filter(x => x.source && !x.tag.includes('application/json'));
+}).filter(x => x.source && !x.tag.includes('application/json') && !x.tag.includes('src='));
 
 test('all inline JavaScript application scripts are syntactically valid', () => {
   assert.ok(scripts.length > 0, 'expected inline JavaScript scripts');
