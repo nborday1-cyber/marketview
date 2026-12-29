@@ -53,13 +53,13 @@ function normalizeTimestamp(value){
   const n=Number(value);return n>1e14?Math.floor(n/1000):n;
 }
 function parseKlineCsv(csv){
-  return csv.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+  return csv.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
     const row=line.split(',');if(!/^\\d+$/.test(row[0]||''))return null;
     return {time:normalizeTimestamp(row[0]),open:+row[1],high:+row[2],low:+row[3],close:+row[4],volume:+row[5]};
   }).filter(x=>x&&Number.isFinite(x.time)&&x.close>0);
 }
 function parseFundingCsv(csv){
-  return csv.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+  return csv.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
     const row=line.split(',');if(!/^\\d+$/.test(row[0]||''))return null;
     return {time:normalizeTimestamp(row[0]),intervalHours:Number(row[1]),rate:Number(row.at(-1))};
   }).filter(x=>x&&Number.isFinite(x.time)&&Number.isFinite(x.rate)).sort((a,b)=>a.time-b.time);
