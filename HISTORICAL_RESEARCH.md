@@ -90,3 +90,12 @@ At base costs (0.10% fee and 0.02% slippage per side; 0.48% total round-trip cos
 The initial funding API returned HTTP 451 from GitHub Actions, so the benchmark was moved to Binance Vision monthly ZIP archives for spot klines, perpetual klines and funding payments. CSV/ZIP parsing, timestamp normalization and funding alignment are unit-tested. The archive data run completed successfully; the negative funding strategy result is therefore not an empty-data artifact.
 
 The base-cost walk-forward folds found `ts_mom_30d_adx22` and `ts_mom_30d_adx25` as historical walk-forward candidates under the diversified model, but the high-cost folds disqualified both: ADX22 had a negative first fold, while ADX25's first and third fold PFs fell below the 1.05 threshold. The intermediate ADX27 threshold is being tested as a final narrow robustness check. None of these candidates is live-approved.
+
+
+## Cross-sectional momentum/reversal experiment
+
+A five-year daily panel of nine current Binance spot symbols produced 1,826 aligned days. Six equal-weight long/short ranking variants were tested with top-three longs, bottom-three shorts, 0.9x gross exposure, 7/14-day holds, next-day open fills, and full six-leg round-trip fees/slippage. No variant qualified.
+
+At base costs (0.24% round-trip on the gross book), 30-day reversal had test PF 1.681 and +$1,899.69, but training and validation PF were only 0.705 and 0.710. Seven-day reversal also had a positive final test but negative training/validation and 10.19% mark-to-market drawdown. Momentum variants lost money out of sample. Under higher costs (0.40% round-trip), 30-day reversal still had a positive test (+$1,059.16, PF 1.343) but training/validation PF were 0.630/0.596; 7-day reversal's test PF was 1.228 but it also failed earlier periods. These are regime-specific final-test reversals, not robust edges. The model also omits short borrow/funding costs and uses a current-universe panel with survivorship bias.
+
+The intermediate ADX27 30-day momentum variant had high-cost diversified training/validation/test PF 0.963/1.080/1.135, +$339.06 test net and 3.31% realized drawdown. It fails the training and validation gates, and its first high-cost walk-forward fold is negative. ADX26/28 are being added to the final narrow walk-forward comparison; no live approval is granted.
