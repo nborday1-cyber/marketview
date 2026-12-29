@@ -2949,7 +2949,7 @@ function renderIntelligence(){
   try{
    const resolved=readLearningJournal().filter(x=>x.status==='RESOLVED'&&Number.isFinite(Number(x.realizedPct)));
    const learning={resolvedTrades:resolved.length,winRate:resolved.length?resolved.filter(x=>Number(x.realizedPct)>0).length/resolved.length*100:null,averageReturnPct:resolved.length?resolved.reduce((a,x)=>a+Number(x.realizedPct),0)/resolved.length:null,localMemoryLimit:MV_BRAIN_MEMORY_LIMIT};
-   const response=await fetch('/api/ai/market-review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:selected[0],timeframe:range,bars:candles.slice(-120),source:document.getElementById('chartSubtitle')?.textContent||'not supplied',learning})});
+   const response=await fetch('/api/market/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ai-review',symbol:selected[0],timeframe:range,bars:candles.slice(-120),source:document.getElementById('chartSubtitle')?.textContent||'not supplied',learning})});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(data.error||'AI review failed');
    output.innerHTML='<div style="white-space:pre-wrap;line-height:1.55">'+intelEsc(data.review)+'</div><p class="intel-muted">Modell: '+intelEsc(data.model)+' · '+new Date(data.generatedAt).toLocaleString('sv-SE')+' · dataålder '+data.dataAgeSeconds+' sek. AI-kommentar, inte validerad trade-signal.</p>';
