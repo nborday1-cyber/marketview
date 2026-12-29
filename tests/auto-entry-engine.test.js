@@ -68,3 +68,20 @@ test('manual bot trade plan uses Adaptive Intelligence entry, stop and target', 
   assert.ok(html.includes('adaptiveAge<=timeframeSeconds*2'));
   assert.ok(html.includes('adaptiveQuality:adaptive.quality'));
 });
+
+test('intraday scanner requires per-symbol Adaptive Intelligence confirmation', () => {
+  assert.ok(html.includes('window.mvAnalyzeAdaptiveBars?.(data,\'5m\',id)'));
+  assert.ok(html.includes('adaptive.plan.side===signal.side'));
+  assert.ok(html.includes('!adaptiveConfirmed)return null'));
+});
+
+test('swing and long-term scanner require daily Adaptive Intelligence confirmation', () => {
+  assert.ok(html.includes('window.mvAnalyzeAdaptiveBars?.(bars,\'1d\',id)'));
+  assert.ok(html.includes('adaptive.plan.side===result.side'));
+  assert.ok(html.includes('validation.qualifies&&adaptiveConfirmed'));
+});
+
+test('paper auto-entry refuses candidates without matching adaptive approval', () => {
+  assert.ok(html.includes('x?.adaptive?.confirmed===true&&x.adaptive.side===x.side'));
+  assert.ok(html.includes('!adaptiveAllows||!x?.confirmed||v.qualifies!==true'));
+});
