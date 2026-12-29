@@ -1,6 +1,6 @@
 # MarketView 13 historical research harness
 
-This branch adds a reproducible five-year BTCUSDT hourly benchmark. It paginates Binance public klines, runs five independent rule-based strategy variants, uses next-candle-open entries, ATR stops/targets, conservative stop-first handling when both levels are touched in one OHLC candle, 1x exposure, 1% risk budget and explicit fee/slippage assumptions.
+This branch adds a reproducible five-year, multi-asset hourly benchmark (BTC, ETH, BNB, SOL, XRP, ADA, DOGE, LINK and LTC by default). It paginates Binance public klines for up to nine crypto pairs, runs five independent rule-based strategy variants per asset, uses next-candle-open entries, ATR stops/targets, conservative stop-first handling when both levels are touched in one OHLC candle, 1x exposure, 1% risk budget and explicit fee/slippage assumptions.
 
 ## Run
 `npm test`
@@ -13,3 +13,9 @@ The full-period result is descriptive. Strategy selection must use the 60% train
 
 ## Learning memory
 The app's current journal is browser-local (localStorage), capped at 5,000 records. It can remember resolved paper outcomes in that browser, but it is not cross-device or server-shared memory. A secure shared database requires a configured authenticated database and ownership checks; do not expose service-role keys through public endpoints.
+
+
+## Importing research trades into MarketView memory
+After the GitHub Actions run completes, download the `marketview-five-year-benchmark` artifact from the workflow run. In MarketView, open Intelligence → Learning Memory and use **Importera historiska trades till AI-minnet** to import the JSON file. The browser stores up to 5,000 journal records and deduplicates by symbol, strategy, side and entry time. Imported rows are tagged `backtest_research` and `verified:false`; they are historical simulations, not broker fills. The existing learning recall can use these outcomes as research evidence, but they must not independently authorize trades.
+
+The app's current memory is still browser-local. It persists across reloads in the same browser profile but is not synchronized across devices. Cross-device memory requires a properly authenticated durable database.
