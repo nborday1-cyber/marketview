@@ -2019,7 +2019,7 @@ async function runScanner(){
    batch.forEach(x=>{if(x?.scanError)scannerFailures++;else if(x)found.push(x);});
    statusEl.textContent=`Skannat ${Math.min(i+5,scannerUniverse.length)}/${scannerUniverse.length} instrument · ${found.length} kandidater`;
   }
-  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority'));captureScannerIdeas();await mvPaperMonitorOpenPositions();mvPaperProcess();mvPaperConsider(found.concat(stockScannerHits||[]));mvAlarmCheck();
+  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority'));captureScannerIdeas();await mvPaperMonitorOpenPositions();mvPaperProcess();await mvPaperConsider(found.concat(stockScannerHits||[]));mvAlarmCheck();
   if(!scannerHits.length){
    grid.innerHTML=`<div class="scan-empty">Inga setups klarade nuvarande filter. ${scannerFailures?`Datafel: ${scannerFailures}/${scannerUniverse.length}.`:'Det kan vara helt rätt att avvakta när marknaden saknar tydligt momentum.'}<details style="margin-top:12px"><summary style="cursor:pointer;color:#a9c5e7">Visa datakällor/fel</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#ffb1b8;margin-top:8px">${scannerErrorSamples.slice(0,12).join('\\n').replace(/</g,'&lt;')}</pre></details></div>`;
   }else{
@@ -2076,7 +2076,7 @@ async function runStockScanner(){
    if(statusEl)statusEl.textContent='Skannat '+Math.min(i+2,stockScannerUniverse.length)+'/'+stockScannerUniverse.length+' bolag · '+found.length+' kvalificerade kandidater';
   }
   stockScannerHits=found.sort((a,b)=>mvCompareScanner(a,b,'priority'));
-  captureScannerIdeas(stockScannerHits);mvPaperProcess();mvPaperConsider((scannerHits||[]).concat(stockScannerHits));renderDynamicIdeas();
+  captureScannerIdeas(stockScannerHits);mvPaperProcess();await mvPaperConsider((scannerHits||[]).concat(stockScannerHits));renderDynamicIdeas();
   stockScannerLastRun=Date.now();
   if(statusEl)statusEl.textContent='Klart · '+stockScannerHits.length+' kandidater · '+stockScannerFailures+' datafel · 5m/15m/1h · endast aktier';
  }catch(e){if(statusEl)statusEl.textContent='Aktieskanningen avbröts: '+String(e.message||e);}
@@ -2390,7 +2390,7 @@ async function runHorizonScans(){
    horizonScanDiagnostics[horizon]=failed;
   }
   mvPaperProcess();
-  mvPaperConsider(autoCandidates);
+  await mvPaperConsider(autoCandidates);
   if(statusEl)statusEl.textContent=`Klart · ${horizonResults.swing.length} swing · ${horizonResults.longterm.length} long-term · ${autoCandidates.length} OOS-godkända kandidater · ${horizonScanDiagnostics.swing.length+horizonScanDiagnostics.longterm.length} datafel`;
   renderHorizonCards();
  }catch(e){if(statusEl)statusEl.textContent='Analysen avbröts: '+e.message;}
@@ -3243,7 +3243,38 @@ async function mvPaperMonitorOpenPositions(){
  finally{mvPaperExitMonitorBusy=false;}
 }
 
-function mvPaperConsider(candidates){
+// Live-news risk gate for automatic paper entries. Cached briefly to avoid hammering Yahoo.
+const MV_NEWS_CACHE=window.mvNewsRiskCache||(window.mvNewsRiskCache=new Map());
+async function mvGetNewsRisk(candidate){
+ const symbol=String(candidate?.id||'').trim();
+ if(!symbol)return {ok:false,reason:'Instrument saknar symbol för nyhetskontroll.'};
+ const cached=MV_NEWS_CACHE.get(symbol);
+ if(cached&&Date.now()-cached.checkedAt<120000)return cached.result;
+ try{
+  const response=await fetch('/api/yahoo/news?symbol='+encodeURIComponent(symbol),{cache:'no-store',headers:{'Accept':'application/json'}});
+  const payload=await response.json();
+  if(!response.ok||!Array.isArray(payload.news))throw new Error(payload.error||'Ogiltigt nyhetssvar');
+  const now=Date.now(),maxAge=36*60*60*1000;
+  const raw=payload.news.filter(n=>n&&n.title);
+  const timed=raw.map(n=>({...n,publishedMs:Number(n.providerPublishTime)*1000})).filter(n=>Number.isFinite(n.publishedMs)&&n.publishedMs>0&&n.publishedMs<=now+5*60*1000&&now-n.publishedMs<=maxAge);
+  if(raw.length&&timed.length===0)throw new Error('Nyhetsrubrikerna saknar verifierbar färsk publiceringstid');
+  const negative=/(bankrupt|bankruptcy|insolv|default|fraud|sec investigation|criminal probe|lawsuit|class action|recall|hack(ed|ing)?|data breach|downgrad|cuts guidance|miss(es|ed)? estimates|profit warning|regulatory action|konkurs|bedrageri|bedrägeri|utredning|stämning|åtal|återkallelse|hackad|sänker prognos|vinstvarning|myndighetsingripande)/i;
+  const positive=/(acquisition|merger|buyout|takeover|upgrade|raises guidance|beats estimates|record profit|approval|approved|contract win|förvärv|fusion|uppköp|höjer prognos|överträffar förväntningarna|rekordvinst|godkännande|nytt avtal)/i;
+  const conflicts=timed.filter(n=>candidate.side==='LONG'?negative.test(n.title):positive.test(n.title));
+  const result={ok:true,blocked:conflicts.length>0,reason:conflicts.length?'Motverkande färsk nyhet: '+conflicts.slice(0,2).map(n=>n.title).join(' | '):timed.length?'Inga tydliga motverkande rubriker bland '+timed.length+' färska rubriker.':'Inga färska rubriker returnerades.',count:timed.length,checkedAt:now,headlines:timed.slice(0,5).map(n=>({title:n.title,publisher:n.publisher,publishedAt:n.providerPublishTime,link:n.link}))};
+  MV_NEWS_CACHE.set(symbol,{checkedAt:now,result});return result;
+ }catch(error){
+  const result={ok:false,blocked:true,reason:'Nyhetskontroll misslyckades – automatisk trade spärrad: '+String(error.message||error)};
+  MV_NEWS_CACHE.set(symbol,{checkedAt:Date.now(),result});return result;
+ }
+}
+async function mvPaperNewsScreen(candidates){
+ const eligible=(candidates||[]).slice(0,12);
+ const checks=await Promise.all(eligible.map(async x=>({candidate:x,risk:await mvGetNewsRisk(x)})));
+ return checks;
+}
+
+async function mvPaperConsider(candidates){
  const s=mvPaperRead();if(!s.auto||window.mvKillSwitchActive)return;
  const today=mvPaperLocalDate();
  const open=s.trades.filter(t=>t.status==='OPEN'||t.status==='PENDING');
@@ -3281,8 +3312,12 @@ function mvPaperConsider(candidates){
    Number(x.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x.dataTimestamp||0)))<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=2&&
    (x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
  }).sort((a,b)=>(Number(b.priorityScore??b.score)||0)-(Number(a.priorityScore??a.score)||0));
+ const newsChecks=await mvPaperNewsScreen(sorted);
+ const newsById=new Map(newsChecks.map(({candidate,risk})=>[candidate.id+'|'+(candidate.horizon||'daytrade'),risk]));
  let changed=false,newTodayCount=0;
  for(const x of sorted){
+  const newsRisk=newsById.get(x.id+'|'+(x.horizon||'daytrade'));
+  if(!newsRisk||!newsRisk.ok||newsRisk.blocked)continue;
   if(open.length>=riskCfg.maxOpen||todayTrades.length+newTodayCount>=riskCfg.maxTradesPerDay)break;
   // Never hold opposite or duplicate ideas in the same instrument across horizons.
   if(open.some(t=>t.symbol===x.id))continue;
@@ -3303,7 +3338,7 @@ function mvPaperConsider(candidates){
   const target=side==='LONG'?Math.max(Number(x.target),fill+risk*2):Math.min(Number(x.target),fill-risk*2);
   const strategy=horizon==='swing'?'Swing · daglig trend/ATR + OOS':'Daytrade · 5m trend pullback + 15m/1h';
   const trade={id:'auto-'+x.id+'-'+horizon+'-'+(x.dataTimestamp||Date.now())+'-'+side,symbol:x.id,name:x.name,side,entry:fill,stop,target,riskAmount,rr:Math.abs(target-fill)/risk,status:'OPEN',createdAt:new Date().toISOString(),filledAt:new Date().toISOString(),fillPrice:fill,createdBarTime:Number(x.dataTimestamp)||Math.floor(Date.now()/1000),entryBarTime:Number(x.dataTimestamp)||Math.floor(Date.now()/1000),lastBarTime:Number(x.dataTimestamp)||0,strategy,horizon,snapshotKey,score:x.score,validation:{n:x.validation.n,winRate:x.validation.winRate,profitFactor:x.validation.profitFactor,expectancyR:x.validation.expectancyR}};
-  trade.assetClass=x.region||x.market||'market';s.trades.unshift(trade);open.push(trade);openRisk+=riskAmount;newTodayCount++;changed=true;
+  trade.assetClass=x.region||x.market||'market';trade.newsCheck={status:'CLEAR',checkedAt:newsRisk.checkedAt,headlineCount:newsRisk.count,reason:newsRisk.reason,headlines:newsRisk.headlines||[]};s.trades.unshift(trade);open.push(trade);openRisk+=riskAmount;newTodayCount++;changed=true;
  }
  if(changed){mvPaperWrite(s);mvPaperRender();}
 }
