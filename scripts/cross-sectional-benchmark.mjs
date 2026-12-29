@@ -57,7 +57,7 @@ function simulateSplit(barsBySymbol,symbols,from,to,variant,fee=FEE,slippage=SLI
     if(!pnl){skipped++;continue;}
     const entryCost=equity*GROSS*(fee+slippage);
     let adverse=0;
-    for(let j=entryIndex;j<=exitIndex;j++){
+    for(let j=entryIndex;j<exitIndex;j++){
       let mark=0;
       for(const position of positions){
         const bars=barsBySymbol.get(position.symbol),entry=bars[entryIndex].open,close=bars[j].close;
