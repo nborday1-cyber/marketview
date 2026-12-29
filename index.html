@@ -3276,7 +3276,7 @@ function mvDirectionBuildPanel(){
 }
 
 const MV_PAPER_KEY='mv_auto_paper_account_v1';
-const MV_PAPER_SCHEMA_VERSION=2;
+const MV_PAPER_SCHEMA_VERSION=3;
 const MV_PAPER_START=10000;
 const MV_AUTO_RISK_KEY='mv_auto_risk_config_v1';
 function mvAutoRiskConfig(){
@@ -3287,8 +3287,8 @@ function mvAutoRiskConfig(){
 function mvAutoRiskSave(patch){const x={...mvAutoRiskConfig(),...patch};localStorage.setItem(MV_AUTO_RISK_KEY,JSON.stringify(x));return x;}
 let mvPaperSnapshots=Object.create(null),mvPaperLastCandidates=[];
 function mvPaperRead(){
- try{const x=JSON.parse(localStorage.getItem(MV_PAPER_KEY)||'null');if(x&&Number.isFinite(x.balance)&&Array.isArray(x.trades)){if(Number(x.schemaVersion||1)<MV_PAPER_SCHEMA_VERSION){x.auto=false;x.autoPauseReason='Säkerhetsuppdatering installerad – kontrollera öppna positioner och återaktivera paper-auto manuellt.';}x.schemaVersion=MV_PAPER_SCHEMA_VERSION;x.trades=x.trades.filter(t=>t&&typeof t==='object'&&['OPEN','PENDING','CLOSED','CANCELLED'].includes(t.status)).slice(0,2000);if(!x.lastProcessed||typeof x.lastProcessed!=='object')x.lastProcessed={};return x;}}catch(e){}
- return {schemaVersion:MV_PAPER_SCHEMA_VERSION,balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:false,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};
+ try{const x=JSON.parse(localStorage.getItem(MV_PAPER_KEY)||'null');if(x&&Number.isFinite(x.balance)&&Array.isArray(x.trades)){if(Number(x.schemaVersion||1)<MV_PAPER_SCHEMA_VERSION){x.auto=x.auto!==false;x.autoPauseReason=x.autoPauseReason||'';}x.schemaVersion=MV_PAPER_SCHEMA_VERSION;x.trades=x.trades.filter(t=>t&&typeof t==='object'&&['OPEN','PENDING','CLOSED','CANCELLED'].includes(t.status)).slice(0,2000);if(!x.lastProcessed||typeof x.lastProcessed!=='object')x.lastProcessed={};return x;}}catch(e){}
+ return {schemaVersion:MV_PAPER_SCHEMA_VERSION,balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:true,autoPauseReason:'',trades:[],lastProcessed:{},createdAt:new Date().toISOString()};
 }
 function mvPaperWrite(s){try{s.schemaVersion=MV_PAPER_SCHEMA_VERSION;if(Array.isArray(s.trades)&&s.trades.length>2000)s.trades=s.trades.slice(0,2000);localStorage.setItem(MV_PAPER_KEY,JSON.stringify(s));}catch(e){console.warn('Paper account could not be saved',e);}}
 function mvPaperLocalDate(value=new Date()){const d=value instanceof Date?value:new Date(value);return Number.isFinite(d.getTime())?[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'';}
@@ -3564,7 +3564,7 @@ async function mvPaperConsiderUnlocked(candidates){
  const dayStart=Math.max(1,Number(s.dailyStartEquity)||Number(s.startingBalance)||MV_PAPER_START);
  const riskCfg=mvAutoRiskConfig();
  if(equity-dayStart<=-(dayStart*riskCfg.dailyLossPct/100)){
-  s.dailyStopDate=today;s.auto=false;s.autoPauseReason='Dagsförlustgräns '+riskCfg.dailyLossPct+'% nådd – automatiken pausad till manuell återstart.';
+  s.dailyStopDate=today;s.autoPauseReason='Nya entries blockerade resten av dagen: dagsförlustgräns '+riskCfg.dailyLossPct+'% nådd. Autotrading är fortsatt aktiverad och återupptar bevakningen nästa handelsdag.';
   for(const t of open)if(t.status==='PENDING'){t.status='CANCELLED';t.exitReason='Dagsstopp −'+riskCfg.dailyLossPct+'% aktiverat';}
   mvPaperWrite(s);mvPaperRender();return;
  }
@@ -3573,7 +3573,7 @@ async function mvPaperConsiderUnlocked(candidates){
  // auto-entry for the session; it does not pretend to liquidate open positions.
  const closedForStreak=s.trades.filter(t=>t.status==='CLOSED').slice().sort((a,b)=>new Date(b.closedAt||b.closedAtMs||b.createdAt||0).getTime()-new Date(a.closedAt||a.closedAtMs||a.createdAt||0).getTime());
  let lossStreak=0;for(const trade of closedForStreak){const pnl=Number(trade.pnl??trade.rMultiple??0);if(pnl<0)lossStreak++;else break;}
- if(lossStreak>=riskCfg.lossStreak){s.auto=false;s.autoPauseReason='Förlustsvit '+lossStreak+' – automatiken pausad för manuell granskning.';mvPaperWrite(s);mvPaperRender();return;}
+ if(lossStreak>=riskCfg.lossStreak){s.autoPauseReason='Nya entries blockerade efter '+lossStreak+' förlusttrades i rad. Autotrading förblir aktiverad; bevakningen fortsätter och nya entries kräver att spärren inte längre gäller.';mvPaperWrite(s);mvPaperRender();return;}
  const todayTrades=s.trades.filter(t=>mvPaperLocalDate(t.createdAt)===today&&t.status!=='CANCELLED');
  if(todayTrades.length>=riskCfg.maxTradesPerDay||open.length>=riskCfg.maxOpen)return;
  let openRisk=open.reduce((n,t)=>n+Math.max(0,Number(t.riskAmount)||0),0);
