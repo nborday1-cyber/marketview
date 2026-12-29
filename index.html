@@ -5310,7 +5310,8 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   const regimeName=regime?.name||'Okänt marknadsläge';
   return {lead:(up?'Helhetsbilden lutar försiktigt uppåt.':'Helhetsbilden lutar försiktigt nedåt.')+' '+(regimeName.includes('Sidledes')?'Marknaden går samtidigt sidledes, så falska signaler är en risk.':'Marknadsläget: '+regimeName+'.'),items:[['Trend',trend+' '+strength],['Momentum (RSI)',momentum+' RSI är '+rsi.toFixed(0)+' av 100.'],['Prisstruktur',structure],['Risk / svängningar',volatility+' ATR/Pris: '+vol.toFixed(2)+'%.'],['Trendriktning', 'EMA 20: '+(up?'över':'under')+' EMA 50. Lutning: '+slope.toFixed(2)+'%.']]};
  }
- const originalRender=renderTradingIntelligence;
+ const originalRender=typeof renderTradingIntelligence==='function'?renderTradingIntelligence:null;
+ if(!originalRender)return; // This enhancement runs only when the base intelligence engine is exposed in this script scope.
  renderTradingIntelligence=function(){
   originalRender();
   const host=document.getElementById('engineOutput');if(!host)return;
