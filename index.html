@@ -3155,8 +3155,8 @@ const MV_PAPER_SCHEMA_VERSION=2;
 const MV_PAPER_START=10000;
 const MV_AUTO_RISK_KEY='mv_auto_risk_config_v1';
 function mvAutoRiskConfig(){
- const d={dailyLossPct:2,maxOpen:5,lossStreak:3,portfolioRiskPct:2,maxTradesPerDay:5,perTradeRiskPct:.5};
- const bounds={dailyLossPct:[.5,5],maxOpen:[1,10],lossStreak:[2,8],portfolioRiskPct:[.5,5],maxTradesPerDay:[1,10],perTradeRiskPct:[.1,1]};
+ const d={dailyLossPct:3,maxOpen:8,lossStreak:4,portfolioRiskPct:3, maxTradesPerDay:10,perTradeRiskPct:.75};
+ const bounds={dailyLossPct:[.5,5],maxOpen:[1,10],lossStreak:[2,8],portfolioRiskPct:[.5,5],maxTradesPerDay:[1,20],perTradeRiskPct:[.1,2]};
  try{const x=JSON.parse(localStorage.getItem(MV_AUTO_RISK_KEY)||'{}'),out={...d};for(const k of Object.keys(d)){const v=Number(x[k]);out[k]=Math.min(bounds[k][1],Math.max(bounds[k][0],Number.isFinite(v)?v:d[k]));}return out;}catch{return d;}
 }
 function mvAutoRiskSave(patch){const x={...mvAutoRiskConfig(),...patch};localStorage.setItem(MV_AUTO_RISK_KEY,JSON.stringify(x));return x;}
@@ -3182,7 +3182,7 @@ function mvPaperRender(){
  '<div><small>Avslutade · träff</small><b>'+closed.length+' · '+(closed.length?(wins/closed.length*100).toFixed(1)+'%':'—')+'</b></div>'+
  '</div>'+
  '<div class="mv-paper-controls"><button id="mvPaperToggle" type="button" class="mv-paper-toggle '+(s.auto?'is-on':'is-off')+'" aria-pressed="'+String(!!s.auto)+'">'+(s.auto?'● AUTO TRADING PÅ':'○ AUTO TRADING AV')+'</button><span>Risk '+riskCfg.perTradeRiskPct+'% / trade · max '+riskCfg.maxOpen+' positioner · max '+riskCfg.portfolioRiskPct+'% total risk · max '+riskCfg.maxTradesPerDay+' nya/dag · dagsstopp −'+riskCfg.dailyLossPct+'%</span><button id="mvPaperReset" type="button">Återställ demo</button></div>'+
- '<div class="mv-paper-foot">Endast simulering. Nya trades öppnas automatiskt till simulerat marknadspris när signalen klarar minst 82/100, minst 58% historisk OOS-träff, PF ≥1,5, expectancy ≥0,25R och minst 35 testade trades. Riskbeloppet är en USD-baserad demo-riskenhet; instrumentets pris visas i sin egen noteringsvaluta. Daytrade hanteras på 5m-candles; swing och long-term hanteras på dagliga candles med separata innehavstider.</div>'+
+ '<div class="mv-paper-foot">Endast simulering. Nya paper-trades öppnas när signalen klarar minst 72/100, minst 52% historisk OOS-träff, PF ≥1,2, expectancy ≥0,10R och minst 30 testade trades. Lägre tröskel ger fler möjligheter men också fler svaga signaler. Riskbeloppet är en USD-baserad demo-riskenhet; instrumentets pris visas i sin egen noteringsvaluta. Daytrade hanteras på 5m-candles; swing och long-term hanteras på dagliga candles med separata innehavstider.</div>'+
  '<div class="mv-paper-list">'+(s.trades.length?s.trades.slice(0,12).map(t=>'<div class="mv-paper-row"><div><b>'+mvPaperEsc(t.symbol)+' · '+t.side+' · '+(t.status==='PENDING'?'VÄNTAR PÅ ENTRY':t.status==='OPEN'?'ÖPPEN':'STÄNGD')+'</b><small>'+new Date(t.createdAt).toLocaleString('sv-SE')+' · '+mvPaperEsc(t.strategy||'Trend pullback')+'</small></div><div class="mv-paper-levels"><span>Entry '+mvPaperEsc(Number(t.entry).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>SL '+mvPaperEsc(Number(t.stop).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>TP '+mvPaperEsc(Number(t.target).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span></div><div class="mv-paper-result" style="color:'+(t.status==='CLOSED'?(t.pnl>=0?'#75e4bd':'#ff9eaa'):'#a9c5e7')+'">'+(t.status==='CLOSED'?(t.pnl>=0?'+':'')+mvPaperMoney(t.pnl)+' · '+(t.rMultiple>=0?'+':'')+t.rMultiple.toFixed(2)+'R':t.status==='OPEN'?'Risk '+mvPaperMoney(t.riskAmount):'Risk '+mvPaperMoney(t.riskAmount))+'</div></div>').join(''):'<div class="scan-empty">Inga paper trades ännu. När botten hittar en stark, OOS-validerad setup öppnar den automatiskt en simulerad position med demo-saldot.</div>')+'</div>';
  const riskPanel=document.createElement('section');riskPanel.className='mv-risk-guard';riskPanel.id='mvAutoRiskPanel';
  riskPanel.innerHTML='<h4>Auto Trading · riskgränser</h4><p>Skydden gäller endast den lokala paper-simuleringen. Öppna positioner stängs inte automatiskt av en pausad bot.</p><div class="mv-risk-guard-grid">'+
@@ -3442,9 +3442,9 @@ async function mvPaperConsiderUnlocked(candidates){
   const v=x?.validation||{},n=Number(v.n)||0,wr=Number(v.winRate),pf=Number(v.profitFactor),exp=Number(v.expectancyR),dd=Number(v.maxDrawdownR);
   const entry=Number(x?.entry),stop=Number(x?.stop),target=Number(x?.target),rr=Number(x?.rr)||Math.abs(target-entry)/Math.abs(entry-stop);
   return !!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&
-   Number(x.score)>=82&&n>=35&&Number.isFinite(wr)&&wr>=58&&Number.isFinite(pf)&&pf>=1.5&&
-   Number.isFinite(exp)&&exp>=.25&&Number.isFinite(dd)&&dd<=6&&
-   Number(x.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x.dataTimestamp||0)))<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=2&&
+   Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&
+   Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&
+   Number(x.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x.dataTimestamp||0)))<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&
    (x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
  }).sort((a,b)=>(Number(b.priorityScore??b.score)||0)-(Number(a.priorityScore??a.score)||0));
  const newsChecks=await mvPaperNewsScreen(sorted);
