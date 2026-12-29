@@ -79,3 +79,14 @@ The 60/20/20 split alone made `range_expansion_20x` look strong: under higher co
 `ts_mom_30d_adx30` had positive diversified results in all four base-cost walk-forward folds (PF 1.041, 1.351, 1.176, 1.225), but the first higher-cost fold lost $37.25 (PF 0.973). Its higher-cost training PF was 0.973, below the 1.00 gate. It is not approved.
 
 The walk-forward screen has been expanded to six fixed-parameter candidates: the two range-expansion variants, 30-day momentum ADX 30, volatility squeeze q30, and 30-day momentum ADX 22/25. A fold must have at least 25 diversified trades, PF >=1.05, positive net P&L and realized drawdown <=10% to qualify as a historical walk-forward candidate. This is still not a live approval or a future paper test.
+
+
+## Funding carry experiment
+
+The separate five-year 8h spot/perpetual funding carry benchmark successfully loaded nine Binance symbols from the public archive. It tested six entry/exit thresholds and holding windows with two-leg fees and slippage, a 1% ex-ante basis stop, and shared-account sizing. It was rejected.
+
+At base costs (0.10% fee and 0.02% slippage per side; 0.48% total round-trip cost on the two-leg book), the lower-threshold variants generated trades but lost heavily in the final test: the 0.5bp/90-day variant had 236 test trades, PF 0.006 and -$661.60; the 0.8bp/90-day variant had 150 trades, PF 0.009 and -$415.80; the 1bp/60-day variant had 87 trades and -$228.12. At higher costs (0.15% fee and 0.05% slippage per side; 0.80% round-trip), the same variants lost -$936.13, -$597.55 and -$338.68 respectively. Higher thresholds produced too few test trades to assess. No funding carry variant qualified.
+
+The initial funding API returned HTTP 451 from GitHub Actions, so the benchmark was moved to Binance Vision monthly ZIP archives for spot klines, perpetual klines and funding payments. CSV/ZIP parsing, timestamp normalization and funding alignment are unit-tested. The archive data run completed successfully; the negative funding strategy result is therefore not an empty-data artifact.
+
+The base-cost walk-forward folds found `ts_mom_30d_adx22` and `ts_mom_30d_adx25` as historical walk-forward candidates under the diversified model, but the high-cost folds disqualified both: ADX22 had a negative first fold, while ADX25's first and third fold PFs fell below the 1.05 threshold. The intermediate ADX27 threshold is being tested as a final narrow robustness check. None of these candidates is live-approved.
