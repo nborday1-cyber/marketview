@@ -114,6 +114,9 @@ function signalAt(bars, x, i, id) {
     case 'ts_mom_30d': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 18 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 18 ? -1 : 0;
     case 'ts_mom_30d_adx22': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 22 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 22 ? -1 : 0;
     case 'ts_mom_30d_adx25': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 25 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 25 ? -1 : 0;
+    case 'ts_mom_30d_adx26': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 26 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 26 ? -1 : 0;
+    case 'ts_mom_30d_adx27': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 27 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 27 ? -1 : 0;
+    case 'ts_mom_30d_adx28': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 28 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 28 ? -1 : 0;
     case 'ts_mom_30d_adx30': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 30 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 30 ? -1 : 0;
     case 'ts_mom_30d_adx35': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 35 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 35 ? -1 : 0;
     case 'ts_mom_30d_adx40': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 40 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 40 ? -1 : 0;
@@ -275,7 +278,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   const x = indicators(bars), trades = [];
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
-  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','ctrend_factor'].includes(id);
+  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','ctrend_factor'].includes(id);
   const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','liquidity_sweep_reversal','failed_breakout_reversal','anchor_low_reversal'].includes(id);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
@@ -367,13 +370,13 @@ export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric,
 async function main() {
   console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
   const assetResults = [], researchMemory = [], walkForwardTrades = [];
-  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','ts_mom_30d_adx30','vol_squeeze_q30','ts_mom_30d_adx22','ts_mom_30d_adx25'];
+  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','ts_mom_30d_adx30','vol_squeeze_q30','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx27'];
   for (const symbol of SYMBOLS) {
     try {
       const bars = await fetchHistory(symbol);
       if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','liquidity_sweep_reversal','failed_breakout_reversal','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','ctrend_factor','anchor_low_reversal'];
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','liquidity_sweep_reversal','failed_breakout_reversal','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','ctrend_factor','anchor_low_reversal'];
       const wfWindows = walkForwardWindows(bars.length);
       for (const wfStrategy of wfStrategies) {
         for (let fold=0;fold<wfWindows.length;fold++) {
