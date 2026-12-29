@@ -4350,7 +4350,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  let active='day',lastResults=[];
  const strategy=id=>MV_STRATEGIES.find(x=>x.id===id);
  function mount(){
-  const host=document.getElementById('strategyLibraryOutput');if(!host||host.dataset.mvHorizonMounted)return;
+  const host=document.getElementById('strategyLibraryOutput');if(!host||host.querySelector('.mv-horizon-tabs'))return;
   host.dataset.mvHorizonMounted='1';
   host.innerHTML='<div class="mv-horizon-tabs" role="tablist">'+Object.entries(HORIZONS).map(([k,v])=>'<button type="button" class="mv-horizon-tab '+(k===active?'active':'')+'" data-horizon="'+k+'">'+v.label+'</button>').join('')+'</div><p id="mvHorizonDescription" class="intel-muted"></p><div class="mv-scan-toolbar"><button type="button" class="mv-scan-button" id="mvRunHorizonScan">⌕ Sök trades på marknaden</button><span class="intel-muted" id="mvHorizonStatus">Tryck för att skanna '+universe.length+' likvida instrument.</span></div><div id="mvHorizonResults" class="mv-scan-empty">Välj Daytrades, Swingtrades eller Long-term och starta skanningen. Endast instrument med giltig data och aktiv strategisignal visas.</div><h4 style="margin:18px 0 8px">Strategier för valt läge</h4><div class="intel-controls"><label>Sortera strategier <select id="mvHorizonSort"><option value="quality">Historisk kvalitet (PF)</option><option value="win">Träffandel</option><option value="expectancy">Förväntan (R)</option><option value="name">Namn</option></select></label></div><div id="mvHorizonStrategyRows"></div>';
   host.querySelectorAll('[data-horizon]').forEach(b=>b.addEventListener('click',()=>selectHorizon(b.dataset.horizon)));
@@ -4395,7 +4395,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   host.innerHTML=rows.slice(0,20).map(x=>{const side=x.sig.side>0?'LONG':'SHORT',cls=x.sig.side>0?'long':'short',s=x.sig;return '<article class="mv-scan-result"><div><b>'+esc(x.row[0])+' · '+esc(x.row[1])+'</b><small>'+esc(x.st.name)+' · '+x.bars+' candles · '+new Date(x.time*1000).toLocaleString('sv-SE')+'</small><div class="mv-scan-levels"><span>Pris: '+fmt(x.price)+'</span><span>Stop: '+fmt(s.stop)+'</span><span>Mål: '+fmt(s.target)+'</span><span>R:R '+fmt(s.rr)+'</span></div><small>Backtest på samma instrument/graf: n='+x.bt.n+' · win '+(x.bt.win==null?'—':fmt(x.bt.win)+'%')+' · PF '+(x.bt.pf==null?'—':fmt(x.bt.pf))+' · expectancy '+(x.bt.expectancy==null?'—':fmt(x.bt.expectancy)+'R')+'. '+(x.bt.n<12?'Litet historiskt urval.':'Historiska siffror är inte en prognos.')+'</small></div><b class="mv-scan-side '+cls+'">'+side+'</b></article>';}).join('');
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
- const mo=new MutationObserver(()=>{const h=document.getElementById('strategyLibraryOutput');if(h&&!h.dataset.mvHorizonMounted)mount();});mo.observe(document.body,{childList:true,subtree:true});
+ const mo=new MutationObserver(()=>{const h=document.getElementById('strategyLibraryOutput');if(h&&!h.querySelector('.mv-horizon-tabs'))mount();});mo.observe(document.body,{childList:true,subtree:true});
 })();
 </script>
 
