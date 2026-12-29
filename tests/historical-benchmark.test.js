@@ -195,3 +195,12 @@ test('Binance Vision ZIP parser extracts the CSV payload', () => {
   eocd.writeUInt32LE(central.length,12);eocd.writeUInt32LE(local.length,16);
   assert.equal(unzipCsv(Buffer.concat([local,central,eocd])),csv.toString());
 });
+
+test('intermediate ADX27 momentum variant detects a confirmed strong trend', () => {
+  const bars=Array.from({length:700},(_,i)=>{
+    const close=50+i*0.25;
+    return {time:i*14400000,open:close-0.05,high:close+0.5,low:close-0.5,close,volume:1200};
+  });
+  const x=indicators(bars);
+  assert.equal(signalAt(bars,x,650,'ts_mom_30d_adx27'),1);
+});
