@@ -153,6 +153,6 @@ test('spot-perpetual carry PnL includes basis, funding and four fills', () => {
   const result=carryPnl(100,101,102,102.5,0.01,5000,0.001,0.0002);
   assert.ok(Math.abs(result.basisPnl-25.742574257425765)<1e-8);
   assert.equal(result.fundingPnl,50);
-  assert.equal(result.costs,24);
+  assert.ok(Math.abs(result.costs-24)<1e-10);
   assert.ok(Math.abs(result.netPnl-51.742574257425765)<1e-8);
 });
