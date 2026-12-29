@@ -584,6 +584,22 @@ input,textarea{color:var(--mv-ink)!important;background:#091322!important;border
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}
 </style>
 <style id="mv-adaptive-warning-details-v125">.mv-ai-warning-list{display:grid;gap:5px;margin:8px 0 12px}.mv-ai-warning{padding:8px 10px;border:1px solid rgba(233,199,124,.25);border-radius:8px;background:rgba(95,67,25,.16);color:#e8c98f;font-size:11px;line-height:1.45}</style>
+<style id="mv-company-horizons-v126">
+.mv-company-horizons{margin-top:14px;padding:16px;border:1px solid #34516e;border-radius:14px;background:linear-gradient(145deg,rgba(17,34,55,.98),rgba(9,19,33,.98))}
+.mv-company-horizons-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.mv-company-horizons h3{margin:0 0 5px;font-size:16px}.mv-company-horizons-sub{font-size:11px;color:#9eb2ca;line-height:1.55}
+.mv-company-horizon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:13px}
+.mv-company-horizon{min-width:0;border:1px solid #2d4662;border-radius:12px;padding:13px;background:rgba(7,17,30,.72)}
+.mv-company-horizon h4{margin:0;font-size:13px}.mv-company-horizon .mv-horizon-status{display:inline-block;margin:8px 0;padding:5px 8px;border-radius:20px;background:#293b51;color:#d9e8f7;font-size:10px;font-weight:800}
+.mv-company-horizon .mv-horizon-status.good{background:#123d35;color:#8df0cc}.mv-company-horizon .mv-horizon-status.bad{background:#482630;color:#ffabb5}.mv-company-horizon .mv-horizon-status.wait{background:#3d3424;color:#f2d18f}
+.mv-company-horizon .mv-horizon-side{font-size:19px;font-weight:850;margin:3px 0 8px}.mv-company-horizon .mv-horizon-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.mv-company-horizon .mv-horizon-levels div{padding:8px 6px;border:1px solid #263d57;border-radius:8px;min-width:0}
+.mv-company-horizon small{display:block;color:#9eb2ca;font-size:9px}.mv-company-horizon b{display:block;font-size:11px;margin-top:4px;overflow-wrap:anywhere}
+.mv-company-horizon p{font-size:11px;line-height:1.55;color:#b8c8da;margin:8px 0 0}
+.mv-company-best{margin-top:12px;padding:11px 13px;border:1px solid #397a6a;border-radius:10px;background:rgba(20,83,66,.16);font-size:12px;line-height:1.55}
+.mv-company-loading{padding:15px;color:#a8bdd4;font-size:12px}
+@media(max-width:850px){.mv-company-horizon-grid{grid-template-columns:1fr}}
+</style>
 </head>
 <style id="mv-10-23-premium-beginner">
 :root{--mv-cyan:#69e6ef;--mv-violet:#9b8cff;--mv-gold:#e9c987;--mv-glass:rgba(9,18,33,.88)}
@@ -5145,6 +5161,61 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 })();
 </script>
 
+<script id="mv-company-horizons-v126">
+(()=> {
+ const esc=v=>typeof intelEsc==='function'?intelEsc(v):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const fmt=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('sv-SE',{maximumFractionDigits:Number(v)<10?4:2}):'—';
+ const host=()=>document.getElementById('engineOutput');
+ function card(title,kind,data){
+  const status=data.error?'DATA SAKNAS':data.confirmed?'SETUP VALIDERAD':data.side&&data.side!=='WAIT'?'BEVAKA · EJ GODKÄND':'AVVAKTA';
+  const tone=data.error?'wait':data.confirmed?'good':'wait',side=data.side||'WAIT',color=side==='LONG'?'#75e4bd':side==='SHORT'?'#ff9eaa':'#f2d18f';
+  const levels=data.confirmed&&data.entry>0&&data.stop>0&&data.target>0?'<div class="mv-horizon-levels"><div><small>Entry</small><b>'+fmt(data.entry)+'</b></div><div><small>Stop loss</small><b>'+fmt(data.stop)+'</b></div><div><small>Take profit</small><b>'+fmt(data.target)+'</b></div></div>':'';
+  return '<article class="mv-company-horizon"><h4>'+title+'</h4><span class="mv-horizon-status '+tone+'">'+status+'</span><div class="mv-horizon-side" style="color:'+color+'">'+(data.error?'—':side)+'</div><p>'+(data.error?esc(data.error):esc(data.reason||'Ingen tydlig riktning i nuvarande data.'))+'</p>'+levels+'<p>Styrka '+(Number.isFinite(Number(data.score))?Math.round(data.score)+'/100':'—')+(data.validation?' · OOS '+data.validation.n+' trades · win '+(data.validation.winRate==null?'—':data.validation.winRate.toFixed(1)+'%')+' · PF '+(data.validation.profitFactor==null?'—':data.validation.profitFactor.toFixed(2)):'')+'</p></article>';
+ }
+ async function daytrade(row){
+  const id=row[0],ticker=yahooMap[id]||id;
+  const response=await fetch('/api/yahoo/chart?symbol='+encodeURIComponent(ticker)+'&range=1mo&interval=5m&includePrePost=true',{cache:'no-store'});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(body.error||'Intraday-data HTTP '+response.status);
+  const now=Math.floor(Date.now()/1000),bars=normalizeYahoo(body).filter(b=>b.time+300<=now-5).slice(-1800);
+  if(bars.length<660)throw Error('För lite 5m-historik: '+bars.length+' candles, minst 660 krävs.');
+  const validation=mvValidateCandles(bars);
+  const critical=(validation.warnings||[]).filter(w=>/Extrem prisförändring|Volym saknas eller är ogiltig/i.test(String(w)));
+  if(!validation.ok||critical.length)throw Error('Datakvaliteten blockerar daytrade: '+[...(validation.errors||[]),...critical].join(' · '));
+  const signal=scoreDaytrade(bars,false),wf=runMarketWalkForward(bars,false),adaptive=window.mvAnalyzeAdaptiveBars?.(bars,'5m',id);
+  if(!signal)return {side:'WAIT',score:0,validation:wf,reason:'Ingen tillräckligt stark daytrade-signal på senaste stängda 5m-candle.'};
+  const confirmed=!!(signal.candidate&&wf.qualifies&&adaptive&&!adaptive.error&&adaptive.validation?.ok&&!adaptive.criticalWarnings?.length&&adaptive.plan?.confirmed&&adaptive.plan.side===signal.side&&Number(adaptive.quality)>=68);
+  return {side:signal.side,score:signal.score,entry:signal.entry,stop:signal.stop,target:signal.target,confirmed,validation:wf,reason:(confirmed?'Daytrade klarade OOS-test och Adaptive Intelligence. ':'Setup hittad men inte godkänd. ')+(signal.reason||'')+(adaptive?' · Adaptive '+adaptive.quality+'/100.':'')};
+ }
+ async function run(){
+  const output=host();if(!output)return;
+  const ctx=window.mvChartContext?.()||{},selected=ctx.selected||window.selected;
+  if(!selected?.[0]){output.insertAdjacentHTML('beforeend','<section class="mv-company-horizons"><b>Välj ett företag först.</b></section>');return;}
+  const symbol=selected[0],name=selected[1]||symbol,companyRow=[symbol,name,'','us'];
+  document.getElementById('mvCompanyHorizons')?.remove();
+  const panel=document.createElement('section');panel.id='mvCompanyHorizons';panel.className='mv-company-horizons';
+  panel.innerHTML='<div class="mv-company-horizons-head"><div><h3>Tradeförslag för '+esc(name)+' · '+esc(symbol)+'</h3><div class="mv-company-horizons-sub">Samma företag jämförs på tre innehavshorisonter. Endast godkända setups får entry, stop och target. Övriga visas som avvakta/bevaka.</div></div><span class="mv-company-horizons-sub">DAYTRADE · SWING · LONG-TERM</span></div><div class="mv-company-loading">Analyserar intraday, dagsdata, historisk validering och Adaptive Intelligence…</div>';
+  output.appendChild(panel);
+  const current=()=>window.mvChartContext?.()?.selected?.[0]===symbol;
+  const tasks=await Promise.allSettled([
+   daytrade(companyRow),
+   scanHorizonOne(companyRow,'swing'),
+   scanHorizonOne(companyRow,'longterm')
+  ]);
+  if(!current())return;
+  const day=tasks[0].status==='fulfilled'?tasks[0].value:{error:String(tasks[0].reason?.message||tasks[0].reason)};
+  const swing=tasks[1].status==='fulfilled'?tasks[1].value.data||tasks[1].value:{error:String(tasks[1].reason?.message||tasks[1].reason)};
+  const long=tasks[2].status==='fulfilled'?tasks[2].value.data||tasks[2].value:{error:String(tasks[2].reason?.message||tasks[2].reason)};
+  const rows=[{name:'Daytrade',data:day},{name:'Swingtrade',data:swing},{name:'Long-term investering',data:long}];
+  const qualified=rows.filter(x=>x.data.confirmed).sort((a,b)=>(Number(b.data.score)||0)-(Number(a.data.score)||0));
+  const best=qualified.length?'<div class="mv-company-best"><b>Bästa godkända alternativ:</b> '+esc(qualified[0].name)+' · '+esc(qualified[0].data.side)+' · styrka '+Math.round(qualified[0].data.score)+'/100. Detta är den högst rankade godkända horisonten av de tre, inte en garanti för avkastning.</div>':'<div class="mv-company-best" style="border-color:#6b5630"><b>Ingen godkänd trade just nu.</b> Systemet visar ändå alla tre horisonter och varför de inte kvalificerade. Tvinga inte fram en position.</div>';
+  panel.innerHTML='<div class="mv-company-horizons-head"><div><h3>Tradeförslag för '+esc(name)+' · '+esc(symbol)+'</h3><div class="mv-company-horizons-sub">Alla tre horisonter analyseras separat på stängda candles. En setup måste klara datakontroll, historisk validering och samma Adaptive Intelligence-riktning.</div></div><span class="mv-company-horizons-sub">Uppdaterad '+new Date().toLocaleTimeString('sv-SE')+'</span></div><div class="mv-company-horizon-grid">'+card('⚡ Daytrade','daytrade',day)+card('📈 Swingtrade','swing',swing)+card('🏦 Long-term investering','longterm',long)+'</div>'+best;
+ }
+ const button=document.getElementById('runIntelEngine');
+ button?.addEventListener('click',()=>setTimeout(()=>run().catch(e=>{const output=host();if(output)output.insertAdjacentHTML('beforeend','<section class="mv-company-horizons"><b>Multi-horizon-analysen misslyckades:</b> '+esc(e.message||e)+'</section>');}),0));
+ document.addEventListener('click',e=>{if(e.target?.id==='mvCompanyHorizonsRefresh')run().catch(()=>{});});
+})();
+</script>
 </body></html>
 <style>
 /* Mobile chart sizing: keep the chart useful without pushing the position tool far below the fold. */
