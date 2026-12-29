@@ -2487,7 +2487,7 @@ async function scanHorizonOne(row,horizon){
   const dailyNowSec=Math.floor(Date.now()/1000);
   bars=bars.filter(bar=>{const t=Number(bar?.time),ct=Number(bar?.closeTime);if(!Number.isFinite(t)||t<=0)return false;if(Number.isFinite(ct)&&ct>0)return ct<=Date.now()-1000;return t+86400<=dailyNowSec-60;});
   let quality=bars.length?mvValidateCandles(bars):{ok:false,errors:['Ingen stängd daglig candle returnerades.']};
-  const minBars=horizon==='longterm'?205:65;
+  const minBars=horizon==='longterm'?205:100;
   if(!bars.length||!quality.ok||bars.length<minBars){
    if(bars.length&&(!quality.ok||bars.length<minBars))errors.push(provider+': '+(!quality.ok?quality.errors.join('; '):'för få candles ('+bars.length+'/'+minBars+').'));
    provider='Yahoo Finance'+(errors.length?' · reservkälla':'');
