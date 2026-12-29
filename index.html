@@ -2502,11 +2502,13 @@ async function scanHorizonOne(row,horizon){
   const result=horizonScore(bars,horizon);
   const validation=horizonWalkForward(bars,horizon);
   if(!result)throw Error('Analysen kunde inte beräkna ATR eller trendmått från datan.');
-  const approved=!!validation.qualifies;
-  const action=approved?result.action:'AVVAKTA · EJ OOS-GODKÄND';
-  const reason=approved?(result.trend||'Regelbaserad teknisk analys.'):(result.trend||'Blandad trend')+' · Historiskt out-of-sample-test klarade inte kvalitetskraven. Visas som bevakning, inte köp/sälj.';
+  const adaptive=window.mvAnalyzeAdaptiveBars?.(bars,'1d',id);
+  const adaptiveConfirmed=!!(adaptive&&!adaptive.error&&adaptive.validation?.ok&&!adaptive.criticalWarnings?.length&&adaptive.plan?.confirmed&&adaptive.plan.side===result.side&&Number(adaptive.quality)>=68);
+  const approved=!!(validation.qualifies&&adaptiveConfirmed);
+  const action=approved?result.action:'AVVAKTA · EJ HELHETSGODKÄND';
+  const reason=approved?(result.trend||'Regelbaserad teknisk analys.'):(result.trend||'Blandad trend')+' · '+(!validation.qualifies?'Historiskt out-of-sample-test klarade inte kvalitetskraven. ':'')+(!adaptiveConfirmed?'Adaptive Intelligence bekräftade inte samma riktning på dagsdata. ':'')+'Visas som bevakning, inte köp/sälj.';
   const snapshotBar=bars.at(-1);
-  return {ok:true,data:{id,name,market,...result,confirmed:approved,action,reason,validation,winRate:validation.winRate,provider,barsCount:bars.length,dataTimestamp:Number(snapshotBar?.time)||0,snapshotBar,horizon,snapshotKey:id+'::'+horizon,rr:Math.abs(result.target-result.entry)/Math.abs(result.entry-result.stop),strategy:horizon==='swing'?'Swing · daily':'Long-term · daily',sourceWarning:errors.join(' | ')}};
+  return {ok:true,data:{id,name,market,...result,confirmed:approved,action,reason,adaptive:{confirmed:adaptiveConfirmed,side:adaptive?.plan?.side||'WAIT',quality:adaptive?.quality??0,time:adaptive?.time??null,reason:adaptive?.reasons?.join(' · ')||adaptive?.error||''},validation,winRate:validation.winRate,provider,barsCount:bars.length,dataTimestamp:Number(snapshotBar?.time)||0,snapshotBar,horizon,snapshotKey:id+'::'+horizon,rr:Math.abs(result.target-result.entry)/Math.abs(result.entry-result.stop),strategy:horizon==='swing'?'Swing · daily':'Long-term · daily',sourceWarning:errors.join(' | ')}};
  }catch(e){
   return {ok:false,id,name,market,provider,error:String(e.message||e).slice(0,320),sourceWarning:errors.join(' | ')};
  }
@@ -3588,8 +3590,9 @@ async function mvPaperConsiderUnlocked(candidates){
   const v=x?.validation||{},n=Number(v.n)||0,wr=Number(v.winRate),pf=Number(v.profitFactor),exp=Number(v.expectancyR),dd=Number(v.maxDrawdownR);
   const entry=Number(x?.entry),stop=Number(x?.stop),target=Number(x?.target),rr=Number(x?.rr)||Math.abs(target-entry)/Math.abs(entry-stop);
   const age=Number(x?.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x?.dataTimestamp||0))),memory=mvBrainRecall(x),memoryAllows=!memory.usable||(memory.winRate>=48&&Number(memory.avg)>0);
-  const valid=!!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&age<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&memoryAllows&&(x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
-  if(!valid){if(!x?.confirmed||v.qualifies!==true)rejected.unconfirmed++;else if(!memoryAllows)rejected.memory++;else if(age>(x.horizon==='daytrade'?600:3*86400))rejected.stale++;else if(!(entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6))rejected.levels++;else rejected.validation++;}return valid;
+  const adaptiveAllows=x?.adaptive?.confirmed===true&&x.adaptive.side===x.side&&Number(x.adaptive.quality)>=68;
+  const valid=!!x&&adaptiveAllows&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&age<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&memoryAllows&&(x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
+  if(!valid){if(!adaptiveAllows||!x?.confirmed||v.qualifies!==true)rejected.unconfirmed++;else if(!memoryAllows)rejected.memory++;else if(age>(x.horizon==='daytrade'?600:3*86400))rejected.stale++;else if(!(entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6))rejected.levels++;else rejected.validation++;}return valid;
  }).sort((a,b)=>{
   const rank=x=>{const v=x.validation||{};return Number(x.priorityScore??x.score)*.35+Number(v.winRate||0)*.25+Math.min(3,Number(v.profitFactor)||0)*8+Math.min(1,Number(v.expectancyR)||0)*12-Math.max(0,Number(v.maxDrawdownR)||0)*1.5-Math.max(0,Number(x.dataAgeSec)||0)/120;};
   return rank(b)-rank(a);
