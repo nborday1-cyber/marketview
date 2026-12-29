@@ -256,7 +256,7 @@ async function fetchHistory(symbol) {
   const unique = [...new Map(rows.map(x => [x.time, x])).values()].sort((a,b) => a.time - b.time);
   return unique.filter((x,i) => i === 0 || x.time > unique[i-1].time);
 }
-export { ema, rsi, atr, indicators, metric, simulate, signalAt };
+export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric };
 
 async function main() {
   console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
