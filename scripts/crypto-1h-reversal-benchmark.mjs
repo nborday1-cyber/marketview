@@ -34,7 +34,7 @@ function signalAt(bars,i,v){
  const side=z>0?'SHORT':'LONG';
  if(v.regime){
   // Lagged 4h trend filter: use only completed hourly candles before the signal.
-  const c=bars[i-1].close,old=bars[i-1-24].close;
+  const c=bars[i-1].close,old=bars[i-1-4].close;
   if(side==='LONG'&&c<old)return null;
   if(side==='SHORT'&&c>old)return null;
  }
