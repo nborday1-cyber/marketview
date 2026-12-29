@@ -5216,6 +5216,74 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  document.addEventListener('click',e=>{if(e.target?.id==='mvCompanyHorizonsRefresh')run().catch(()=>{});});
 })();
 </script>
+
+/* MarketView 12.7 · Plain-language analysis and visible trade discovery */
+<style id="mv-plain-analysis-127">
+#mvPlainAnalysis{margin:12px 0;padding:16px;border:1px solid #31516c;border-radius:13px;background:linear-gradient(145deg,rgba(18,42,61,.96),rgba(11,24,39,.98));color:#edf6ff}
+#mvPlainAnalysis h3{margin:0 0 7px;font-size:16px}
+#mvPlainAnalysis .mv-pa-lead{font-size:14px;line-height:1.55;color:#e5f2ff;margin:0 0 12px}
+#mvPlainAnalysis .mv-pa-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#mvPlainAnalysis .mv-pa-item{padding:10px;border:1px solid #29445e;border-radius:9px;background:rgba(5,15,27,.42);min-width:0}
+#mvPlainAnalysis .mv-pa-item b{display:block;font-size:12px;margin-bottom:4px}
+#mvPlainAnalysis .mv-pa-item span{display:block;font-size:12px;color:#b8c9dc;line-height:1.45}
+#mvPlainAnalysis .mv-pa-foot{font-size:11px;color:#9eb3c9;line-height:1.5;margin:10px 0 0}
+#mvPlainAnalysis .mv-pa-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#mvPlainAnalysis button{background:#16483f;border-color:#318c76;color:#eafff8;font-weight:750}
+#mvBotDiscovery{margin:12px 0;padding:13px 15px;border:1px solid #31516c;border-radius:12px;background:#0d1b2b;color:#eaf3ff}
+#mvBotDiscovery .mv-bd-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#mvBotDiscovery .mv-bd-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+#mvBotDiscovery .mv-bd-stat{padding:9px;border-radius:8px;background:#14263a;border:1px solid #29415b}
+#mvBotDiscovery small{display:block;color:#a8bdd2;font-size:10px}
+#mvBotDiscovery b{display:block;margin-top:4px;font-size:16px}
+#mvBotDiscovery p{margin:9px 0 0;color:#aebfd2;font-size:11px;line-height:1.45}
+@media(max-width:650px){#mvPlainAnalysis .mv-pa-grid{grid-template-columns:1fr}#mvBotDiscovery .mv-bd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<script id="mv-plain-analysis-127-script">
+(function(){
+ if(window.__mvPlainAnalysis127)return;window.__mvPlainAnalysis127=true;
+ const esc=v=>typeof intelEsc==='function'?intelEsc(v):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function explainTechnical(t,regime){
+  if(!t?.available)return {lead:t?.reason||'Det finns inte tillräckligt med prisdata för en säker teknisk tolkning.',items:[]};
+  const up=t.trend==='Upp',slope=Number(t.slope)||0,rsi=Number(t.rsi)||0,vol=Number(t.vol)||0;
+  const trend=slope>.05?'Den kortare trenden pekar uppåt.':slope<-.05?'Den kortare trenden pekar nedåt.':'Den kortare trenden är nästan platt.';
+  const strength=up?'Köparna har ett visst övertag eftersom EMA 20 ligger över EMA 50.':'Säljarna har ett visst övertag eftersom EMA 20 ligger under EMA 50.';
+  const momentum=rsi>=70?'Momentum är mycket starkt, men priset kan vara överköpt och känsligt för rekyl.':rsi>=55?'Köpmomentum är positivt.':rsi<=30?'Momentum är svagt/översålt – det är inte i sig en köpsignal.':rsi<=45?'Säljmomentum är tydligt.':'Momentum är blandat eller neutralt.';
+  const structure=String(t.structure||'Okänd struktur').includes('Utbrott')?'Priset har brutit över den senaste 20-candles-toppen – ett möjligt utbrott som behöver hålla.':String(t.structure||'').includes('Brott under')?'Priset har brutit under den senaste 20-candles-botten – säljarna pressar ned priset.':'Priset rör sig fortfarande inom det senaste intervallet; ingen tydlig breakout bekräftas.';
+  const volatility=vol>=2?'Svängningarna är stora. Botten behöver bredare stop och mindre positionsstorlek.':vol>=.8?'Svängningarna är måttliga. Stop-avståndet måste ändå anpassas till ATR.':'Svängningarna är relativt små; kontrollera att målet är stort nog efter avgifter.';
+  const regimeName=regime?.name||'Okänt marknadsläge';
+  return {lead:(up?'Helhetsbilden lutar försiktigt uppåt.':'Helhetsbilden lutar försiktigt nedåt.')+' '+(regimeName.includes('Sidledes')?'Marknaden går samtidigt sidledes, så falska signaler är en risk.':'Marknadsläget: '+regimeName+'.'),items:[['Trend',trend+' '+strength],['Momentum (RSI)',momentum+' RSI är '+rsi.toFixed(0)+' av 100.'],['Prisstruktur',structure],['Risk / svängningar',volatility+' ATR/Pris: '+vol.toFixed(2)+'%.'],['Trendriktning', 'EMA 20: '+(up?'över':'under')+' EMA 50. Lutning: '+slope.toFixed(2)+'%.']]};
+ }
+ const originalRender=renderTradingIntelligence;
+ renderTradingIntelligence=function(){
+  originalRender();
+  const host=document.getElementById('engineOutput');if(!host)return;
+  const r=runTradingIntelligence(candles,window.marketViewIntelNews||[]),x=explainTechnical(r.technical,r.regime);
+  let panel=document.getElementById('mvPlainAnalysis');if(!panel){panel=document.createElement('section');panel.id='mvPlainAnalysis';host.prepend(panel);}
+  panel.innerHTML='<h3>Analysen förklarad på vanlig svenska</h3><p class="mv-pa-lead">'+esc(x.lead)+'</p><div class="mv-pa-grid">'+x.items.map(([a,b])=>'<div class="mv-pa-item"><b>'+esc(a)+'</b><span>'+esc(b)+'</span></div>').join('')+'</div><p class="mv-pa-foot">Det här beskriver vad indikatorerna visar – inte en garanti eller en beräknad vinstsannolikhet. En trade kräver separat bekräftelse, historiskt test, färsk data och godkänd risk.</p>';
+  let discovery=document.getElementById('mvBotDiscovery');if(!discovery){discovery=document.createElement('section');discovery.id='mvBotDiscovery';panel.after(discovery);}
+  discovery.innerHTML='<div class="mv-bd-head"><b>Botten letar efter trades</b><button type="button" id="mvRunAllTradeScans">Sök trades nu</button></div><div class="mv-bd-grid"><div class="mv-bd-stat"><small>Daytrade-kandidater</small><b>'+(Array.isArray(scannerHits)?scannerHits.length:0)+'</b></div><div class="mv-bd-stat"><small>Aktiekandidater</small><b>'+(Array.isArray(stockScannerHits)?stockScannerHits.length:0)+'</b></div><div class="mv-bd-stat"><small>Swing analyserade</small><b>'+(horizonResults?.swing?.length||0)+'</b></div><div class="mv-bd-stat"><small>Long-term analyserade</small><b>'+(horizonResults?.longterm?.length||0)+'</b></div></div><p id="mvBotDiscoveryReason">'+botReason()+'</p>';
+  document.getElementById('mvRunAllTradeScans')?.addEventListener('click',()=>{
+   const b=document.getElementById('mvRunAllTradeScans');if(b)b.disabled=true;
+   const tasks=[];if(typeof runScanner==='function')tasks.push(runScanner());if(typeof runStockScanner==='function')tasks.push(runStockScanner());if(typeof runHorizonScans==='function')tasks.push(runHorizonScans());
+   Promise.allSettled(tasks).finally(()=>{if(b)b.disabled=false;renderTradingIntelligence();});
+  });
+ };
+ function botReason(){
+  const d=window.mvPaperEntryDiagnostics||{},s=typeof mvPaperRead==='function'?mvPaperRead():null;
+  if(window.mvKillSwitchActive)return 'Nya paper-entries är spärrade av Emergency Kill Switch. Botten kan fortfarande övervaka och hantera befintliga positioner.';
+  if(s&&!s.auto)return 'Autotrading är avstängd. Botten kan hitta och visa kandidater, men öppnar inga paper-positioner förrän autotrading aktiveras.';
+  if(d.candidates){
+   if(d.qualified)return d.qualified+' kandidater klarade de första kvalitets- och riskfiltren av '+d.candidates+'. Botten väljer högst rankade setup och öppnar max en ny paper-trade per skanningscykel efter nyhetskontroll.';
+   return 'Botten hittade '+d.candidates+' kandidater men ingen klarade samtliga inträdeskrav. Avvisningar: '+(d.rejected?.unconfirmed||0)+' saknade bekräftelse/validering, '+(d.rejected?.stale||0)+' för gammal data, '+(d.rejected?.levels||0)+' ogiltiga nivåer eller för låg R/R, '+(d.rejected?.memory||0)+' negativ historik, '+(d.rejected?.validation||0)+' övriga kvalitetskrav. Den öppnar hellre ingen trade än en svag.';
+  }
+  return 'Skannrarna söker automatiskt i sina respektive marknader. Tryck på Sök trades nu för att köra daytrade, aktier, swing och long-term direkt. Ingen trade öppnas om den inte klarar kraven.';
+ }
+ const base=renderDynamicIdeas;
+ renderDynamicIdeas=function(){base();const p=document.getElementById('mvBotDiscoveryReason');if(p)p.textContent=botReason();};
+ setInterval(()=>{const p=document.getElementById('mvBotDiscoveryReason');if(p)p.textContent=botReason();},5000);
+})();
+</script>
+
 </body></html>
 <style>
 /* Mobile chart sizing: keep the chart useful without pushing the position tool far below the fold. */
