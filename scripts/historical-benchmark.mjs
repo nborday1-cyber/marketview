@@ -286,6 +286,20 @@ async function main() {
       portfolioResults.push({ strategy, split, ...portfolioMetric(strategyTrades.filter(t => t.split === split)) });
     }
   }
+  const strategyAssessment = [];
+  for (const strategy of [...new Set(portfolioResults.map(x => x.strategy))]) {
+    const training = portfolioResults.find(x => x.strategy === strategy && x.split === 'training');
+    const validation = portfolioResults.find(x => x.strategy === strategy && x.split === 'validation');
+    const test = portfolioResults.find(x => x.strategy === strategy && x.split === 'untouchedTest');
+    const failures = [];
+    if (!training || training.profitFactor < 1.0) failures.push('training PF below 1.00');
+    if (!validation || validation.profitFactor < 1.10) failures.push('validation PF below 1.10');
+    if (!test || test.trades < 200) failures.push('fewer than 200 executed test trades');
+    if (!test || test.profitFactor < 1.10) failures.push('test PF below 1.10');
+    if (!test || test.netUsd <= 0) failures.push('test net P&L is not positive');
+    if (!test || test.realizedMaxDrawdownPct > 20) failures.push('test realized drawdown exceeds 20%');
+    strategyAssessment.push({ strategy, status: failures.length ? 'not_qualified' : 'paper_candidate', failures, trainingPF: training?.profitFactor ?? null, validationPF: validation?.profitFactor ?? null, testTrades: test?.trades ?? 0, testPF: test?.profitFactor ?? null, testNetUsd: test?.netUsd ?? null, testRealizedMaxDrawdownPct: test?.realizedMaxDrawdownPct ?? null });
+  }
   const aggregateTrades = researchMemory.length;
   const output = {
     generatedAt: new Date().toISOString(), symbolsRequested: SYMBOLS, interval: INTERVAL, yearsRequested: YEARS,
@@ -296,7 +310,7 @@ async function main() {
     methodology: 'Signals use candle i close; entry is candle i+1 open. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
     results: assetResults,
     portfolioModel: { startingEquityUsd: START_EQUITY, riskPerPositionPct: 0.25, maxConcurrentPositions: 4, maxGrossExposure: '1x', note: 'One shared account per strategy and per chronological split. Trade P&L is rescaled from each isolated asset backtest by its net R multiple; at most four concurrent positions and 1x aggregate notional cap. Drawdown is realized-only, not intratrade mark-to-market.' },
-    portfolioResults,
+    portfolioResults, strategyAssessment,
     researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,20000),
     tradeCountGatePassed: aggregateTrades >= MIN_TRADES
   };
