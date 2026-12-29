@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * MarketView 14 alternative-strategy research benchmark.
- * Downloads five years of BTCUSDT 1h candles from Binance, then runs
+ * Downloads five years of multi-asset Binance candles, then runs
  * independent, chronological, no-lookahead strategy simulations.
  *
  * This is a research harness, not a live execution engine or a promise of profit.
@@ -83,6 +83,7 @@ function signalAt(bars, x, i, id) {
   const prevLow = Math.min(...bars.slice(i - 20, i).map(z => z.low));
   const prevHigh55 = Math.max(...bars.slice(i - 55, i).map(z => z.high));
   const prevLow55 = Math.min(...bars.slice(i - 55, i).map(z => z.low));
+  const momentum42 = bars[i - 42]?.close > 0 ? b.close / bars[i - 42].close - 1 : 0;
   const momentum60 = bars[i - 60]?.close > 0 ? b.close / bars[i - 60].close - 1 : 0;
   const momentum180 = bars[i - 180]?.close > 0 ? b.close / bars[i - 180].close - 1 : 0;
   const momentum540 = bars[i - 540]?.close > 0 ? b.close / bars[i - 540].close - 1 : 0;
@@ -158,6 +159,21 @@ function signalAt(bars, x, i, id) {
       const expansion = currentRange >= medianRange * 1.8 && relVol >= 1.5;
       return expansion && closeLocation >= 0.8 && b.close > e200[i] ? 1
         : expansion && closeLocation <= 0.2 && b.close < e200[i] ? -1 : 0;
+    }
+    case 'ctrend_factor': {
+      // Research-inspired CTREND proxy: multi-horizon price trend confirmed by volume.
+      // This is a transparent rules-based proxy, not a replication of the paper's ML factor.
+      const aligned = momentum42 > 0 && momentum180 > 0 && momentum540 > 0 && b.close > e200[i];
+      const alignedDown = momentum42 < 0 && momentum180 < 0 && momentum540 < 0 && b.close < e200[i];
+      return aligned && relVol >= 0.8 ? 1 : alignedDown && relVol >= 0.8 ? -1 : 0;
+    }
+    case 'anchor_low_reversal': {
+      // Behavioral-anchor proxy: rebound from a rolling 90-day low after a sustained drawdown.
+      if (i < 540) return 0;
+      const anchorLow = Math.min(...bars.slice(i - 540, i).map(bar => bar.low));
+      const priorHigh10 = Math.max(...bars.slice(i - 10, i).map(bar => bar.high));
+      const reclaimed = b.close > anchorLow + 2 * a[i] && b.close > priorHigh10;
+      return momentum180 < -0.08 && reclaimed && relVol >= 0.8 ? 1 : 0;
     }
     case 'trend_ensemble': {
       const emaSignal = signalAt(bars, x, i, 'ema_trend');
@@ -235,8 +251,8 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   const x = indicators(bars), trades = [];
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
-  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','vol_squeeze_breakout','range_expansion_followthrough'].includes(id);
-  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','liquidity_sweep_reversal','failed_breakout_reversal'].includes(id);
+  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','vol_squeeze_breakout','range_expansion_followthrough','ctrend_factor'].includes(id);
+  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','liquidity_sweep_reversal','failed_breakout_reversal','anchor_low_reversal'].includes(id);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
     const side = signalAt(bars, x, i, id);
@@ -332,7 +348,7 @@ async function main() {
       const bars = await fetchHistory(symbol);
       if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','vol_squeeze_breakout','liquidity_sweep_reversal','failed_breakout_reversal','range_expansion_followthrough'];
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','vol_squeeze_breakout','liquidity_sweep_reversal','failed_breakout_reversal','range_expansion_followthrough','ctrend_factor','anchor_low_reversal'];
       for (const id of ids) {
         const all = simulate(bars, id, 220, bars.length - 2, symbol);
         const training = simulate(bars, id, 220, warm, symbol);
@@ -387,9 +403,9 @@ async function main() {
     const diversifiedFailures = failuresFor(diversified);
     strategyAssessment.push({
       strategy,
-      status: !conservativeFailures.length && !diversifiedFailures.length ? 'paper_candidate' : 'not_qualified',
-      conservative: { status: conservativeFailures.length ? 'not_qualified' : 'paper_candidate', failures: conservativeFailures, trainingPF: conservative.training?.profitFactor ?? null, validationPF: conservative.validation?.profitFactor ?? null, testTrades: conservative.untouchedTest?.trades ?? 0, testPF: conservative.untouchedTest?.profitFactor ?? null, testNetUsd: conservative.untouchedTest?.netUsd ?? null, testDrawdownPct: conservative.untouchedTest?.realizedMaxDrawdownPct ?? null },
-      diversified: { status: diversifiedFailures.length ? 'not_qualified' : 'paper_candidate', failures: diversifiedFailures, trainingPF: diversified.training?.profitFactor ?? null, validationPF: diversified.validation?.profitFactor ?? null, testTrades: diversified.untouchedTest?.trades ?? 0, testPF: diversified.untouchedTest?.profitFactor ?? null, testNetUsd: diversified.untouchedTest?.netUsd ?? null, testDrawdownPct: diversified.untouchedTest?.realizedMaxDrawdownPct ?? null }
+      status: !conservativeFailures.length && !diversifiedFailures.length ? 'historical_candidate_only' : 'not_qualified',
+      conservative: { status: conservativeFailures.length ? 'not_qualified' : 'historical_candidate_only', failures: conservativeFailures, trainingPF: conservative.training?.profitFactor ?? null, validationPF: conservative.validation?.profitFactor ?? null, testTrades: conservative.untouchedTest?.trades ?? 0, testPF: conservative.untouchedTest?.profitFactor ?? null, testNetUsd: conservative.untouchedTest?.netUsd ?? null, testDrawdownPct: conservative.untouchedTest?.realizedMaxDrawdownPct ?? null },
+      diversified: { status: diversifiedFailures.length ? 'not_qualified' : 'historical_candidate_only', failures: diversifiedFailures, trainingPF: diversified.training?.profitFactor ?? null, validationPF: diversified.validation?.profitFactor ?? null, testTrades: diversified.untouchedTest?.trades ?? 0, testPF: diversified.untouchedTest?.profitFactor ?? null, testNetUsd: diversified.untouchedTest?.netUsd ?? null, testDrawdownPct: diversified.untouchedTest?.realizedMaxDrawdownPct ?? null }
     });
   }
   const aggregateTrades = researchMemory.length;
@@ -399,11 +415,12 @@ async function main() {
     totalCandles: [...new Map(assetResults.map(x => [x.symbol,x.candles])).values()].reduce((a,b)=>a+b,0),
     requestedMinimumTrades: MIN_TRADES, aggregateTrades,
     costModel: { feePerSidePct: FEE_PER_SIDE * 100, slippagePerSidePct: SLIPPAGE_PER_SIDE * 100, riskPerTradePct: RISK_FRACTION * 100, leverage: 1, sameBarStopTarget: 'stop-first' },
-    methodology: 'Signals use candle i close; entry is candle i+1 open. Eight high-win-rate mean-reversion/pullback candidates (RSI-2, RSI pullback, Bollinger re-entry, stochastic pullback, EMA-RSI reclaim, MACD pullback, CCI pullback, Keltner re-entry) use 1.5 ATR initial stops, 1R targets and a 36-bar time stop; their win rate is reported alongside net expectancy and profit factor so a 60% hit rate cannot hide negative economics. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
+    methodology: 'Signals use candle i close; entry is candle i+1 open. Eight high-win-rate mean-reversion/pullback candidates (RSI-2, RSI pullback, Bollinger re-entry, stochastic pullback, EMA-RSI reclaim, MACD pullback, CCI pullback, Keltner re-entry) use 1.5 ATR initial stops, 1R targets and a 36-bar time stop; their win rate is reported alongside net expectancy and profit factor so a 60% hit rate cannot hide negative economics. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills. Any historical_candidate_only label is not a live approval; liveApproval remains false until independent forward paper trading and execution-risk validation are complete.',
     results: assetResults,
     portfolioModel: { startingEquityUsd: START_EQUITY, variants: [{name:'conservative',riskPerPositionPct:0.25,maxConcurrentPositions:4,maxGrossExposure:'1x'},{name:'diversified',riskPerPositionPct:0.10,maxConcurrentPositions:9,maxGrossExposure:'0.9x'}], note: 'One shared account per strategy and per chronological split. Trade P&L is rescaled from each isolated asset backtest by its net R multiple. Conservative model: at most four concurrent positions; diversified model: at most nine concurrent positions at 0.10% risk each. Both enforce a gross notional cap no greater than 1x. Drawdown is realized-only, not intratrade mark-to-market.' },
     portfolioResults, diversifiedPortfolioResults, yearlyPortfolioResults, strategyAssessment,
     researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,50000),
+    liveApproval: { approved: false, reason: 'Historical OHLCV backtests alone cannot approve live execution. Forward paper trading, mark-to-market risk, funding/borrow, executable spread and slippage, venue reconciliation, kill-switch and operational validation are mandatory.' },
     tradeCountGatePassed: aggregateTrades >= MIN_TRADES
   };
   await fs.mkdir('artifacts', { recursive: true });
