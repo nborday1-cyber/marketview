@@ -5027,3 +5027,14 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,su
  const obs=new MutationObserver(()=>{if(document.getElementById('engineOutput')&&!document.getElementById('mvDeepAnalysis')){try{render()}catch(e){}}});obs.observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+
+<script id="mv-keyboard-shortcuts-v1">
+(()=>{
+ const isTyping=e=>{const t=e.target;return !!(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));};
+ document.addEventListener('keydown',e=>{
+  if(isTyping(e)||e.ctrlKey||e.metaKey)return;
+  if(e.key==='/'&&!e.altKey){const search=document.getElementById('marketSearch');if(search){e.preventDefault();search.focus();search.select?.();}return;}
+  if(e.altKey&&!e.shiftKey&&/^[1-7]$/.test(e.key)){const tabs=[...document.querySelectorAll('.workspace-tabs [data-tab]')];const tab=tabs[Number(e.key)-1];if(tab){e.preventDefault();tab.click();}}
+ });
+})();
+</script>
