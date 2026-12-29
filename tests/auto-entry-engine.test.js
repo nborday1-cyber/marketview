@@ -29,7 +29,7 @@ test('entry engine ranks qualified candidates using edge, validation and freshne
 
 test('the best eligible setup may open once per horizon per scan cycle', () => {
   assert.match(html, /const horizon=x\.horizon\|\|'daytrade';if\(openedHorizons\.has\(horizon\)\)continue/);
-  assert.match(html, /if\(newTodayCount>=3\)break; \/\/ At most one best setup per horizon per scan cycle/);
+  assert.match(html, /if\(newTodayCount>=3\|\|Number\(scanCycle\?\.openedCount\|\|0\)>=3\)break; \/\/ Shared cap across all scanners in one manual scan cycle/);
   assert.match(html, /openedHorizons\.add\(horizon\)/);
 });
 
