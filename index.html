@@ -3248,7 +3248,8 @@ const MV_NEWS_CACHE=window.mvNewsRiskCache||(window.mvNewsRiskCache=new Map());
 async function mvGetNewsRisk(candidate){
  const symbol=String(candidate?.id||'').trim();
  if(!symbol)return {ok:false,reason:'Instrument saknar symbol för nyhetskontroll.'};
- const cached=MV_NEWS_CACHE.get(symbol);
+ const cacheKey=symbol+'|'+String(candidate?.side||'').toUpperCase();
+ const cached=MV_NEWS_CACHE.get(cacheKey);
  if(cached&&Date.now()-cached.checkedAt<120000)return cached.result;
  try{
   const response=await fetch('/api/yahoo/news?symbol='+encodeURIComponent(symbol),{cache:'no-store',headers:{'Accept':'application/json'}});
@@ -3262,10 +3263,10 @@ async function mvGetNewsRisk(candidate){
   const positive=/(acquisition|merger|buyout|takeover|upgrade|raises guidance|beats estimates|record profit|approval|approved|contract win|förvärv|fusion|uppköp|höjer prognos|överträffar förväntningarna|rekordvinst|godkännande|nytt avtal)/i;
   const conflicts=timed.filter(n=>candidate.side==='LONG'?negative.test(n.title):positive.test(n.title));
   const result={ok:true,blocked:conflicts.length>0,reason:conflicts.length?'Motverkande färsk nyhet: '+conflicts.slice(0,2).map(n=>n.title).join(' | '):timed.length?'Inga tydliga motverkande rubriker bland '+timed.length+' färska rubriker.':'Inga färska rubriker returnerades.',count:timed.length,checkedAt:now,headlines:timed.slice(0,5).map(n=>({title:n.title,publisher:n.publisher,publishedAt:n.providerPublishTime,link:n.link}))};
-  MV_NEWS_CACHE.set(symbol,{checkedAt:now,result});return result;
+  MV_NEWS_CACHE.set(cacheKey,{checkedAt:now,result});return result;
  }catch(error){
   const result={ok:false,blocked:true,reason:'Nyhetskontroll misslyckades – automatisk trade spärrad: '+String(error.message||error)};
-  MV_NEWS_CACHE.set(symbol,{checkedAt:Date.now(),result});return result;
+  MV_NEWS_CACHE.set(cacheKey,{checkedAt:Date.now(),result});return result;
  }
 }
 async function mvPaperNewsScreen(candidates){
