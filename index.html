@@ -1287,6 +1287,15 @@ async function loadSwedenSparcero(row,token){
  document.getElementById('analysisOutput').textContent='Svensk dagsdata är inläst. Denna kostnadsfria datakälla är inte en realtidsfeed och visar dagsstaplar.';
  /* teknisk analys visas först när användaren begär den */
 }
+async function fetchServerMarketData(symbol,timeframe='5m',assetType='equity'){
+ const url='/api/market/data?symbol='+encodeURIComponent(symbol)+'&timeframe='+encodeURIComponent(timeframe)+'&assetType='+encodeURIComponent(assetType);
+ const response=await fetch(url,{cache:'no-store',headers:{'Accept':'application/json'}});
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(payload.error||('Server market data HTTP '+response.status));
+ if(!Array.isArray(payload.bars)||payload.bars.length<30)throw new Error('Server market data returned too few candles.');
+ if(payload.stale)throw new Error('STALE_DATA · server feed is stale; trading signals are blocked.');
+ return payload;
+}
 async function loadInstrument(row,newRange=range){
  window.__mvInstrumentLoadStarted=true;
  // A trade setup belongs to the symbol it was created for. Never carry its
@@ -1319,8 +1328,18 @@ async function loadInstrument(row,newRange=range){
    status('Senaste candle '+new Date(candles.at(-1).time*1000).toLocaleString('sv-SE')+' · datalagg '+payload.ageMinutes.toFixed(1)+' min · kontrakt '+payload.contract+'.');
    document.getElementById('analysisBadge').textContent='REDO';/* teknisk analys visas först när användaren begär den */return;
   }
-  if(marketKind(row)==='us'&&alpacaKey()&&alpacaSecret()){
-   try{await loadAlpaca(row,newRange,token);return;}catch(alpacaErr){console.warn(alpacaErr);}
+  if(marketKind(row)==='us'){
+   try{
+    const payload=await fetchServerMarketData(row[0],newRange,'equity');
+    if(token!==loadToken)return;
+    candles=payload.bars.slice(-1000);drawCandles(candles);
+    document.getElementById('chartSubtitle').textContent=payload.provider+' '+payload.feed+' · '+row[0]+' · '+candles.length+' candles';
+    document.getElementById('dataBadge').textContent=payload.stale?'STALE · SPÄRRAD':(payload.feed==='sip'?'SIP · LIVE':'IEX · LIVE');
+    document.getElementById('analysisBadge').textContent='REDO';
+    status('Senaste handel '+new Date(payload.latestTradeAt*1000).toLocaleString('sv-SE')+' · '+payload.ageSeconds+' sek gammal'+(payload.warning?' · '+payload.warning:''));
+    return;
+   }catch(serverErr){console.warn('Server market data unavailable; checking local fallback:',serverErr);}
+   if(alpacaKey()&&alpacaSecret()){try{await loadAlpaca(row,newRange,token);return;}catch(alpacaErr){console.warn(alpacaErr);}}
   }
   if(marketKind(row)==='sweden'&&sparceroKey()&&newRange==='1d'){
    try{await loadSwedenSparcero(row,token);return;}catch(sparceroErr){console.warn(sparceroErr);}
@@ -1764,9 +1783,13 @@ const scannerUniverse=[
  ['NQ=F','Nasdaq 100 E-mini Futures','cmegroup.com','future','NQ'],['GC=F','Gold Futures (COMEX)','cmegroup.com','future','GC'],['ES=F','S&P 500 E-mini Futures','cmegroup.com','future','ES'],['CL=F','WTI Crude Oil Futures','cmegroup.com','future','CL'],['QQQ','Invesco QQQ Trust','invesco.com','us'],['GLD','SPDR Gold Shares','ssga.com','us'],['BTCUSD','Bitcoin','binance.com','crypto'],['ETHUSD','Ethereum','ethereum.org','crypto'],['SOLUSD','Solana','solana.com','crypto'],['XRPUSD','XRP','xrpl.org','crypto']
 ];
 const stockScannerUniverse=[
- ['NVDA','NVIDIA','nvidia.com','us'],['AAPL','Apple','apple.com','us'],['MSFT','Microsoft','microsoft.com','us'],
- ['AMZN','Amazon','amazon.com','us'],['META','Meta Platforms','meta.com','us'],['GOOGL','Alphabet','google.com','us'],
- ['AMD','Advanced Micro Devices','amd.com','us'],['TSLA','Tesla','tesla.com','us']
+ ['NVDA','NVIDIA','nvidia.com','us'],['AAPL','Apple','apple.com','us'],['MSFT','Microsoft','microsoft.com','us'],['AMZN','Amazon','amazon.com','us'],['META','Meta Platforms','meta.com','us'],['GOOGL','Alphabet','google.com','us'],['AMD','Advanced Micro Devices','amd.com','us'],['TSLA','Tesla','tesla.com','us'],
+ ['AVGO','Broadcom','broadcom.com','us'],['ORCL','Oracle','oracle.com','us'],['CRM','Salesforce','salesforce.com','us'],['NFLX','Netflix','netflix.com','us'],['COST','Costco','costco.com','us'],['WMT','Walmart','walmart.com','us'],['JPM','JPMorgan Chase','jpmorganchase.com','us'],['BAC','Bank of America','bankofamerica.com','us'],
+ ['GS','Goldman Sachs','goldmansachs.com','us'],['MS','Morgan Stanley','morganstanley.com','us'],['V','Visa','visa.com','us'],['MA','Mastercard','mastercard.com','us'],['LLY','Eli Lilly','lilly.com','us'],['UNH','UnitedHealth','unitedhealthgroup.com','us'],['ABBV','AbbVie','abbvie.com','us'],['JNJ','Johnson & Johnson','jnj.com','us'],
+ ['XOM','Exxon Mobil','corporate.exxonmobil.com','us'],['CVX','Chevron','chevron.com','us'],['CAT','Caterpillar','cat.com','us'],['GE','GE Aerospace','geaerospace.com','us'],['BA','Boeing','boeing.com','us'],['HD','Home Depot','homedepot.com','us'],['LOW','Lowe’s','lowes.com','us'],['ADBE','Adobe','adobe.com','us'],
+ ['QCOM','Qualcomm','qualcomm.com','us'],['TXN','Texas Instruments','ti.com','us'],['INTC','Intel','intel.com','us'],['MU','Micron','micron.com','us'],['PLTR','Palantir','palantir.com','us'],['SHOP','Shopify','shopify.com','us'],['UBER','Uber','uber.com','us'],['ABNB','Airbnb','airbnb.com','us'],
+ ['DIS','Disney','thewaltdisneycompany.com','us'],['KO','Coca-Cola','coca-colacompany.com','us'],['PEP','PepsiCo','pepsico.com','us'],['PFE','Pfizer','pfizer.com','us'],['MRK','Merck','merck.com','us'],['TMO','Thermo Fisher','thermofisher.com','us'],['ISRG','Intuitive Surgical','intuitive.com','us'],['PANW','Palo Alto Networks','paloaltonetworks.com','us'],
+ ['CRWD','CrowdStrike','crowdstrike.com','us'],['SNPS','Synopsys','synopsys.com','us'],['NOW','ServiceNow','servicenow.com','us'],['PYPL','PayPal','paypal.com','us'],['COIN','Coinbase','coinbase.com','us'],['MSTR','Strategy','strategy.com','us'],['RBLX','Roblox','roblox.com','us'],['HOOD','Robinhood','robinhood.com','us']
 ];
 const cryptoScanMap={BTCUSD:'BTCUSDT',ETHUSD:'ETHUSDT',SOLUSD:'SOLUSDT',XRPUSD:'XRPUSDT',DOGEUSD:'DOGEUSDT'};
 let scannerBusy=false,scannerLastRun=0,scannerHits=[],scannerFailures=0,scannerErrorSamples=[],activeStrategyFilter="all";
@@ -1956,9 +1979,18 @@ async function scanOne(item){
    const symbol=cryptoScanMap[id],res=await fetch('/api/binance/klines?symbol='+symbol+'&interval=5m&limit=1000',{cache:'no-store'});
    const body=await res.json();if(!res.ok)throw new Error(body.error||'Binance HTTP '+res.status);
    data=body.map(k=>({time:Math.floor(+k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5],closeTime:+k[6]}));
-  }else if(region==='us'&&alpacaKey()&&alpacaSecret()){
-   try{data=await fetchAlpacaScannerBars(id);provider='Alpaca IEX';}
-   catch(e){sourceErrors.push('Alpaca IEX: '+String(e.message||e));}
+  }else if(region==='us'){
+   try{
+    const payload=await fetchServerMarketData(id,'5m','equity');
+    data=payload.bars;provider='Alpaca '+payload.feed;sourceMeta=payload;
+    if(payload.stale)throw new Error('STALE_DATA · server feed stale');
+   }catch(serverError){
+    sourceErrors.push('Server data: '+String(serverError.message||serverError));
+    if(alpacaKey()&&alpacaSecret()){
+     try{data=await fetchAlpacaScannerBars(id);provider='Alpaca IEX · local fallback';}
+     catch(e){sourceErrors.push('Alpaca IEX: '+String(e.message||e));}
+    }
+   }
   }
   // Only closed 5-minute candles may enter validation, indicators or OOS scoring.
   const candleNowMs=Date.now();
@@ -2896,7 +2928,7 @@ function renderIntelligence(){
  <article class="intel-card intel-full"><h3>🌐 Advanced Market Regime Detection Engine</h3><p class="intel-muted">10 marknadslägen · trendstruktur · ATR · ADX · relativ volym · EMA · breakout-detektion · automatisk strategipaus.</p><div class="intel-stat"><span>Aktivt instrument / period</span><b>${intelEsc(selected?.[0]||'—')} · ${intelEsc(range)} · ${candles.length} candles</b></div><div id="regimeEngineOutput"></div></article>
  <article class="intel-card intel-full"><h3>⚠️ Early Regime Shift Detector</h3><p class="intel-muted">Trendförsvagning, volatilitet, momentum, volym och scenarier. Prognoser är osäkra och inte kalibrerade sannolikheter.</p><div id="regimeShiftOutput"></div></article>
  <article class="intel-card intel-full"><h3>📚 Strategy Intelligence Library · ${MV_STRATEGIES.length} strategier</h3><p class="intel-muted">Inträde, exit, risk, invalidering och förenklat historiskt test för varje strategi.</p><div id="strategyLibraryOutput"></div></article>
- <article class="intel-card intel-full"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h3>🧠 Trading Intelligence Engine</h3><p class="intel-muted">Modulär analys: teknik, fundamenta, sentiment, regim och kronologisk walk-forward-jämförelse. Ingen automatisk orderläggning.</p></div><button class="intel-button" id="runIntelEngine">Kör fullständig analys</button></div><div id="engineOutput"><div class="intel-muted">Tryck på Kör fullständig analys. Engine avstår om historik eller validering inte räcker.</div></div></article>
+ <article class="intel-card intel-full"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h3>🧠 Trading Intelligence Engine</h3><p class="intel-muted">Modulär analys: teknik, fundamenta, sentiment, regim och kronologisk walk-forward-jämförelse. Ingen automatisk orderläggning.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="intel-button" id="runIntelEngine">Kör fullständig analys</button><button class="intel-button" id="mvAiReview">AI second opinion</button></div></div><div id="engineOutput"><div class="intel-muted">Tryck på Kör fullständig analys. Engine avstår om historik eller validering inte räcker.</div></div><div id="mvAiReviewOutput" class="intel-muted" aria-live="polite">AI Gateway kräver servernyckel och modellkonfiguration. Analysen skickas först när du trycker på knappen.</div></article>
  <article class="intel-card intel-full"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h3>🤖 Multi-Agent Council · 10 agenter</h3><p class="intel-muted">Varje agent visar datastöd, invändningar och vilken annan agent som utmanar analysen. Saknade datakällor visas som otillgängliga.</p></div><button class="intel-button" id="saveAgentProposal">Spara analys som förslag</button></div><div id="agentOutput"><div class="intel-muted">Kör analysen för att visa agenternas separata bedömningar.</div></div></article>
  <article class="intel-card intel-full"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h3>🧪 Controlled Learning Lab</h3><p class="intel-muted">Jämför förväntat och faktiskt utfall, mät strategier/regimer och hitta försämrad effektivitet. Ingen automatisk produktionsändring.</p></div><button class="intel-button" id="refreshLearning">Uppdatera läranalys</button></div><div id="learningOutput"></div></article>
  <article class="intel-card"><h3>📰 News Intelligence</h3><p class="intel-muted">Nyhetsrubriker för valt instrument. Rubriker är kontext, inte verifierade köp-/säljsignaler.</p><div id="intelNews"><span class="intel-muted">Öppna fliken för att hämta rubriker…</span></div><button class="intel-button intel-action" id="intelRefreshNews">Uppdatera nyheter</button></article>
@@ -2910,6 +2942,20 @@ function renderIntelligence(){
  document.getElementById('mvWalkForwardRun')?.addEventListener('click',()=>{const out=document.getElementById('mvWalkForwardOutput');if(!out)return;const w=mvWalkForward(candles,(rows,i)=>{if(i<50)return null;const closes=rows.slice(0,i+1).map(x=>Number(x.close));const ema=(n)=>{let v=closes.slice(0,n).reduce((a,b)=>a+b,0)/n,k=2/(n+1);for(let j=n;j<closes.length;j++)v=closes[j]*k+v*(1-k);return v;};const fast=ema(20),slow=ema(50);return fast>slow?'LONG':fast<slow?'SHORT':null;});if(!w.ok){out.textContent=w.reason;return;}const f=x=>x.trades?`${x.trades} trades · ${x.winRate.toFixed(1)}% vinnare · ${x.avgReturn.toFixed(3)}% snitt/trade · ${x.totalReturn.toFixed(2)}% summerat`:'Inga trades i segmentet';out.innerHTML=`<div class="learning-grid"><div class="learning-metric"><span>Train · första 60 %</span><b>${f(w.train)}</b></div><div class="learning-metric"><span>Validation · nästa 20 %</span><b>${f(w.validation)}</b></div><div class="learning-metric"><span>Test · sista 20 %</span><b>${f(w.test)}</b></div></div><p class="intel-muted">${intelEsc(w.note)} Entry på nästa candle-open, fast fyra-candle exit, inga överlappande trades. Resultat är förenklade och saknar separat spread/slippage-modell; inte ett validerat tradingresultat.</p>`;});
  document.getElementById('btRun')?.addEventListener('click',()=>{const strat=document.getElementById('btStrategy')?.value||'ema',cost=Number(document.getElementById('btCost')?.value??0.10),hold=Math.max(1,Math.min(50,Number(document.getElementById('btHold')?.value)||4));const r=runStrategyBacktest(candles,strat,cost,hold),box=document.getElementById('btResults');if(!box)return;const f=v=>Number(v).toFixed(2)+'%';box.innerHTML=`<div class="intel-stat"><span>Historiska trades</span><b>${r.trades.length}</b></div><div class="intel-stat"><span>Vinnande trades</span><b>${r.trades.length?f(r.win):'—'}</b></div><div class="intel-stat"><span>Profit factor</span><b>${r.pf==='—'||r.pf==='∞'?r.pf:Number(r.pf).toFixed(2)}</b></div><div class="intel-stat"><span>Netto snitt / trade</span><b>${r.trades.length?f(r.avg):'—'}</b></div><div class="intel-stat"><span>Total avkastning</span><b>${r.trades.length?f(r.totalReturn):'—'}</b></div><div class="intel-stat"><span>Max drawdown</span><b>${r.trades.length?f(r.maxDD):'—'}</b></div><div class="intel-stat"><span>Expectancy / trade</span><b>${r.trades.length?f(r.expectancy):'—'}</b></div>`;});
  document.getElementById('runIntelEngine')?.addEventListener('click',()=>{renderTradingIntelligence();renderAgentPanels();renderLearningPanel();});
+ document.getElementById('mvAiReview')?.addEventListener('click',async()=>{
+  const output=document.getElementById('mvAiReviewOutput'),button=document.getElementById('mvAiReview');
+  if(!output||!selected||candles.length<30){if(output)output.textContent='Välj ett instrument med minst 30 candles först.';return;}
+  button.disabled=true;output.textContent='Skickar verifierad prisdata till AI Gateway…';
+  try{
+   const resolved=readLearningJournal().filter(x=>x.status==='RESOLVED'&&Number.isFinite(Number(x.realizedPct)));
+   const learning={resolvedTrades:resolved.length,winRate:resolved.length?resolved.filter(x=>Number(x.realizedPct)>0).length/resolved.length*100:null,averageReturnPct:resolved.length?resolved.reduce((a,x)=>a+Number(x.realizedPct),0)/resolved.length:null,localMemoryLimit:MV_BRAIN_MEMORY_LIMIT};
+   const response=await fetch('/api/market/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'ai-review',symbol:selected[0],timeframe:range,bars:candles.slice(-120),source:document.getElementById('chartSubtitle')?.textContent||'not supplied',learning})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.error||'AI review failed');
+   output.innerHTML='<div style="white-space:pre-wrap;line-height:1.55">'+intelEsc(data.review)+'</div><p class="intel-muted">Modell: '+intelEsc(data.model)+' · '+new Date(data.generatedAt).toLocaleString('sv-SE')+' · dataålder '+data.dataAgeSeconds+' sek. AI-kommentar, inte validerad trade-signal.</p>';
+  }catch(error){output.textContent=String(error.message||error);}
+  finally{button.disabled=false;}
+ });
  document.getElementById('saveAgentProposal')?.addEventListener('click',saveLearningProposal);document.getElementById('refreshLearning')?.addEventListener('click',renderLearningPanel);
  const intelGrid=host.querySelector('.intel-grid');
  if(intelGrid){
@@ -3352,46 +3398,62 @@ function mvPaperProcess(){
 
 let mvPaperExitMonitorBusy=false;
 async function mvPaperMonitorOpenPositions(){
- if(mvPaperExitMonitorBusy)return;
+ if(mvPaperExitMonitorBusy||window.mvKillSwitchActive)return;
  const initial=mvPaperRead();
- const active=initial.trades.filter(t=>t.status==='OPEN'&&t.symbol==='BTCUSD'&&t.source==='DEMO_TEST_ONLY');
+ const active=initial.trades.filter(t=>t.status==='OPEN'||t.status==='PENDING');
  if(!active.length)return;
+ // On first monitor pass, start at the fill/creation candle so old history
+ // cannot retroactively trigger a newly opened paper position.
+ let seeded=false;
+ for(const t of active)if(!Number(t.lastBarTime||0)){
+  const anchor=Number(t.entryBarTime||t.createdBarTime||0);
+  if(anchor>0){t.lastBarTime=anchor;seeded=true;}
+ }
+ if(seeded)mvPaperWrite(initial);
  mvPaperExitMonitorBusy=true;
  try{
-  const res=await fetch('/api/binance/klines?symbol=BTCUSDT&interval=1m&limit=1000',{cache:'no-store'});
-  if(!res.ok)throw new Error('BTC exit feed HTTP '+res.status);
-  const raw=await res.json();
-  if(!Array.isArray(raw)||!raw.length)throw new Error('BTC exit feed returned no candles');
-  const bars=raw.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),closeTime:Number(k[6])}))
-   .filter(b=>Number.isFinite(b.time)&&Number.isFinite(b.high)&&Number.isFinite(b.low)&&Number.isFinite(b.close))
-   .sort((a,b)=>a.time-b.time);
-  const s=mvPaperRead();let changed=false;
-  for(const t of s.trades){
-   if(t.status!=='OPEN'||t.symbol!=='BTCUSD'||t.source!=='DEMO_TEST_ONLY')continue;
-   const filledAt=Date.parse(t.filledAt||t.createdAt||'');
-   if(!Number.isFinite(filledAt))continue;
-   // Ignore the partially elapsed minute in which the position was opened.
-   const firstFullMinute=Math.ceil(filledAt/60000)*60000;
-   const eligible=bars.filter(b=>b.time*1000>=firstFullMinute);
-   for(const b of eligible){
-    const long=t.side==='LONG';
-    const stopHit=long?b.low<=Number(t.stop):b.high>=Number(t.stop);
-    const targetHit=long?b.high>=Number(t.target):b.low<=Number(t.target);
-    if(!stopHit&&!targetHit)continue;
-    const at=Math.floor(Date.now()/1000);
-    if(stopHit){
-     mvPaperClose(s,t,Number(t.stop),'Stop-loss träffad · Binance 1m · automatisk exit',at);
-    }else{
-     mvPaperClose(s,t,Number(t.target),'Take-profit träffad · Binance 1m · automatisk exit',at);
-    }
-    t.exitSource='Binance Spot 1m';t.exitTriggerCandle=new Date(b.time*1000).toISOString();
-    changed=true;break;
+  const symbols=[...new Set(active.map(t=>String(t.symbol||'').toUpperCase()).filter(Boolean))];
+  const feeds=await Promise.allSettled(symbols.map(async symbol=>{
+   const crypto=cryptoScanMap[symbol];
+   if(crypto){
+    const r=await fetch('/api/binance/klines?symbol='+encodeURIComponent(crypto)+'&interval=1m&limit=1000',{cache:'no-store'});
+    const raw=await r.json().catch(()=>[]);
+    if(!r.ok||!Array.isArray(raw))throw new Error(symbol+' Binance exit feed unavailable');
+    return [symbol,raw.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5]),closeTime:Number(k[6])}))
+      .filter(b=>Number.isFinite(b.time)&&Number.isFinite(b.closeTime)&&b.closeTime<=Date.now()-1000)];
    }
-   const latest=eligible.at(-1);
-   if(latest){t.lastMarkPrice=latest.close;t.lastMarkAt=new Date().toISOString();}
+   const assetType=['SPX','NDX','DJI','VIX'].includes(symbol)?'index':'equity';
+   const payload=await fetchServerMarketData(symbol,'1m',assetType);
+   const now=Date.now();
+   return [symbol,payload.bars.filter(b=>b.time*1000+60000<=now-1000).map(b=>({...b,closeTime:b.time*1000+59999}))];
+  }));
+  const barsBySymbol=new Map();
+  for(let i=0;i<feeds.length;i++){
+   const result=feeds[i];
+   if(result.status==='fulfilled')barsBySymbol.set(result.value[0],result.value[1]);
+   else console.warn('Demo exit feed unavailable for '+symbols[i]+':',result.reason);
   }
-  if(changed){mvPaperWrite(s);mvPaperRender();}
- }catch(e){console.warn('BTC demo exit monitor:',e);}
+  // Process every unseen, fully closed 1-minute candle in chronological order.
+  // This prevents a brief stop/target touch between scanner runs from being missed.
+  for(const symbol of symbols){
+   const bars=barsBySymbol.get(symbol)||[];
+   if(!bars.length)continue;
+   const state=mvPaperRead();
+   const positions=state.trades.filter(t=>(t.status==='OPEN'||t.status==='PENDING')&&String(t.symbol||'').toUpperCase()===symbol);
+   const lastSeen=Math.min(...positions.map(t=>Number(t.lastBarTime||0)));
+   const relevant=bars.filter(b=>b.time>lastSeen).sort((a,b)=>a.time-b.time);
+   for(const bar of relevant){
+    mvPaperCaptureBar(symbol,bar);
+    mvPaperProcess();
+   }
+   const latest=bars.at(-1);
+   if(latest){
+    const current=mvPaperRead();
+    for(const t of current.trades)if(t.status==='OPEN'&&String(t.symbol||'').toUpperCase()===symbol){t.lastMarkPrice=latest.close;t.lastMarkAt=new Date().toISOString();}
+    mvPaperWrite(current);
+   }
+  }
+ }catch(e){console.warn('Demo position monitor:',e);}
  finally{mvPaperExitMonitorBusy=false;}
 }
 
@@ -3459,11 +3521,13 @@ async function mvPaperConsiderUnlocked(candidates){
  const sorted=(candidates||[]).filter(x=>{
   const v=x?.validation||{},n=Number(v.n)||0,wr=Number(v.winRate),pf=Number(v.profitFactor),exp=Number(v.expectancyR),dd=Number(v.maxDrawdownR);
   const entry=Number(x?.entry),stop=Number(x?.stop),target=Number(x?.target),rr=Number(x?.rr)||Math.abs(target-entry)/Math.abs(entry-stop);
+  const memory=mvBrainRecall(x);
+  const memoryAllows=!memory.usable||(memory.winRate>=48&&Number(memory.avg)>0);
   return !!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&
    Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&
    Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&
    Number(x.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x.dataTimestamp||0)))<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&
-   (x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
+   memoryAllows&&(x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
  }).sort((a,b)=>(Number(b.priorityScore??b.score)||0)-(Number(a.priorityScore??a.score)||0));
  const newsChecks=await mvPaperNewsScreen(sorted);
  const newsById=new Map(newsChecks.map(({candidate,risk})=>[candidate.id+'|'+(candidate.horizon||'daytrade'),risk]));
