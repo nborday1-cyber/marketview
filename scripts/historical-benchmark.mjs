@@ -93,6 +93,9 @@ function signalAt(bars, x, i, id) {
     case 'ema_trend': return b.close > e200[i] && e50[i] > e200[i] && e50[i] > e50[i - 10] && adx[i] >= 20 ? 1 : b.close < e200[i] && e50[i] < e200[i] && e50[i] < e50[i - 10] && adx[i] >= 20 ? -1 : 0;
     case 'ts_momentum': return momentum60 > 0.06 && b.close > e200[i] ? 1 : momentum60 < -0.06 && b.close < e200[i] ? -1 : 0;
     case 'ts_mom_30d': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 18 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 18 ? -1 : 0;
+    case 'ts_mom_30d_adx22': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 22 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 22 ? -1 : 0;
+    case 'ts_mom_30d_adx25': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 25 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 25 ? -1 : 0;
+    case 'ts_mom_30d_adx30': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 30 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 30 ? -1 : 0;
     case 'ts_mom_90d': return momentum540 > 0.15 && b.close > e200[i] ? 1 : momentum540 < -0.15 && b.close < e200[i] ? -1 : 0;
     case 'trend_ensemble': {
       const emaSignal = signalAt(bars, x, i, 'ema_trend');
@@ -170,7 +173,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   const x = indicators(bars), trades = [];
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
-  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_90d','trend_ensemble'].includes(id);
+  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_90d','trend_ensemble'].includes(id);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
     const side = signalAt(bars, x, i, id);
@@ -203,7 +206,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
         const prior20 = bars.slice(j - 20, j);
         const channelExit = side === 1 ? bar.close < Math.min(...prior20.map(z => z.low)) : bar.close > Math.max(...prior20.map(z => z.high));
         const emaExit = side === 1 ? bar.close < x.e50[j] : bar.close > x.e50[j];
-        const momentumLookback = id === 'ts_mom_90d' ? 180 : id === 'ts_mom_30d' ? 60 : 20;
+        const momentumLookback = id === 'ts_mom_90d' ? 180 : id.startsWith('ts_mom_30d') ? 60 : 20;
         const momentumExit = side === 1 ? bar.close < bars[j - momentumLookback].close : bar.close > bars[j - momentumLookback].close;
         const shouldExit = id === 'donchian' ? channelExit : id === 'ema_trend' ? emaExit : id === 'trend_ensemble' ? (emaExit || momentumExit) : momentumExit;
         if (shouldExit) {
@@ -266,7 +269,7 @@ async function main() {
       const bars = await fetchHistory(symbol);
       if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_90d','trend_ensemble'];
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_90d','trend_ensemble'];
       for (const id of ids) {
         const all = simulate(bars, id, 220, bars.length - 2, symbol);
         const training = simulate(bars, id, 220, warm, symbol);
