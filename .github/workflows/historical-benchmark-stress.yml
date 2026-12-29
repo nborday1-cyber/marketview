@@ -1,0 +1,34 @@
+name: MarketView 4h execution-cost stress test
+on:
+  workflow_dispatch:
+  push:
+    branches: [marketview-13-historical-learning]
+    paths:
+      - 'scripts/historical-benchmark.mjs'
+      - '.github/workflows/historical-benchmark-stress.yml'
+permissions:
+  contents: read
+jobs:
+  stress-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Run five-year 4h benchmark with higher execution costs
+        run: node scripts/historical-benchmark.mjs
+        env:
+          MV_YEARS: '5'
+          MV_INTERVAL: '4h'
+          MV_MIN_TRADES: '5000'
+          MV_FEE_PER_SIDE: '0.0015'
+          MV_SLIPPAGE_PER_SIDE: '0.0005'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-four-hour-cost-stress
+          path: artifacts/historical-benchmark.json
+          if-no-files-found: warn

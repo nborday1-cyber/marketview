@@ -1,0 +1,33 @@
+# MarketView 13 historical research harness
+
+This branch adds a reproducible five-year, multi-asset four-hour benchmark (BTC, ETH, BNB, SOL, XRP, ADA, DOGE, LINK and LTC by default). It paginates Binance public klines for up to nine crypto pairs, runs sixteen independent rule-based strategy families per asset, including Donchian channel breakout, EMA trend, and 10-, 30- and 90-day time-series momentum variants, 30-day momentum with ADX thresholds of 22/25/30, plus an EMA/momentum confirmation ensemble, with trailing exits, uses next-candle-open entries, ATR stops/targets, conservative stop-first handling when both levels are touched in one OHLC candle, 1x exposure, 1% risk budget and explicit fee/slippage assumptions.
+
+## Run
+`npm test`
+`MV_YEARS=5 MV_INTERVAL=4h MV_MIN_TRADES=5000 node scripts/historical-benchmark.mjs`
+
+The benchmark writes `artifacts/historical-benchmark.json`. It exits with code 2 if the five strategy families across the nine default assets produce fewer than 5,000 actual trades. It never pads or fabricates trades.
+
+## Interpretation
+The full-period result is descriptive. Strategy selection must use the 60% training + 20% validation portion; the final 20% is an untouched confirmation sample. Training, validation, and test are each simulated independently from a fresh $10,000 account; do not combine their equity curves. Do not select strategies based on the untouched test. The default universe is nine crypto assets on 4h candles. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This does not represent live fills, taxes, survivorship effects, or a diversified portfolio.
+
+## Learning memory
+The app's current journal is browser-local (localStorage), capped at 5,000 records. It can remember resolved paper outcomes in that browser, but it is not cross-device or server-shared memory. A secure shared database requires a configured authenticated database and ownership checks; do not expose service-role keys through public endpoints.
+
+
+## Importing research trades into MarketView memory
+After the GitHub Actions run completes, download the `marketview-five-year-benchmark` artifact from the workflow run. In MarketView, open Intelligence → Learning Memory and use **Importera historiska trades till AI-minnet** to import the JSON file. The browser stores up to 5,000 journal records and deduplicates by symbol, strategy, side and entry time. Imported rows are tagged `backtest_research` and `verified:false`; they are historical simulations, not broker fills. The existing learning recall can use these outcomes as research evidence, but they must not independently authorize trades.
+
+The app's current memory is still browser-local. It persists across reloads in the same browser profile but is not synchronized across devices. Cross-device memory requires a properly authenticated durable database.
+
+
+## Shared-account portfolio test
+The benchmark also combines each strategy's trades across the nine assets into one simulated $10,000 account per strategy and per chronological split. The conservative model risks 0.25% per position with at most four concurrent positions; the diversified model risks 0.10% per position with at most nine concurrent positions. Both cap gross notional at or below 1x equity. Trade P&L is rescaled using each isolated asset trade's net R multiple, including its modeled fees and slippage. Portfolio drawdown is realized-only (closed trades); intratrade mark-to-market drawdown is not represented. This portfolio simulation is an additional approximation, not an exchange execution record.
+
+
+## Strategy acceptance gate
+A strategy is marked as a paper candidate only if its shared-account portfolio results meet all of these conditions: training PF at least 1.00, validation PF at least 1.10, at least 200 executed trades in the final test split, final-test PF at least 1.10, positive final-test net P&L, and realized closed-trade drawdown no greater than 20% in the conservative model; the diversified model must also have validation and final-test PF of at least 1.10 and positive final-test P&L. Passing this historical gate is not proof of future profitability and does not enable live execution. A higher-cost stress run is evaluated separately.
+
+
+## Calendar-year consistency
+The output also includes a calendar-year portfolio report for every strategy. Each year is evaluated as a separate $10,000 account with the diversified sizing model (0.10% risk per position, up to nine concurrent positions). This is a consistency diagnostic; it resets equity each year and does not represent one continuous compounded account.
