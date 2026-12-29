@@ -29,3 +29,13 @@ test('simulator never uses future data for entry price', () => {
     assert.ok(Number.isFinite(t.pnl));
   }
 });
+
+test('EMA trend strategy identifies a sustained upward regime', async () => {
+  const { indicators, signalAt } = await import('../scripts/historical-benchmark.mjs');
+  const bars = Array.from({length:400},(_,i)=>{
+    const close = 100 + i * 0.5;
+    return {time:i*14400000,open:close-0.1,high:close+1,low:close-1,close,volume:1000};
+  });
+  const x = indicators(bars);
+  assert.equal(signalAt(bars,x,300,'ema_trend'),1);
+});
