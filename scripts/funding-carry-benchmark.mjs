@@ -5,6 +5,7 @@
  * Research only. No live execution, borrow, liquidation, exchange outages or impact model.
  */
 import fs from 'node:fs/promises';
+import { inflateRawSync } from 'node:zlib';
 const SYMBOLS=(process.env.MV_CARRY_SYMBOLS||'BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT,XRPUSDT,ADAUSDT,DOGEUSDT,LINKUSDT,LTCUSDT').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,20);
 const YEARS=Math.min(5,Math.max(1,Number(process.env.MV_CARRY_YEARS)||5));
 const FEE=Number(process.env.MV_FEE_PER_SIDE??0.001),SLIPPAGE=Number(process.env.MV_SLIPPAGE_PER_SIDE??0.0002),START=10000;
@@ -24,36 +25,74 @@ function carryPnl(spotEntry,perpEntry,spotExit,perpExit,fundingSum,legNotional,f
   const costs=legNotional*4*(fee+slippage); // two legs x open/close
   return {basisPnl,fundingPnl,costs,netPnl:basisPnl+fundingPnl-costs};
 }
-async function fetchPaged(urlBase,path,symbol,start,end){
-  const rows=[];let cursor=start;
-  while(cursor<end){
-    const params=new URLSearchParams({symbol,startTime:String(Math.floor(cursor)),endTime:String(Math.floor(end)),limit:'1000'});
-    if(path.includes('klines')){params.set('interval','8h');}
-    let payload,last;
-    const bases=urlBase==='spot'?BASES:[FUTURES];
-    for(const base of bases){try{const res=await fetch(base+path+'?'+params,{headers:{accept:'application/json'},signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error(base+' HTTP '+res.status);payload=await res.json();break;}catch(e){last=e;}}
-    if(!Array.isArray(payload))throw Error(last?.message||'Binance endpoint unavailable');
-    if(!payload.length)break;
-    rows.push(...payload);
-    const lastTime=path.includes('fundingRate')?Number(payload.at(-1).fundingTime):Number(payload.at(-1)[0]);
-    const next=lastTime+(path.includes('fundingRate')?1:MS8H);
-    if(next<=cursor)break;cursor=next;
-    await new Promise(r=>setTimeout(r,70));
+function unzipCsv(buffer){
+  let eocd=-1;
+  for(let i=buffer.length-22;i>=Math.max(0,buffer.length-65558);i--){
+    if(buffer.readUInt32LE(i)===0x06054b50){eocd=i;break;}
   }
-  return rows;
+  if(eocd<0)throw Error('ZIP end-of-central-directory not found');
+  const entries=buffer.readUInt16LE(eocd+10),centralOffset=buffer.readUInt32LE(eocd+16);
+  let offset=centralOffset;
+  for(let n=0;n<entries;n++){
+    if(buffer.readUInt32LE(offset)!==0x02014b50)throw Error('Invalid ZIP central directory');
+    const method=buffer.readUInt16LE(offset+10),compressedSize=buffer.readUInt32LE(offset+20);
+    const nameLen=buffer.readUInt16LE(offset+28),extraLen=buffer.readUInt16LE(offset+30),commentLen=buffer.readUInt16LE(offset+32);
+    const localOffset=buffer.readUInt32LE(offset+42);
+    if(buffer.readUInt32LE(localOffset)!==0x04034b50)throw Error('Invalid ZIP local file header');
+    const localNameLen=buffer.readUInt16LE(localOffset+26),localExtraLen=buffer.readUInt16LE(localOffset+28);
+    const dataStart=localOffset+30+localNameLen+localExtraLen;
+    const compressed=buffer.subarray(dataStart,dataStart+compressedSize);
+    const raw=method===0?compressed:method===8?inflateRawSync(compressed):null;
+    if(!raw)throw Error('Unsupported ZIP compression method '+method);
+    return raw.toString('utf8');
+    offset+=46+nameLen+extraLen+commentLen;
+  }
+  throw Error('ZIP archive contains no files');
+}
+function normalizeTimestamp(value){
+  const n=Number(value);return n>1e14?Math.floor(n/1000):n;
+}
+function parseKlineCsv(csv){
+  return csv.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+    const row=line.split(',');if(!/^\\d+$/.test(row[0]||''))return null;
+    return {time:normalizeTimestamp(row[0]),open:+row[1],high:+row[2],low:+row[3],close:+row[4],volume:+row[5]};
+  }).filter(x=>x&&Number.isFinite(x.time)&&x.close>0);
+}
+function parseFundingCsv(csv){
+  return csv.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+    const row=line.split(',');if(!/^\\d+$/.test(row[0]||''))return null;
+    return {time:normalizeTimestamp(row[0]),rate:Number(row.at(-1))};
+  }).filter(x=>x&&Number.isFinite(x.time)&&Number.isFinite(x.rate)).sort((a,b)=>a.time-b.time);
+}
+async function fetchArchiveCsv(url){
+  const response=await fetch(url,{headers:{accept:'application/zip'},signal:AbortSignal.timeout(20000)});
+  if(response.status===404)return '';
+  if(!response.ok)throw Error(url+' HTTP '+response.status);
+  return unzipCsv(Buffer.from(await response.arrayBuffer()));
+}
+function monthKeys(start,end){
+  const out=[];let d=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth(),1));
+  const last=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth(),1));
+  while(d<=last){out.push(d.toISOString().slice(0,7));d=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1));}
+  return out;
 }
 async function loadSymbol(symbol,start,end){
-  const [spotRows,perpRows,fundingRows]=await Promise.all([
-    fetchPaged('spot','/api/v3/klines',symbol,start,end),
-    fetchPaged('futures','/fapi/v1/klines',symbol,start,end),
-    fetchPaged('futures','/fapi/v1/fundingRate',symbol,start,end)
-  ]);
-  const bars=rows=>rows.map(k=>({time:+k[0],open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]}));
-  const spot=bars(spotRows),perp=bars(perpRows),funding=fundingRows.map(x=>({time:+x.fundingTime,rate:+x.fundingRate})).filter(x=>Number.isFinite(x.rate)).sort((a,b)=>a.time-b.time);
-  const pm=new Map(perp.map(x=>[x.time,x])),alignedSpot=[],alignedPerp=[];
-  for(const s of spot){const p=pm.get(s.time);if(p&&s.close>0&&p.close>0){alignedSpot.push(s);alignedPerp.push(p);}}
-  const fm=new Map(funding.map(x=>[x.time,x.rate]));
-  return {spot:alignedSpot,perp:alignedPerp,funding:fm,fundingRows:funding};
+  const spotRows=[],perpRows=[],fundingRows=[];
+  const months=monthKeys(start,end);
+  for(const month of months){
+    const spotUrl=`https://data.binance.vision/data/spot/monthly/klines/${symbol}/8h/${symbol}-8h-${month}.zip`;
+    const perpUrl=`https://data.binance.vision/data/futures/um/monthly/klines/${symbol}/8h/${symbol}-8h-${month}.zip`;
+    const fundingUrl=`https://data.binance.vision/data/futures/um/monthly/fundingRate/${symbol}/${symbol}-fundingRate-${month}.zip`;
+    const [spotCsv,perpCsv,fundingCsv]=await Promise.all([fetchArchiveCsv(spotUrl),fetchArchiveCsv(perpUrl),fetchArchiveCsv(fundingUrl)]);
+    if(spotCsv)spotRows.push(...parseKlineCsv(spotCsv));
+    if(perpCsv)perpRows.push(...parseKlineCsv(perpCsv));
+    if(fundingCsv)fundingRows.push(...parseFundingCsv(fundingCsv));
+  }
+  const perpMap=new Map(perpRows.map(x=>[x.time,x])),spot=[],perp=[];
+  for(const s of spotRows){const p=perpMap.get(s.time);if(p&&s.time>=start.getTime()&&s.time<end.getTime()){spot.push(s);perp.push(p);}}
+  const funding=new Map(fundingRows.filter(x=>x.time>=start.getTime()&&x.time<end.getTime()).map(x=>[x.time,x.rate]));
+  if(!spot.length||!funding.size)throw Error('No aligned spot/perpetual candles or funding history in Binance Vision archive');
+  return {spot,perp,funding,fundingRows};
 }
 function simulateCarry(data,symbol,from,to,entryThreshold,exitThreshold,maxHoldBars,fee=FEE,slippage=SLIPPAGE){
   const {spot,perp,funding}=data,trades=[];let i=Math.max(from,3),lastExit=i;
@@ -103,9 +142,10 @@ function portfolioMetric(trades,riskFraction=0.001,maxPositions=4,maxGross=0.9){
   settle(Infinity);
   return {trades:executed,skippedTrades:skipped,winRate:executed?wins/executed*100:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?99:0,netUsd:equity-START,returnPct:(equity/START-1)*100,realizedMaxDrawdownPct:maxDD*100,maxGrossExposure:maxGross+'x'};
 }
-export {carrySignal,carryPnl,simulateCarry,metric,portfolioMetric};
+export {carrySignal,carryPnl,simulateCarry,metric,portfolioMetric,parseKlineCsv,parseFundingCsv,normalizeTimestamp,unzipCsv};
 async function main(){
-  const start=Date.now()-YEARS*365.25*86400000,end=Date.now(),loaded=new Map();
+  const endDate=new Date();endDate.setUTCDate(1);endDate.setUTCHours(0,0,0,0);const end=endDate.getTime();
+  const start=new Date(end-YEARS*365.25*86400000),loaded=new Map();
   for(const symbol of SYMBOLS){try{loaded.set(symbol,await loadSymbol(symbol,start,end));console.log('loaded',symbol,loaded.get(symbol).spot.length,'bars',loaded.get(symbol).fundingRows.length,'funding payments');}catch(e){console.warn('skip',symbol,e.message);}}
   const variants=[
     {id:'carry_20bp',entry:0.0002,exit:0.00005,hold:21*3},
@@ -139,6 +179,7 @@ async function main(){
     if(!test||test.realizedMaxDrawdownPct>10)failures.push('test realized drawdown exceeds 10%');
     return {variant:v.id,status:failures.length?'not_qualified':'historical_candidate_only',failures,trainingPF:train?.profitFactor??null,validationPF:val?.profitFactor??null,testTrades:test?.trades??0,testPF:test?.profitFactor??null,testNetUsd:test?.netUsd??null,testDrawdownPct:test?.realizedMaxDrawdownPct??null};
   });
+  if(!loaded.size)throw Error('No symbols loaded from Binance Vision public archive; refusing to publish an empty benchmark.');
   const result={generatedAt:new Date().toISOString(),symbols:[...loaded.keys()],interval:'8h',years:YEARS,costs:{feePerSidePct:FEE*100,slippagePerSidePct:SLIPPAGE*100,roundTripSpotPerpCostPct:4*(FEE+SLIPPAGE)*100},methodology:'Long spot plus equal-notional short perpetual, no leverage above 1x per leg. Signals use trailing three already-paid funding observations at a bar close; entries at next 8h open. Exit after funding average falls below exit threshold or maximum hold; realized funding payments strictly between entry and exit are summed. PnL includes spot/perp basis change, funding and four fills (spot/perp open/close). 60/20/20 chronological splits. Current-universe survivorship, stable borrow-free spot long, liquidation/venue outage and market-impact assumptions remain limitations. Portfolio drawdown is realized-only; a pre-set 1% basis-loss stop determines ex-ante position risk; observed adverse excursion is reported for diagnostics.',assetResults,portfolioResults,assessments,liveApproval:{approved:false,reason:'Funding carry historical backtest is not live approval; requires forward paper, live funding reconciliation, basis mark-to-market, execution and venue operational validation.'},trades:allTrades.slice(0,50000)};
   await fs.mkdir('artifacts',{recursive:true});await fs.writeFile('artifacts/funding-carry-benchmark.json',JSON.stringify(result,null,2));
   console.log(JSON.stringify({symbols:result.symbols,variants:assessments,costs:result.costs},null,2));
