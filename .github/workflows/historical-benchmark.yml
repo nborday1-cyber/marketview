@@ -1,6 +1,11 @@
 name: MarketView five-year historical benchmark
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/historical-benchmark.mjs'
+      - 'tests/historical-benchmark.test.js'
+      - '.github/workflows/historical-benchmark.yml'
   push:
     branches: [marketview-13-historical-learning]
     paths:
