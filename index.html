@@ -4673,7 +4673,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   return {available:true,n:trades.length,winRate:wins.length/trades.length*100,pf:gl?gw/gl:gw?99:0,expectancy:trades.reduce((a,b)=>a+b,0)/trades.length,avgWin,avgLoss,maxDrawdown,maxLosingStreak,reason:'Endast EMA20/50-korsningar testas på sista 35% av tillgängliga candles. Förenklad kostnadsreserv 0,10R per trade; stop antas träffa före target om båda nås i samma candle. Inte ett test av hela konsensusmotorn och ingen garanti för framtida resultat.'};
  }
  function analyze(){
-  const validation=typeof mvValidateCandles==='function'?mvValidateCandles(ctx().candles):{ok:true,warnings:[]};if(!validation.ok)return {error:'Datakontrollen blockerar analysen: '+validation.errors.slice(0,3).join(' · ')};
+  const validation=typeof mvValidateCandles==='function'?mvValidateCandles(ctx().candles):{ok:true,warnings:[]};if(!validation.ok)return {error:'Datakontrollen blockerar analysen: '+(validation.errors||[]).slice(0,3).join(' · '),validation};const criticalWarnings=(validation.warnings||[]).filter(w=>/Extrem prisförändring|Volym saknas eller är ogiltig/i.test(String(w)));if(criticalWarnings.length)return {error:'Datavarningar blockerar en bekräftad trade: '+criticalWarnings.slice(0,3).join(' · '),validation,criticalWarnings};
   const bars=clean(ctx().candles);if(bars.length<100)return {error:'Minst 100 giltiga candles krävs för den avancerade analysen.'};
   let current;try{current=window.mvIndAnalyze(bars,ctx().range);}catch(e){return {error:'Indikatoranalysen misslyckades: '+(e.message||e)};}
   if(!current||current.signal==='NO_DATA')return {error:current?.quality||'Analysmotorn saknar tillförlitliga data.'};
