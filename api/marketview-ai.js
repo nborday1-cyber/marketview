@@ -11,6 +11,33 @@ function cleanMessages(raw) {
     .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
     .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content.trim().slice(0, 2500) }] }));
 }
+async function callOllama({ baseUrl, model, system, contents, maxOutputTokens, temperature, jsonMode }) {
+  const base = String(baseUrl || '').replace(/\\/+$/, '');
+  if (!/^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i.test(base)) {
+    throw new Error('Local Ollama must use http://127.0.0.1:11434 or http://localhost:11434 and must only be configured in local development.');
+  }
+  const messages = [{ role: 'system', content: system }, ...contents.map(item => ({
+    role: item.role === 'model' ? 'assistant' : item.role,
+    content: (item.parts || []).map(part => part.text || '').join('\\n')
+  }))];
+  const payload = { model, messages, stream: false, temperature, max_tokens: maxOutputTokens };
+  if (jsonMode) payload.response_format = { type: 'json_object' };
+  const upstream = await fetch(base + '/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await upstream.json().catch(() => ({}));
+  if (!upstream.ok) {
+    const detail = data?.error?.message || data?.error || 'unknown';
+    const error = new Error(upstream.status === 404 ? 'Ollama could not find the selected model. Run ollama pull ' + model + ' and try again.' : 'Local Ollama request failed: ' + String(detail).slice(0, 240));
+    error.status = upstream.status;
+    throw error;
+  }
+  const output = data?.choices?.[0]?.message?.content;
+  if (typeof output !== 'string' || !output.trim()) throw new Error('Local Ollama returned an empty response.');
+  return { output: output.trim(), model: data.model || model };
+}
 async function callGemini({ key, model, system, contents, maxOutputTokens, temperature, jsonMode }) {
   const url = GEMINI_BASE + encodeURIComponent(model) + ':generateContent';
   const generationConfig = { temperature, maxOutputTokens };
@@ -52,10 +79,16 @@ module.exports = async function handler(req, res) {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const action = body.action === 'strategy-research' ? 'strategy-research' : 'chat';
     const geminiKey = process.env.GEMINI_API_KEY;
+    const geminiPaidTier = process.env.MARKETVIEW_GEMINI_PAID_TIER === 'true';
+    const ollamaBase = process.env.OLLAMA_BASE_URL;
+    const ollamaModel = process.env.MARKETVIEW_OLLAMA_MODEL || 'qwen3:8b';
     const openaiKey = process.env.OPENAI_API_KEY;
     const model = process.env.MARKETVIEW_GEMINI_MODEL || 'gemini-3.8-flash';
-    if (!geminiKey && !openaiKey) {
-      return json(res, 503, { error: 'MarketView AI is not connected yet. Add GEMINI_API_KEY to Vercel Preview and redeploy. No OpenAI key is required.' });
+    if (!ollamaBase && !openaiKey && !(geminiKey && geminiPaidTier)) {
+      const message = geminiKey && !geminiPaidTier
+        ? 'Gemini API is configured but not enabled for this deployment. Google requires Paid Services for Gemini API clients made available in the EEA. Use local Ollama for no-cost development, or enable Gemini only on a paid Google project.'
+        : 'MarketView AI is not connected. For zero API cost, run MarketView locally with Ollama and set OLLAMA_BASE_URL in .env.local. Gemini cloud access requires a paid Google project for an EEA app.';
+      return json(res, 503, { error: message });
     }
 
     let system = '', contents = [], maxOutputTokens = 1300, temperature = 0.2, jsonMode = false;
@@ -95,11 +128,15 @@ ${context}
       jsonMode = true;
     }
 
-    let result;
-    if (geminiKey) {
+    let result, provider;
+    if (ollamaBase) {
+      result = await callOllama({ baseUrl: ollamaBase, model: ollamaModel, system, contents, maxOutputTokens, temperature, jsonMode });
+      provider = 'ollama-local';
+    } else if (geminiKey && geminiPaidTier) {
       result = await callGemini({ key: geminiKey, model, system, contents, maxOutputTokens, temperature, jsonMode });
+      provider = 'gemini-paid';
     } else {
-      // Backward-compatible optional provider; Gemini is always preferred when configured.
+      // Optional paid OpenAI fallback. Gemini free tier is deliberately not used for an EEA-hosted API client.
       const messages = contents.map(item => ({ role: item.role === 'model' ? 'assistant' : item.role, content: item.parts.map(p => p.text || '').join('\n') }));
       const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -111,9 +148,10 @@ ${context}
       const output = data?.choices?.[0]?.message?.content;
       if (typeof output !== 'string' || !output.trim()) return json(res, 502, { error: 'AI provider returned an empty response.' });
       result = { output: output.trim(), model: data.model || process.env.MARKETVIEW_CHAT_MODEL || 'gpt-4.1-mini' };
+      provider = 'openai';
     }
 
-    if (action === 'chat') return json(res, 200, { answer: result.output, model: result.model, provider: geminiKey ? 'gemini' : 'openai' });
+    if (action === 'chat') return json(res, 200, { answer: result.output, model: result.model, provider });
     let research;
     try { research = JSON.parse(result.output); } catch { return json(res, 502, { error: 'AI provider returned invalid research JSON.' }); }
     const arrays = ['concepts', 'rules', 'requiredData', 'marketRegimes', 'risks', 'ambiguities', 'testPlan', 'baselineComparisons'];
