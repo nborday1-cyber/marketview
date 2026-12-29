@@ -2123,17 +2123,24 @@ function mvDexAnalyse(x,store){
  const boosted=(x.sources||[]).some(z=>z==='latestBoosts'||z==='topBoosts')||+x.boostsActive>0;if(boosted)flags.push('Boostad/promoterad');
  const samples=h.length;let retest=false;if(samples>=6&&h.at(-1).t-h[0].t>=8*60000&&liq>=25000&&tx>=25&&ratio>=1.15&&age>=.15){const old=h.slice(-12,-1),peak=Math.max(...old.map(z=>z.p)),first=old[0]?.p||0,prev=h.at(-2)?.p||0,price=+x.priceUsd||0,pull=peak>0?1-price/peak:1;retest=first>0&&peak/first>=1.03&&pull>=.003&&pull<=.03&&price>prev*1.001&&c1>0;}
  const blocked=['Mycket låg likviditet','Säljtryck dominerar','Snabb rusning, 5m faller','Extrem volym/likviditet'].some(z=>flags.includes(z));
- return {...x,mvScore:Math.max(0,Math.min(100,Math.round(score))),mvFlags:flags,mvRetest:retest,mvSamples:samples,mvRatio:ratio,mvAge:age,mvForward:liq>=25000&&tx>=25&&age!==null&&age>=.15&&age<=48&&!blocked,mvBoosted:boosted};
+ const setups=[];
+ if(retest)setups.push('Breakout + retest');
+ if(c1>=5&&v1>=8000&&ratio>=1.2&&liq>=25000)setups.push('Volume momentum');
+ if(c1>=8&&v1>=15000&&tx>=40&&ratio>=1.15&&liq>=25000)setups.push('Breakout-kandidat');
+ if(c1>0&&c1<18&&c5<0&&c5>=-4&&ratio>=1.15&&liq>=50000)setups.push('Pullback-kandidat');
+ if(age!==null&&age>=.15&&age<=24&&liq>=25000&&tx>=25&&c1>0)setups.push('Post-launch momentum');
+ return {...x,mvScore:Math.max(0,Math.min(100,Math.round(score))),mvFlags:flags,mvRetest:retest,mvSetups:setups,mvSamples:samples,mvRatio:ratio,mvAge:age,mvForward:liq>=25000&&tx>=25&&age!==null&&age>=.15&&age<=48&&!blocked,mvBoosted:boosted};
 }
 function mvDexRender(){
  const host=document.getElementById('mvDexCandidates');if(!host)return;const chain=document.getElementById('mvDexChain')?.value||'all',age=document.getElementById('mvDexAge')?.value||'48',sort=document.getElementById('mvDexSort')?.value||'score';
  let rows=mvDexItems.filter(x=>(chain==='all'||x.chainId===chain)&&(age==='all'||x.mvAge===null||x.mvAge<=+age));rows.sort((a,b)=>sort==='newest'?(b.pairCreatedAt||0)-(a.pairCreatedAt||0):sort==='volume'?(b.volume?.h1||0)-(a.volume?.h1||0):sort==='liquidity'?(b.liquidityUsd||0)-(a.liquidityUsd||0):b.mvScore-a.mvScore);
  if(!rows.length){host.innerHTML='<div class="mv-dex-empty">Inga kandidater matchar filtren. Uppdatera listan eller välj en annan kedja/parålder.</div>';return;}
  host.innerHTML=rows.slice(0,48).map(x=>{
+  const coinIndex=mvDexItems.indexOf(x),setupText=(x.mvSetups||[]).map(t=>'<span class="mv-dex-flag neutral">'+mvDexEscape(t)+'</span>').join('');
   const label=x.mvRetest?'MÖJLIG RETEST':x.mvForward&&x.mvScore>=65?'MOMENTUM':'BEVAKA',badge=x.mvRetest?'retest':label==='MOMENTUM'?'momentum':'',flags=x.mvFlags.slice(0,4).map(f=>'<span class="mv-dex-flag">'+mvDexEscape(f)+'</span>').join(''),link=mvDexLink(x.url),icon=typeof x.icon==='string'&&/^https:\/\//.test(x.icon)?'<img class="mv-dex-icon" src="'+mvDexEscape(x.icon)+'" loading="lazy" alt="">':'<span class="mv-dex-icon" style="display:grid;place-items:center">◇</span>',ch=+x.priceChange?.h1||0,ch5=+x.priceChange?.m5||0;
-  return '<article class="mv-dex-card"><div class="mv-dex-card-top">'+icon+'<div style="min-width:0"><div class="mv-dex-name">'+mvDexEscape(x.name)+'</div><div class="mv-dex-symbol">$'+mvDexEscape(x.symbol)+' · '+mvDexEscape(x.chainId)+' · '+mvDexEscape(x.dexId)+'</div></div><span class="mv-dex-badge '+badge+'">'+label+'</span></div>'+
+  return '<article class="mv-dex-card" data-mv-dex-index="'+coinIndex+'" role="button" tabindex="0" aria-label="Visa chart för '+mvDexEscape(x.name)+'"><div class="mv-dex-card-top">'+icon+'<div style="min-width:0"><div class="mv-dex-name">'+mvDexEscape(x.name)+'</div><div class="mv-dex-symbol">$'+mvDexEscape(x.symbol)+' · '+mvDexEscape(x.chainId)+' · '+mvDexEscape(x.dexId)+'</div></div><span class="mv-dex-badge '+badge+'">'+label+'</span></div>'+
    '<div class="mv-dex-price-row"><span class="mv-dex-price">'+mvDexPrice(x.priceUsd)+'</span><span class="mv-dex-change" style="color:'+(ch>=0?'#62e3b4':'#ff91a2')+'">'+(ch>=0?'+':'')+ch.toFixed(1)+'% 1h · '+(ch5>=0?'+':'')+ch5.toFixed(1)+'% 5m</span></div><div class="mv-dex-score"><span style="width:'+x.mvScore+'%"></span></div><div style="display:flex;justify-content:space-between;color:#8095ab;font-size:9px;margin:-5px 0 9px"><span>MV-rank '+x.mvScore+'/100</span><span>Parålder '+mvDexAge(x.pairCreatedAt)+'</span></div>'+
-   '<div class="mv-dex-metrics"><div class="mv-dex-metric"><span>Likviditet</span><b>'+mvDexMoney(x.liquidityUsd)+'</b></div><div class="mv-dex-metric"><span>Volym senaste 1h</span><b>'+mvDexMoney(x.volume?.h1)+'</b></div><div class="mv-dex-metric"><span>Köp / sälj · 1h</span><b>'+(x.txns?.h1?.buys||0)+' / '+(x.txns?.h1?.sells||0)+' · '+x.mvRatio.toFixed(2)+'×</b></div><div class="mv-dex-metric"><span>Observationer</span><b>'+x.mvSamples+' · '+(x.mvForward?'Forward-test möjlig':'Ej testklar')+'</b></div></div><div class="mv-dex-flags">'+(flags||'<span class="mv-dex-flag neutral">Inga grundflaggor</span>')+'</div><div class="mv-dex-card-foot"><small>FDV '+mvDexMoney(x.fdv)+' · '+(x.mvBoosted?'Boostad/promoterad':'Ingen boost registrerad')+'</small>'+(link?'<a href="'+mvDexEscape(link)+'" target="_blank" rel="noopener noreferrer">Öppna på DexScreener ↗</a>':'')+'</div></article>';
+   '<div class="mv-dex-metrics"><div class="mv-dex-metric"><span>Likviditet</span><b>'+mvDexMoney(x.liquidityUsd)+'</b></div><div class="mv-dex-metric"><span>Volym senaste 1h</span><b>'+mvDexMoney(x.volume?.h1)+'</b></div><div class="mv-dex-metric"><span>Köp / sälj · 1h</span><b>'+(x.txns?.h1?.buys||0)+' / '+(x.txns?.h1?.sells||0)+' · '+x.mvRatio.toFixed(2)+'×</b></div><div class="mv-dex-metric"><span>Observationer</span><b>'+x.mvSamples+' · '+(x.mvForward?'Forward-test möjlig':'Ej testklar')+'</b></div></div><div class="mv-dex-flags">'+(flags||'<span class="mv-dex-flag neutral">Inga grundflaggor</span>')+setupText+'</div><div class="mv-dex-card-foot"><small>FDV '+mvDexMoney(x.fdv)+' · '+(x.mvBoosted?'Boostad/promoterad':'Ingen boost registrerad')+'</small>'+(link?'<a href="'+mvDexEscape(link)+'" target="_blank" rel="noopener noreferrer">Öppna på DexScreener ↗</a>':'')+'</div></article>';
  }).join('');
 }
 async function mvDexRunDiscovery(){
@@ -3738,6 +3745,11 @@ function buildWorkspaceTabs(){
  <div class="mv-dex-disclaimer">Detta är en upptäckts- och forward-testmodul, inte en köpknapp. DexScreener-flödena innehåller profiler och boostade tokens och är inte en komplett lista över alla nya handelspar. Betald exponering markeras separat. MarketView kan inte verifiera kontraktsägare, honeypot-status, skatt eller koncentration av innehav från dessa marknadsdata; sådana kontroller kräver särskilda säkerhetskällor. Inga meme coin-signaler skickas till autobotten och inga trades öppnas här.</div>`;
  panes.meme.append(dexPanel);
 
+ const dexChartModal=document.createElement('div');dexChartModal.id='mvDexChartModal';dexChartModal.style.cssText='display:none;position:fixed;inset:0;z-index:10050;background:rgba(3,8,14,.86);backdrop-filter:blur(8px);padding:clamp(8px,3vw,28px);overflow:auto';
+ dexChartModal.innerHTML=`<section style="max-width:1100px;margin:2vh auto;background:#0d1621;border:1px solid #2d4056;border-radius:16px;box-shadow:0 24px 80px #0009;overflow:hidden"><header style="display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid #263648"><div style="min-width:0;flex:1"><div id="mvDexChartName" style="font-size:17px;font-weight:850">Coin chart</div><div id="mvDexChartMeta" style="font-size:10px;color:#8da2b9;margin-top:3px"></div></div><select id="mvDexChartInterval" style="padding:8px;background:#172536;color:#dce7f3;border:1px solid #34495f;border-radius:8px"><option value="1h">1 timme</option><option value="6h">6 timmar</option><option value="24h">24 timmar</option></select><button id="mvDexChartClose" type="button" style="padding:8px 12px">Stäng ✕</button></header><div style="padding:12px 14px 0"><div id="mvDexChartStatus" style="font-size:11px;color:#9eb0c4;padding:5px 2px 10px">Hämtar historiska candles…</div><div id="mvDexChartHost" style="height:390px;min-height:300px;width:100%;background:#101923;border-radius:10px;overflow:hidden"></div><div id="mvDexChartSummary" style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 0;color:#9db0c5;font-size:10px"></div></div><footer style="padding:0 14px 14px;color:#7f93aa;font-size:10px;line-height:1.5">Candles hämtas från DexPaprika för den valda likviditetspoolen. Datatillgång och historiklängd beror på leverantörens fria API-gränser. Diagrammet är analysverktyg, inte en köp- eller säljsignal.</footer></section>`;
+ document.body.append(dexChartModal);
+
+
  panes.overview.append(searchPanel,mvDirectionBuildPanel(),chartPanel,mvAlarmBuildPanel());
  panes.auto.append(mvAutoBuildPanel(),mvBotBuildPanel());
  const signalIntro=document.createElement('section');signalIntro.className='panel mv-signal-workspace-intro';signalIntro.innerHTML='<div class="mv-ind-kicker">MARKETVIEW · EN SAMLAD SIGNALCENTRAL</div><h2>Alla köp-, sälj- och bevakningsidéer</h2><p>Här samlas marknadsskannern, daytrades, swingtrades, långsiktiga aktieidéer och råvaror. Samma signal visas inte i flera separata huvudflikar.</p>';
@@ -3805,7 +3817,51 @@ document.getElementById('mvIndScanResults')?.addEventListener('click',e=>{const 
 
 document.getElementById('ideasSort')?.addEventListener('change',renderDynamicIdeas);
 document.getElementById('refreshStockScanner')?.addEventListener('click',runStockScanner);
+
+let mvDexChart=null,mvDexChartSeries=null,mvDexChartCoin=null;
+async function mvDexOpenChart(index){
+ const coin=mvDexItems[Number(index)];if(!coin||!coin.pairAddress)return;
+ mvDexChartCoin=coin;const modal=document.getElementById('mvDexChartModal');modal.style.display='block';document.body.style.overflow='hidden';
+ document.getElementById('mvDexChartName').textContent=coin.name+' ($'+coin.symbol+')';
+ document.getElementById('mvDexChartMeta').textContent=coin.chainId+' · '+coin.dexId+' · Likviditet '+mvDexMoney(coin.liquidityUsd);
+ document.getElementById('mvDexChartSummary').innerHTML='';
+ await mvDexLoadChart();
+}
+function mvDexCloseChart(){
+ const modal=document.getElementById('mvDexChartModal');if(modal)modal.style.display='none';document.body.style.overflow='';
+ if(mvDexChart){mvDexChart.remove();mvDexChart=null;mvDexChartSeries=null;}
+}
+async function mvDexLoadChart(){
+ const coin=mvDexChartCoin;if(!coin)return;
+ const host=document.getElementById('mvDexChartHost'),status=document.getElementById('mvDexChartStatus'),interval=document.getElementById('mvDexChartInterval')?.value||'1h';
+ if(!window.LightweightCharts){status.textContent='Diagrammotorn kunde inte laddas. Ladda om sidan och försök igen.';return;}
+ status.textContent='Hämtar '+interval+' candles…';host.innerHTML='';
+ if(mvDexChart){mvDexChart.remove();mvDexChart=null;mvDexChartSeries=null;}
+ try{
+  const url='/api/dexpaprika/ohlcv?network='+encodeURIComponent(coin.chainId)+'&pool='+encodeURIComponent(coin.pairAddress)+'&interval='+encodeURIComponent(interval)+'&start=-24h&limit=240';
+  const response=await fetch(url,{cache:'no-store'}),data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'Chart API HTTP '+response.status);
+  const candles=Array.isArray(data.candles)?data.candles:[];
+  if(!candles.length)throw new Error('Datakällan returnerade inga candles för detta par och intervall.');
+  mvDexChart=LightweightCharts.createChart(host,{autoSize:true,layout:{background:{type:'solid',color:'#101923'},textColor:'#aab8c8',fontFamily:'Inter,system-ui,sans-serif'},grid:{vertLines:{color:'#1d2a39'},horzLines:{color:'#1d2a39'}},rightPriceScale:{borderColor:'#2b394a'},timeScale:{borderColor:'#2b394a',timeVisible:true,secondsVisible:false},crosshair:{mode:1}});
+  mvDexChartSeries=mvDexChart.addCandlestickSeries({upColor:'#25c99a',downColor:'#f06f82',borderUpColor:'#25c99a',borderDownColor:'#f06f82',wickUpColor:'#25c99a',wickDownColor:'#f06f82'});
+  mvDexChartSeries.setData(candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close})));
+  const volume=mvDexChart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'volume',scaleMargins:{top:.82,bottom:0},lastValueVisible:false,priceLineVisible:false});
+  volume.setData(candles.map(c=>({time:c.time,value:c.volume||0,color:c.close>=c.open?'rgba(37,201,154,.35)':'rgba(240,111,130,.35)'})));
+  mvDexChart.timeScale().fitContent();
+  const first=candles[0],last=candles[candles.length-1],move=first.close?((last.close/first.close)-1)*100:0;
+  status.textContent=candles.length+' candles · '+new Date(first.time*1000).toLocaleString('sv-SE')+' – '+new Date(last.time*1000).toLocaleString('sv-SE');
+  document.getElementById('mvDexChartSummary').innerHTML='<span>Senaste: <b>'+mvDexPrice(last.close)+'</b></span><span>Förändring i visat intervall: <b style="color:'+(move>=0?'#62e3b4':'#ff91a2')+'">'+(move>=0?'+':'')+move.toFixed(2)+'%</b></span><span>Högsta: <b>'+mvDexPrice(Math.max(...candles.map(c=>c.high)))+'</b></span><span>Lägsta: <b>'+mvDexPrice(Math.min(...candles.map(c=>c.low)))+'</b></span>';
+ }catch(error){status.textContent=String(error.message||error);host.innerHTML='<div style="padding:28px;color:#a8b8c9;text-align:center">Historiskt diagram kunde inte laddas för detta par. Prova ett annat intervall eller öppna DexScreener.</div>';}
+}
+
 document.getElementById('mvDexRefresh')?.addEventListener('click',mvDexRunDiscovery);
+document.getElementById('mvDexCandidates')?.addEventListener('click',e=>{const card=e.target.closest('[data-mv-dex-index]');if(card&&!e.target.closest('a'))mvDexOpenChart(card.dataset.mvDexIndex);});
+document.getElementById('mvDexCandidates')?.addEventListener('keydown',e=>{const card=e.target.closest('[data-mv-dex-index]');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();mvDexOpenChart(card.dataset.mvDexIndex);}});
+document.getElementById('mvDexChartClose')?.addEventListener('click',mvDexCloseChart);
+document.getElementById('mvDexChartModal')?.addEventListener('click',e=>{if(e.target.id==='mvDexChartModal')mvDexCloseChart();});
+document.getElementById('mvDexChartInterval')?.addEventListener('change',mvDexLoadChart);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')mvDexCloseChart();});
 document.getElementById('mvDexSort')?.addEventListener('change',mvDexRender);
 document.getElementById('mvDexChain')?.addEventListener('change',mvDexRender);
 document.getElementById('mvDexAge')?.addEventListener('change',mvDexRender);
