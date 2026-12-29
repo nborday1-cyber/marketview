@@ -231,3 +231,16 @@ test('cross-sectional basket PnL includes six legs and round-trip execution cost
   assert.ok(Math.abs(result.costs-21.6)<1e-8);
   assert.ok(Math.abs(result.netPnl-68.4)<1e-8);
 });
+
+
+test('ADX-gated range expansion requires a strong trend regime', () => {
+  const bars = Array.from({length:400},(_,i)=>{
+    const close = 80 + i * 0.35;
+    return {time:i*14400000,open:close-0.1,high:close+0.5,low:close-0.5,close,volume:1000};
+  });
+  const i=350, prior=bars[i-1].close;
+  bars[i]={time:i*14400000,open:prior,high:prior+4,low:prior-0.2,close:prior+3.8,volume:2200};
+  const x=indicators(bars);
+  assert.ok(x.adx[i] >= 20);
+  assert.equal(signalAt(bars,x,i,'range_expansion_adx20'),1);
+});
