@@ -13,8 +13,8 @@ const SYMBOLS = (process.env.MV_SYMBOLS || 'BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT,XRPU
 const INTERVAL = process.env.MV_INTERVAL || '4h';
 const YEARS = Math.min(5, Math.max(1, Number(process.env.MV_YEARS) || 5));
 const MIN_TRADES = Math.max(0, Number(process.env.MV_MIN_TRADES) || 5000);
-const FEE_PER_SIDE = 0.001;       // 0.10% each side
-const SLIPPAGE_PER_SIDE = 0.0002; // 0.02% each side
+const FEE_PER_SIDE = Math.max(0, Number(process.env.MV_FEE_PER_SIDE ?? 0.001));       // default 0.10% each side
+const SLIPPAGE_PER_SIDE = Math.max(0, Number(process.env.MV_SLIPPAGE_PER_SIDE ?? 0.0002)); // default 0.02% each side
 const RISK_FRACTION = 0.01;
 const START_EQUITY = 10_000;
 
