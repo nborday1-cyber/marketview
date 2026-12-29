@@ -3022,6 +3022,8 @@ function mvIndAnalyze(input,tf){
  let plan=null;if(signal!=='WAIT'&&atr&&atr>0){const tail=d.slice(-6),entry=last.close;if(signal==='BUY'){const risk=Math.max(atr*.8,entry-Math.min(...tail.map(x=>x.low)));plan={entry,stop:entry-risk,target1:entry+1.5*risk,target2:entry+2*risk,rr:2};}else{const risk=Math.max(atr*.8,Math.max(...tail.map(x=>x.high))-entry);plan={entry,stop:entry+risk,target1:entry-1.5*risk,target2:entry-2*risk,rr:2};}}
  return {signal,quality:v.reason,bars:n,time:last.time,price:last.close,buyScore:buy.score,sellScore:sell.score,buyPassed:buy.passed,buyTotal:buy.total,sellPassed:sell.passed,sellTotal:sell.total,checks,strategies,metrics:{ema9:e9[i],ema20:e20[i],ema50:e50[i],ema100:e100[i],ema200:e200.length?e200[i]:null,sma20:s20,sma50:s50,sma200:s200,rsi,macd:hist,atr,adx:dmi.adx,plusDI:dmi.plus,minusDI:dmi.minus,bollinger:bb,vwap,relativeVolume:relVol},levels:{priorHigh,priorLow,sweepBuy,sweepSell,fvg},plan};
 }
+window.mvIndAnalyze=mvIndAnalyze; // Expose the indicator engine to the separate chart-intelligence module.
+
 function mvIndRenderSignal(r){
  const box=document.getElementById('mvIndActiveSignal'),checks=document.getElementById('mvIndChecks'),metrics=document.getElementById('mvIndMetrics'),strategies=document.getElementById('mvIndStrategies');if(!box)return;
  if(!r||r.signal==='NO_DATA'){box.innerHTML='<div class="mv-ind-empty">'+mvIndEsc(r?.quality||'Analysera valt instrument först.')+'</div>';if(checks)checks.innerHTML='';if(metrics)metrics.innerHTML='';if(strategies)strategies.innerHTML='';return;}
@@ -4542,14 +4544,14 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
  function analyze(){
   const validation=typeof mvValidateCandles==='function'?mvValidateCandles(ctx().candles):{ok:true,warnings:[]};if(!validation.ok)return {error:'Datakontrollen blockerar analysen: '+validation.errors.slice(0,3).join(' · ')};
   const bars=clean(ctx().candles);if(bars.length<100)return {error:'Minst 100 giltiga candles krävs för den avancerade analysen.'};
-  let current;try{current=mvIndAnalyze(bars,ctx().range);}catch(e){return {error:'Indikatoranalysen misslyckades: '+(e.message||e)};}
+  let current;try{current=window.mvIndAnalyze(bars,ctx().range);}catch(e){return {error:'Indikatoranalysen misslyckades: '+(e.message||e)};}
   if(!current||current.signal==='NO_DATA')return {error:current?.quality||'Analysmotorn saknar tillförlitliga data.'};
   const base=familyConsensus(current),regime=classifyRegime(bars,current),mtf=[];
   const baseMin=tfMinutes[range]||60;
   const candidates=['5m','15m','1h','4h','1d'].filter(t=>(tfMinutes[t]||0)>baseMin);
   for(const tf of candidates){
    const higher=aggregate(bars,tf);if(higher.length<60)continue;
-   try{const a=mvIndAnalyze(higher,tf);if(a&&a.signal!=='NO_DATA'){const c=familyConsensus(a);mtf.push({tf,bars:higher.length,side:c.side,margin:c.margin,consensus:c,a});}}catch(e){}
+   try{const a=window.mvIndAnalyze(higher,tf);if(a&&a.signal!=='NO_DATA'){const c=familyConsensus(a);mtf.push({tf,bars:higher.length,side:c.side,margin:c.margin,consensus:c,a});}}catch(e){}
   }
   const aligned=mtf.filter(x=>x.side===base.side&&base.side!=='WAIT'),opposed=mtf.filter(x=>x.side!=='WAIT'&&x.side!==base.side);
   const available=mtf.length,baseFamilies=base.side==='LONG'?base.bull.length:base.side==='SHORT'?base.bear.length:0;
