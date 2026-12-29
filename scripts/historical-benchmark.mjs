@@ -175,6 +175,21 @@ function signalAt(bars, x, i, id) {
       return expansion && closeLocation >= config[2] && b.close > e200[i] ? 1
         : expansion && closeLocation <= 1-config[2] && b.close < e200[i] ? -1 : 0;
     }
+    case 'ctrend_factor': {
+      // Research-inspired CTREND proxy: multi-horizon price trend confirmed by volume.
+      // This is a transparent rules-based proxy, not a replication of the paper's ML factor.
+      const aligned = momentum42 > 0 && momentum180 > 0 && momentum540 > 0 && b.close > e200[i];
+      const alignedDown = momentum42 < 0 && momentum180 < 0 && momentum540 < 0 && b.close < e200[i];
+      return aligned && relVol >= 0.8 ? 1 : alignedDown && relVol >= 0.8 ? -1 : 0;
+    }
+    case 'anchor_low_reversal': {
+      // Behavioral-anchor proxy: rebound from a rolling 90-day low after a sustained drawdown.
+      if (i < 540) return 0;
+      const anchorLow = Math.min(...bars.slice(i - 540, i).map(bar => bar.low));
+      const priorHigh10 = Math.max(...bars.slice(i - 10, i).map(bar => bar.high));
+      const reclaimed = b.close > anchorLow + 2 * a[i] && b.close > priorHigh10;
+      return momentum180 < -0.08 && reclaimed && relVol >= 0.8 ? 1 : 0;
+    }
     case 'trend_ensemble': {
       const emaSignal = signalAt(bars, x, i, 'ema_trend');
       const momentumSignal = signalAt(bars, x, i, 'ts_mom_30d');
