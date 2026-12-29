@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ema, rsi, metric, simulate, portfolioMetric } from '../scripts/historical-benchmark.mjs';
+import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt } from '../scripts/historical-benchmark.mjs';
 
 test('EMA returns a stable series after warmup', () => {
   const x = ema(Array.from({length:30},(_,i)=>i+1), 10);
@@ -51,4 +51,36 @@ test('portfolio simulator caps concurrent positions and scales risk', () => {
   assert.equal(result.skippedTrades,1);
   assert.equal(result.netUsd,200);
   assert.equal(result.maxConcurrentPositions,4);
+});
+
+test('portfolio gross exposure cap is enforced in diversified mode', () => {
+  const trades = Array.from({length:5},(_,i)=>({
+    entryTime:1, exitTime:2, riskUsd:100, notionalUsd:1000, pnl:200
+  }));
+  const result = portfolioMetric(trades,10000,0.001,9,0.9);
+  assert.equal(result.trades,4);
+  assert.equal(result.skippedTrades,1);
+  assert.equal(result.maxGrossExposure,'0.9x');
+});
+
+test('liquidity sweep reversal detects a lower-wick reclaim', () => {
+  const bars = Array.from({length:400},(_,i)=>{
+    const close = 100 + Math.sin(i/8)*0.4;
+    return {time:i*14400000,open:close,high:close+0.5,low:close-0.5,close,volume:1000};
+  });
+  const i=350, priorLow=Math.min(...bars.slice(i-20,i).map(b=>b.low));
+  bars[i]={time:i*14400000,open:priorLow+0.1,high:priorLow+0.3,low:priorLow-1,close:priorLow+0.2,volume:3000};
+  const x=indicators(bars);
+  assert.equal(signalAt(bars,x,i,'liquidity_sweep_reversal'),1);
+});
+
+test('failed breakout reversal detects a rejection beyond the prior channel', () => {
+  const bars = Array.from({length:400},(_,i)=>{
+    const close = 100 + Math.sin(i/8)*0.4;
+    return {time:i*14400000,open:close,high:close+0.5,low:close-0.5,close,volume:1000};
+  });
+  const i=350, priorHigh=Math.max(...bars.slice(i-20,i).map(b=>b.high));
+  bars[i]={time:i*14400000,open:priorHigh+0.2,high:priorHigh+1.5,low:priorHigh-0.1,close:priorHigh-0.5,volume:3000};
+  const x=indicators(bars);
+  assert.equal(signalAt(bars,x,i,'failed_breakout_reversal'),-1);
 });
