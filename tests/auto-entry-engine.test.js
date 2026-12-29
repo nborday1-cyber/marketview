@@ -171,7 +171,10 @@ test('manual all-horizon scan shares one three-entry cap across every scanner', 
   assert.match(html, /openedHorizons:new Set\(\),opened:\[\],openedCount:0/);
 });
 
-test('manual scan diagnostics report the aggregate number of opened trades', () => {
+test('manual scan diagnostics aggregate candidates, approvals, rejection reasons and opened trades', () => {
+  assert.match(html, /candidates:\(Number\(previousDiagnostics\.candidates\)\|\|0\)\+\(candidates\|\|\[\]\)\.length/);
+  assert.match(html, /qualified:\(Number\(previousDiagnostics\.qualified\)\|\|0\)\+sorted\.length/);
+  assert.match(html, /aggregateRejected\[key\]=\(Number\(previousRejected\[key\]\)\|\|0\)\+\(Number\(rejected\[key\]\)\|\|0\)/);
   assert.match(html, /opened:scanCycle\?scanCycle\.openedCount:newTodayCount/);
   assert.match(html, /cycle\.openedCount\+' öppnade totalt/);
 });
