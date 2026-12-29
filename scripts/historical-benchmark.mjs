@@ -93,6 +93,23 @@ function signalAt(bars, x, i, id) {
     default: return 0;
   }
 }
+function buyHoldMetric(bars, from, to) {
+  const start = Math.max(0, Math.min(from + 1, bars.length - 1));
+  const end = Math.max(start, Math.min(to, bars.length - 1));
+  const entry = bars[start].open, exit = bars[end].close;
+  if (!(entry > 0) || !(exit > 0)) return { netUsd: 0, returnPct: 0, maxDrawdownPct: 0 };
+  const qty = START_EQUITY / entry;
+  const entryFill = entry * (1 + SLIPPAGE_PER_SIDE);
+  const exitFill = exit * (1 - SLIPPAGE_PER_SIDE);
+  const fees = (entryFill + exitFill) * qty * FEE_PER_SIDE;
+  const netUsd = (exitFill - entryFill) * qty - fees;
+  let peak = entry, maxDD = 0;
+  for (let i = start; i <= end; i++) {
+    peak = Math.max(peak, bars[i].close);
+    maxDD = Math.max(maxDD, peak ? (peak - bars[i].close) / peak : 0);
+  }
+  return { netUsd, returnPct: netUsd / START_EQUITY * 100, maxDrawdownPct: maxDD * 100 };
+}
 function metric(trades, initial = START_EQUITY) {
   let equity = initial, peak = initial, maxDD = 0, wins = 0, grossWin = 0, grossLoss = 0;
   for (const t of trades) {
@@ -209,7 +226,7 @@ async function main() {
         const training = simulate(bars, id, 220, warm, symbol);
         const validation = simulate(bars, id, warm, validationEnd, symbol);
         const test = simulate(bars, id, validationEnd, bars.length - 2, symbol);
-        assetResults.push({ symbol, candles: bars.length, firstCandle: new Date(bars[0].time).toISOString(), lastCandle: new Date(bars.at(-1).time).toISOString(), strategy:id, all:metric(all), training:metric(training), validation:metric(validation), untouchedTest:metric(test) });
+        assetResults.push({ symbol, candles: bars.length, firstCandle: new Date(bars[0].time).toISOString(), lastCandle: new Date(bars.at(-1).time).toISOString(), strategy:id, all:metric(all), training:metric(training), validation:metric(validation), untouchedTest:metric(test), buyHold: { training: buyHoldMetric(bars, 220, warm), validation: buyHoldMetric(bars, warm, validationEnd), untouchedTest: buyHoldMetric(bars, validationEnd, bars.length - 2) } });
         researchMemory.push(...all.map(t => ({...t, status:'RESOLVED', source:'backtest_research', verified:false, realizedPct:t.returnOnEquityPct, realizedR: t.riskUsd > 0 ? t.pnl / t.riskUsd : null })));
       }
     } catch (error) {
