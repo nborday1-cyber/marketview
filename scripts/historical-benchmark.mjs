@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * MarketView 14 alternative-strategy research benchmark.
+ * MarketView 14.1 expanded alternative-strategy research benchmark.
  * Downloads five years of multi-asset Binance candles, then runs
  * independent, chronological, no-lookahead strategy simulations.
  *
