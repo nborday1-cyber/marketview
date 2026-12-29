@@ -176,9 +176,10 @@ async function main() {
       const ids = ['trend','breakout','pullback','momentum','mean_reversion'];
       for (const id of ids) {
         const all = simulate(bars, id, 220, bars.length - 2, symbol);
+        const training = simulate(bars, id, 220, warm, symbol);
         const validation = simulate(bars, id, warm, validationEnd, symbol);
         const test = simulate(bars, id, validationEnd, bars.length - 2, symbol);
-        assetResults.push({ symbol, candles: bars.length, firstCandle: new Date(bars[0].time).toISOString(), lastCandle: new Date(bars.at(-1).time).toISOString(), strategy:id, all:metric(all), validation:metric(validation), untouchedTest:metric(test) });
+        assetResults.push({ symbol, candles: bars.length, firstCandle: new Date(bars[0].time).toISOString(), lastCandle: new Date(bars.at(-1).time).toISOString(), strategy:id, all:metric(all), training:metric(training), validation:metric(validation), untouchedTest:metric(test) });
         researchMemory.push(...all.map(t => ({...t, status:'RESOLVED', source:'backtest_research', verified:false, realizedPct:t.returnOnEquityPct, realizedR: t.riskUsd > 0 ? t.pnl / t.riskUsd : null })));
       }
     } catch (error) {
