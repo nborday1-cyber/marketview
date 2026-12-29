@@ -27,8 +27,23 @@ test('entry engine ranks qualified candidates using edge, validation and freshne
   assert.match(html, /window\.mvPaperEntryDiagnostics=/);
 });
 
-test('only the top eligible setup may open per full scan cycle', () => {
-  assert.match(html, /if\(newTodayCount>=1\)break; \/\/ At most the single best new setup per full scan cycle/);
+test('the best eligible setup may open once per horizon per scan cycle', () => {
+  assert.match(html, /const horizon=x\.horizon\|\|'daytrade';if\(openedHorizons\.has\(horizon\)\)continue/);
+  assert.match(html, /if\(newTodayCount>=3\)break; \/\/ At most one best setup per horizon per scan cycle/);
+  assert.match(html, /openedHorizons\.add\(horizon\)/);
+});
+
+test('news screen covers up to 40 ranked candidates', () => {
+  assert.match(html, /const eligible=\(candidates\|\|\[\]\)\.slice\(0,40\)/);
+});
+
+test('long-term auto-entry requires verified fundamentals', () => {
+  assert.match(html, /horizon==='longterm'&&x\.fundamentalVerified!==true/);
+});
+
+test('manual all-horizon discovery button runs all scanners', () => {
+  assert.match(html, /mvPaperScanAll/);
+  assert.match(html, /Promise\.all\(\[runScanner\(\),runStockScanner\(\),runHorizonScans\(\)\]\)/);
 });
 
 test('US cash-session equity scanner refreshes every minute during regular hours', () => {
