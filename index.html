@@ -3384,46 +3384,54 @@ function mvPaperProcess(){
 
 let mvPaperExitMonitorBusy=false;
 async function mvPaperMonitorOpenPositions(){
- if(mvPaperExitMonitorBusy)return;
+ if(mvPaperExitMonitorBusy||window.mvKillSwitchActive)return;
  const initial=mvPaperRead();
- const active=initial.trades.filter(t=>t.status==='OPEN'&&t.symbol==='BTCUSD'&&t.source==='DEMO_TEST_ONLY');
+ const active=initial.trades.filter(t=>t.status==='OPEN'||t.status==='PENDING');
  if(!active.length)return;
  mvPaperExitMonitorBusy=true;
  try{
-  const res=await fetch('/api/binance/klines?symbol=BTCUSDT&interval=1m&limit=1000',{cache:'no-store'});
-  if(!res.ok)throw new Error('BTC exit feed HTTP '+res.status);
-  const raw=await res.json();
-  if(!Array.isArray(raw)||!raw.length)throw new Error('BTC exit feed returned no candles');
-  const bars=raw.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),closeTime:Number(k[6])}))
-   .filter(b=>Number.isFinite(b.time)&&Number.isFinite(b.high)&&Number.isFinite(b.low)&&Number.isFinite(b.close))
-   .sort((a,b)=>a.time-b.time);
-  const s=mvPaperRead();let changed=false;
-  for(const t of s.trades){
-   if(t.status!=='OPEN'||t.symbol!=='BTCUSD'||t.source!=='DEMO_TEST_ONLY')continue;
-   const filledAt=Date.parse(t.filledAt||t.createdAt||'');
-   if(!Number.isFinite(filledAt))continue;
-   // Ignore the partially elapsed minute in which the position was opened.
-   const firstFullMinute=Math.ceil(filledAt/60000)*60000;
-   const eligible=bars.filter(b=>b.time*1000>=firstFullMinute);
-   for(const b of eligible){
-    const long=t.side==='LONG';
-    const stopHit=long?b.low<=Number(t.stop):b.high>=Number(t.stop);
-    const targetHit=long?b.high>=Number(t.target):b.low<=Number(t.target);
-    if(!stopHit&&!targetHit)continue;
-    const at=Math.floor(Date.now()/1000);
-    if(stopHit){
-     mvPaperClose(s,t,Number(t.stop),'Stop-loss träffad · Binance 1m · automatisk exit',at);
-    }else{
-     mvPaperClose(s,t,Number(t.target),'Take-profit träffad · Binance 1m · automatisk exit',at);
-    }
-    t.exitSource='Binance Spot 1m';t.exitTriggerCandle=new Date(b.time*1000).toISOString();
-    changed=true;break;
+  const symbols=[...new Set(active.map(t=>String(t.symbol||'').toUpperCase()).filter(Boolean))];
+  const feeds=await Promise.allSettled(symbols.map(async symbol=>{
+   const crypto=cryptoScanMap[symbol];
+   if(crypto){
+    const r=await fetch('/api/binance/klines?symbol='+encodeURIComponent(crypto)+'&interval=1m&limit=1000',{cache:'no-store'});
+    const raw=await r.json().catch(()=>[]);
+    if(!r.ok||!Array.isArray(raw))throw new Error(symbol+' Binance exit feed unavailable');
+    return [symbol,raw.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5]),closeTime:Number(k[6])}))
+      .filter(b=>Number.isFinite(b.time)&&Number.isFinite(b.closeTime)&&b.closeTime<=Date.now()-1000)];
    }
-   const latest=eligible.at(-1);
-   if(latest){t.lastMarkPrice=latest.close;t.lastMarkAt=new Date().toISOString();}
+   const assetType=['SPX','NDX','DJI','VIX'].includes(symbol)?'index':'equity';
+   const payload=await fetchServerMarketData(symbol,'1m',assetType);
+   const now=Date.now();
+   return [symbol,payload.bars.filter(b=>b.time*1000+60000<=now-1000).map(b=>({...b,closeTime:b.time*1000+59999}))];
+  }));
+  const barsBySymbol=new Map();
+  for(let i=0;i<feeds.length;i++){
+   const result=feeds[i];
+   if(result.status==='fulfilled')barsBySymbol.set(result.value[0],result.value[1]);
+   else console.warn('Demo exit feed unavailable for '+symbols[i]+':',result.reason);
   }
-  if(changed){mvPaperWrite(s);mvPaperRender();}
- }catch(e){console.warn('BTC demo exit monitor:',e);}
+  // Process every unseen, fully closed 1-minute candle in chronological order.
+  // This prevents a brief stop/target touch between scanner runs from being missed.
+  for(const symbol of symbols){
+   const bars=barsBySymbol.get(symbol)||[];
+   if(!bars.length)continue;
+   const state=mvPaperRead();
+   const positions=state.trades.filter(t=>(t.status==='OPEN'||t.status==='PENDING')&&String(t.symbol||'').toUpperCase()===symbol);
+   const lastSeen=Math.min(...positions.map(t=>Number(t.lastBarTime||0)));
+   const relevant=bars.filter(b=>b.time>lastSeen).sort((a,b)=>a.time-b.time);
+   for(const bar of relevant){
+    mvPaperCaptureBar(symbol,bar);
+    mvPaperProcess();
+   }
+   const latest=bars.at(-1);
+   if(latest){
+    const current=mvPaperRead();
+    for(const t of current.trades)if(t.status==='OPEN'&&String(t.symbol||'').toUpperCase()===symbol){t.lastMarkPrice=latest.close;t.lastMarkAt=new Date().toISOString();}
+    mvPaperWrite(current);
+   }
+  }
+ }catch(e){console.warn('Demo position monitor:',e);}
  finally{mvPaperExitMonitorBusy=false;}
 }
 
