@@ -68,6 +68,8 @@ function simulateCarry(data,symbol,from,to,entryThreshold,exitThreshold,maxHoldB
     let exitIndex=Math.min(i+maxHoldBars+1,end),reason='max_hold';
     for(let j=entryIndex+1;j<=Math.min(i+maxHoldBars,end);j++){
       const check=carrySignal(rates,j,entryThreshold,exitThreshold);
+      const basisMove=(spot[j].close/entryS-1)-(perp[j].close/entryP-1);
+      if(basisMove<=-0.01){exitIndex=Math.min(j+1,end);reason='basis_stop';break;}
       if(check.exit){exitIndex=Math.min(j+1,end);reason='funding_faded';break;}
     }
     const exitS=exitIndex===end?spot[exitIndex].close:spot[exitIndex].open;
@@ -78,11 +80,11 @@ function simulateCarry(data,symbol,from,to,entryThreshold,exitThreshold,maxHoldB
     const pnl=carryPnl(entryS,entryP,exitS,exitP,fundingSum,legNotional,fee,slippage);
     let worst=0,accrued=0;
     for(let j=entryIndex;j<=exitIndex;j++){
-      const payment=funding.get(spot[j].time);if(Number.isFinite(payment))accrued+=payment;
+      const payment=j>entryIndex?funding.get(spot[j].time):undefined;if(Number.isFinite(payment))accrued+=payment;
       const mark=legNotional*((spot[j].close/entryS-1)-(perp[j].close/entryP-1)+accrued)-legNotional*2*(fee+slippage);
       worst=Math.min(worst,mark);
     }
-    const riskUsd=Math.max(25,Math.abs(worst));
+    const riskUsd=legNotional*0.01+legNotional*2*(fee+slippage);
     trades.push({symbol,strategy:'spot_perp_funding_carry',side:'LONG_SPOT_SHORT_PERP',entryTime,exitTime,entrySpot:entryS,entryPerp:entryP,exitSpot:exitS,exitPerp:exitP,fundingPayments:payments.length,fundingSum,entryFundingAverage:signal.average,exitReason:reason,basisPnl:pnl.basisPnl,fundingPnl:pnl.fundingPnl,costs:pnl.costs,notionalUsd:START,riskUsd,pnl:pnl.netPnl,maxAdverseUsd:worst,returnOnEquityPct:pnl.netPnl/START*100});
     lastExit=exitIndex;i=exitIndex+1;
   }
@@ -131,13 +133,13 @@ async function main(){
     const train=pick('training'),val=pick('validation'),test=pick('untouchedTest'),failures=[];
     if(!train||train.profitFactor<1)failures.push('training PF below 1.00');
     if(!val||val.profitFactor<1.10)failures.push('validation PF below 1.10');
-    if(!test||test.trades<30)failures.push('fewer than 30 executed test trades');
+    if(!test||test.trades<100)failures.push('fewer than 100 executed test trades');
     if(!test||test.profitFactor<1.10)failures.push('test PF below 1.10');
     if(!test||test.netUsd<=0)failures.push('test net P&L is not positive');
     if(!test||test.realizedMaxDrawdownPct>10)failures.push('test realized drawdown exceeds 10%');
     return {variant:v.id,status:failures.length?'not_qualified':'historical_candidate_only',failures,trainingPF:train?.profitFactor??null,validationPF:val?.profitFactor??null,testTrades:test?.trades??0,testPF:test?.profitFactor??null,testNetUsd:test?.netUsd??null,testDrawdownPct:test?.realizedMaxDrawdownPct??null};
   });
-  const result={generatedAt:new Date().toISOString(),symbols:[...loaded.keys()],interval:'8h',years:YEARS,costs:{feePerSidePct:FEE*100,slippagePerSidePct:SLIPPAGE*100,roundTripSpotPerpCostPct:4*(FEE+SLIPPAGE)*100},methodology:'Long spot plus equal-notional short perpetual, no leverage above 1x per leg. Signals use trailing three already-paid funding observations at a bar close; entries at next 8h open. Exit after funding average falls below exit threshold or maximum hold; realized funding payments strictly between entry and exit are summed. PnL includes spot/perp basis change, funding and four fills (spot/perp open/close). 60/20/20 chronological splits. Current-universe survivorship, stable borrow-free spot long, liquidation/venue outage and market-impact assumptions remain limitations. Portfolio drawdown is realized-only; each trade risk uses its observed maximum adverse move, so this is not a guarantee of future risk.',assetResults,portfolioResults,assessments,liveApproval:{approved:false,reason:'Funding carry historical backtest is not live approval; requires forward paper, live funding reconciliation, basis mark-to-market, execution and venue operational validation.'},trades:allTrades.slice(0,50000)};
+  const result={generatedAt:new Date().toISOString(),symbols:[...loaded.keys()],interval:'8h',years:YEARS,costs:{feePerSidePct:FEE*100,slippagePerSidePct:SLIPPAGE*100,roundTripSpotPerpCostPct:4*(FEE+SLIPPAGE)*100},methodology:'Long spot plus equal-notional short perpetual, no leverage above 1x per leg. Signals use trailing three already-paid funding observations at a bar close; entries at next 8h open. Exit after funding average falls below exit threshold or maximum hold; realized funding payments strictly between entry and exit are summed. PnL includes spot/perp basis change, funding and four fills (spot/perp open/close). 60/20/20 chronological splits. Current-universe survivorship, stable borrow-free spot long, liquidation/venue outage and market-impact assumptions remain limitations. Portfolio drawdown is realized-only; a pre-set 1% basis-loss stop determines ex-ante position risk; observed adverse excursion is reported for diagnostics.',assetResults,portfolioResults,assessments,liveApproval:{approved:false,reason:'Funding carry historical backtest is not live approval; requires forward paper, live funding reconciliation, basis mark-to-market, execution and venue operational validation.'},trades:allTrades.slice(0,50000)};
   await fs.mkdir('artifacts',{recursive:true});await fs.writeFile('artifacts/funding-carry-benchmark.json',JSON.stringify(result,null,2));
   console.log(JSON.stringify({symbols:result.symbols,variants:assessments,costs:result.costs},null,2));
 }
