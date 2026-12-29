@@ -85,3 +85,7 @@ test('paper auto-entry refuses candidates without matching adaptive approval', (
   assert.ok(html.includes('x?.adaptive?.confirmed===true&&x.adaptive.side===x.side'));
   assert.ok(html.includes('!adaptiveAllows||!x?.confirmed||v.qualifies!==true'));
 });
+
+test('swing scanner requires at least 100 daily bars for adaptive analysis', () => {
+  assert.ok(html.includes("const minBars=horizon==='longterm'?205:100"));
+});
