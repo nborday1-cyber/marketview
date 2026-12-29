@@ -84,3 +84,26 @@ test('failed breakout reversal detects a rejection beyond the prior channel', ()
   const x=indicators(bars);
   assert.equal(signalAt(bars,x,i,'failed_breakout_reversal'),-1);
 });
+
+test('CTREND-inspired multi-horizon price and volume factor detects aligned trend', () => {
+  const bars = Array.from({length:700},(_,i)=>{
+    const close = 50 + i * 0.25;
+    return {time:i*14400000,open:close-0.05,high:close+0.5,low:close-0.5,close,volume:1200};
+  });
+  const x=indicators(bars);
+  assert.equal(signalAt(bars,x,650,'ctrend_factor'),1);
+});
+
+test('behavioral anchored-low reversal waits for drawdown and reclaim', () => {
+  const bars = Array.from({length:700},(_,i)=>{
+    const close = 200 - i * 0.2;
+    return {time:i*14400000,open:close-0.1,high:close+0.4,low:close-0.5,close,volume:1000};
+  });
+  const i=650;
+  const priorHigh=Math.max(...bars.slice(i-10,i).map(b=>b.high));
+  const anchor=Math.min(...bars.slice(i-540,i).map(b=>b.low));
+  const close=Math.max(priorHigh+1,anchor+5);
+  bars[i]={time:i*14400000,open:close-1,high:close+1,low:close-1.5,close,volume:1500};
+  const x=indicators(bars);
+  assert.equal(signalAt(bars,x,i,'anchor_low_reversal'),1);
+});
