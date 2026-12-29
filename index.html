@@ -3236,6 +3236,16 @@ function mvPaperCaptureBar(id,bar){
  if(!bar||!Number.isFinite(Number(bar.time)))return;
  const prev=mvPaperSnapshots[id];if(!prev||bar.time>prev.time)mvPaperSnapshots[id]={...bar};
 }
+function mvLearnPaperOutcome(t){
+ try{
+  if(!t||t.status!=='CLOSED'||!Number.isFinite(Number(t.rMultiple)))return;
+  const key='mv_learning_journal_v106',rows=JSON.parse(localStorage.getItem(key)||'[]'),id='paper-'+String(t.id);
+  if(rows.some(x=>String(x.id)===id))return;
+  const r=Number(t.rMultiple);
+  rows.unshift({id,time:t.createdAt||new Date().toISOString(),resolvedAt:t.closedAt||new Date().toISOString(),symbol:t.symbol||'UNKNOWN',name:t.name||t.symbol||'Paper trade',side:t.side||'UNKNOWN',regime:t.regime||t.marketRegime||'Ej registrerad',strategy:t.strategy||'AUTO PAPER',strategyLabel:t.strategy||'AUTO PAPER',entry:Number(t.entry)||null,stop:Number(t.stop)||null,target:Number(t.target)||null,score:Number.isFinite(Number(t.score))?Number(t.score):null,status:'RESOLVED',realizedPct:r*100,realizedR:r,pnl:Number(t.pnl)||0,riskAmount:Number(t.riskAmount)||0,actualNote:'Automatiskt registrerat från MarketView paper trading. Netto-R inkluderar modellerad slippage och avgifter; inte broker-fill.',source:'paper_auto',verified:false});
+  localStorage.setItem(key,JSON.stringify(rows.slice(0,1000)));
+ }catch(e){console.warn('MarketView learning journal:',e);}
+}
 function mvPaperClose(s,t,price,reason,barTime){
  const dir=t.side==='LONG'?1:-1,risk=Math.abs(t.entry-t.stop);if(!(risk>0)||!Number.isFinite(Number(price)))return;
  // Adverse exit slippage is applied to every simulated close; the requested stop/target remains separately auditable.
@@ -3244,6 +3254,7 @@ function mvPaperClose(s,t,price,reason,barTime){
  const grossR=dir*(effectiveExit-t.entry)/risk,feeR=.05,netR=grossR-feeR,pnl=t.riskAmount*netR;
  t.status='CLOSED';t.requestedExit=Number(price);t.exit=effectiveExit;t.exitSlippage=exitSlip;t.feeR=feeR;t.exitReason=reason+' · adverse slippage + avgifter modellerade';t.closedAt=new Date(barTime*1000).toISOString();t.rMultiple=netR;t.pnl=pnl;
  s.balance=Math.max(0,s.balance+pnl);
+ mvLearnPaperOutcome(t);
 }
 async function mvPaperOpenBtcDemoTest(){
  let account=mvPaperRead();
