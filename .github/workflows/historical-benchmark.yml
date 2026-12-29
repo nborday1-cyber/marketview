@@ -6,6 +6,7 @@ on:
       - 'scripts/historical-benchmark.mjs'
       - 'scripts/pairs-benchmark.mjs'
       - 'scripts/funding-carry-benchmark.mjs'
+      - 'scripts/cross-sectional-benchmark.mjs'
       - 'tests/historical-benchmark.test.js'
       - '.github/workflows/historical-benchmark.yml'
   push:
@@ -61,4 +62,16 @@ jobs:
         with:
           name: marketview-funding-carry-base
           path: artifacts/funding-carry-benchmark.json
+          if-no-files-found: warn
+      - name: Run five-year daily cross-sectional momentum and reversal benchmark
+        run: node scripts/cross-sectional-benchmark.mjs
+        env:
+          MV_XS_YEARS: '5'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-cross-sectional-base
+          path: artifacts/cross-sectional-benchmark.json
           if-no-files-found: warn
