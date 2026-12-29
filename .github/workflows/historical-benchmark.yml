@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/historical-benchmark.mjs'
+      - 'scripts/pairs-benchmark.mjs'
       - 'tests/historical-benchmark.test.js'
       - '.github/workflows/historical-benchmark.yml'
   push:
@@ -35,4 +36,16 @@ jobs:
         with:
           name: marketview-five-year-benchmark
           path: artifacts/historical-benchmark.json
+          if-no-files-found: warn
+      - name: Run five-year daily cointegration pairs benchmark
+        run: node scripts/pairs-benchmark.mjs
+        env:
+          MV_PAIR_YEARS: '5'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-pairs-base-cost
+          path: artifacts/pairs-benchmark.json
           if-no-files-found: warn
