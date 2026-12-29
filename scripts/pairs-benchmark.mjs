@@ -39,7 +39,7 @@ function adfTstat(residuals){
   let rss=0;
   for(let i=0;i<n;i++)rss+=(y[i]-intercept-phi*x[i])**2;
   const se=Math.sqrt((rss/Math.max(1,n-2))/vx);
-  const halfLife=phi<0?-Math.log(2)/Math.log(1+phi):Infinity;
+  const halfLife=phi<0&&phi>-1?-Math.log(2)/Math.log(1+phi):Infinity;
   return {tStat:se>0?phi/se:Infinity,phi,halfLife};
 }
 function pairSignalAt(a,b,i,window=WINDOW){
@@ -128,7 +128,7 @@ async function main(){
     pairs.push({pair:sa+'/'+sb,candles:alignedA.length,training:metric(parts.training),validation:metric(parts.validation),untouchedTest:metric(parts.untouchedTest)});
   }
   const portfolio=Object.fromEntries(Object.entries(combined).map(([k,v])=>[k,portfolioMetric(v)]));
-  const result={generatedAt:new Date().toISOString(),symbols,interval:'1d',years:YEARS,pairsTested:pairs.length,tradeCount:Object.values(combined).reduce((s,a)=>s+a.length,0),costs:{feePerSidePct:FEE*100,slippagePerSidePct:SLIPPAGE*100,twoLegRoundTripCostPct:4*(FEE+SLIPPAGE)*100},methodology:'Rolling 180-day OLS log-price hedge ratio and residual z-score; simplified zero-lag Engle-Granger ADF t-stat filter < -3.0; half-life 2-30 days; entry at |z|>=2; exit at |z|<=0.5, stop at |z|>=3.5, maximum 30 days; next-day open execution; equal gross-notional two-leg book beta-weighted. 60/20/20 chronological splits. Current-universe survivorship bias, stable daily fills, borrow/funding and market impact are not fully modelled. Portfolio drawdown is realized-only. Research only.',portfolio,pairs,liveApproval:{approved:false,reason:'Pairs research is not live-approved. Requires higher-cost stress, mark-to-market risk, universe/survivorship controls and forward paper validation.'},trades:Object.values(combined).flat().slice(0,50000)};
+  const result={generatedAt:new Date().toISOString(),symbols,interval:'1d',years:YEARS,pairsTested:pairs.length,tradeCount:Object.values(combined).reduce((s,a)=>s+a.length,0),costs:{feePerSidePct:FEE*100,slippagePerSidePct:SLIPPAGE*100,twoLegRoundTripCostPct:2*(FEE+SLIPPAGE)*100},methodology:'Rolling 180-day OLS log-price hedge ratio and residual z-score; simplified zero-lag Engle-Granger ADF t-stat filter < -3.0; half-life 2-30 days; entry at |z|>=2; exit at |z|<=0.5, stop at |z|>=3.5, maximum 30 days; next-day open execution; equal gross-notional two-leg book beta-weighted. 60/20/20 chronological splits. Current-universe survivorship bias, stable daily fills, borrow/funding and market impact are not fully modelled. Portfolio drawdown is realized-only. Research only.',portfolio,pairs,liveApproval:{approved:false,reason:'Pairs research is not live-approved. Requires higher-cost stress, mark-to-market risk, universe/survivorship controls and forward paper validation.'},trades:Object.values(combined).flat().slice(0,50000)};
   await fs.mkdir('artifacts',{recursive:true});await fs.writeFile('artifacts/pairs-benchmark.json',JSON.stringify(result,null,2));
   console.log(JSON.stringify({pairsTested:result.pairsTested,tradeCount:result.tradeCount,costs:result.costs,portfolio},null,2));
 }
