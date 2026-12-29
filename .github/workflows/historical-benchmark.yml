@@ -1,4 +1,4 @@
-name: MarketView five-year historical benchmark
+name: MarketView five-year 4h trend strategy benchmark
 on:
   workflow_dispatch:
   pull_request:
@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 22
       - run: npm test
-      - name: Download five years of hourly candles and run 5,000-trade gate
+      - name: Download five years of 4h candles and run 5,000-trade gate
         run: node scripts/historical-benchmark.mjs
         env:
           MV_YEARS: '5'
