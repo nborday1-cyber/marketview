@@ -3466,7 +3466,7 @@ function mvPaperProcess(){
 
 let mvPaperExitMonitorBusy=false;
 async function mvPaperMonitorOpenPositions(){
- if(mvPaperExitMonitorBusy||window.mvKillSwitchActive)return;
+ if(mvPaperExitMonitorBusy)return; // Kill switch blocks new entries, never protective exits.
  const initial=mvPaperRead();
  const active=initial.trades.filter(t=>t.status==='OPEN'||t.status==='PENDING');
  if(!active.length)return;
