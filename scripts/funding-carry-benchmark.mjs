@@ -84,7 +84,7 @@ function simulateCarry(data,symbol,from,to,entryThreshold,exitThreshold,maxHoldB
       const mark=legNotional*((spot[j].close/entryS-1)-(perp[j].close/entryP-1)+accrued)-legNotional*2*(fee+slippage);
       worst=Math.min(worst,mark);
     }
-    const riskUsd=legNotional*0.01+legNotional*2*(fee+slippage);
+    const riskUsd=legNotional*0.01+legNotional*4*(fee+slippage);
     trades.push({symbol,strategy:'spot_perp_funding_carry',side:'LONG_SPOT_SHORT_PERP',entryTime,exitTime,entrySpot:entryS,entryPerp:entryP,exitSpot:exitS,exitPerp:exitP,fundingPayments:payments.length,fundingSum,entryFundingAverage:signal.average,exitReason:reason,basisPnl:pnl.basisPnl,fundingPnl:pnl.fundingPnl,costs:pnl.costs,notionalUsd:START,riskUsd,pnl:pnl.netPnl,maxAdverseUsd:worst,returnOnEquityPct:pnl.netPnl/START*100});
     lastExit=exitIndex;i=exitIndex+1;
   }
