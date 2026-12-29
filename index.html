@@ -2019,7 +2019,7 @@ async function runScanner(){
    batch.forEach(x=>{if(x?.scanError)scannerFailures++;else if(x)found.push(x);});
    statusEl.textContent=`Skannat ${Math.min(i+5,scannerUniverse.length)}/${scannerUniverse.length} instrument · ${found.length} kandidater`;
   }
-  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority'));captureScannerIdeas();await mvPaperMonitorOpenPositions();await mvPaperOpenBtcDemoTest();mvPaperProcess();mvPaperConsider(found.concat(stockScannerHits||[]));mvAlarmCheck();
+  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority'));captureScannerIdeas();await mvPaperMonitorOpenPositions();mvPaperProcess();mvPaperConsider(found.concat(stockScannerHits||[]));mvAlarmCheck();
   if(!scannerHits.length){
    grid.innerHTML=`<div class="scan-empty">Inga setups klarade nuvarande filter. ${scannerFailures?`Datafel: ${scannerFailures}/${scannerUniverse.length}.`:'Det kan vara helt rätt att avvakta när marknaden saknar tydligt momentum.'}<details style="margin-top:12px"><summary style="cursor:pointer;color:#a9c5e7">Visa datakällor/fel</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#ffb1b8;margin-top:8px">${scannerErrorSamples.slice(0,12).join('\\n').replace(/</g,'&lt;')}</pre></details></div>`;
   }else{
@@ -2405,6 +2405,9 @@ if(horizonSortControl){
 }
 document.getElementById('refreshHorizons')?.addEventListener('click',runHorizonScans);
 setTimeout(()=>{if(!document.hidden)runHorizonScans();},1800);
+// Continuous multi-horizon coverage: daytrade scanner runs every 5m; swing/long-term and equities refresh every 15m while visible.
+setInterval(()=>{if(!document.hidden&&!horizonBusy)runHorizonScans();},15*60*1000);
+setInterval(()=>{if(!document.hidden&&!stockScannerBusy)runStockScanner();},15*60*1000);
 
 function renderDynamicIdeas(){
  const box=document.getElementById('stockRecommendations');if(!box)return;
