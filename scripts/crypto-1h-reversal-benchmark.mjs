@@ -59,7 +59,7 @@ function simulate(bars,v,from,to,fee=FEE,slip=SLIP){
   if(reason==='time')exit=bars[exitIndex].close;
   const entryPx=entry*(1+dir*slip),exitPx=exit*(1-dir*slip);
   const gross=dir*(exitPx-entryPx)/entryPx,net=gross-2*fee;
-  trades.push({symbol:'',variant:v.id,side:sig.side,signalTime:bars[i].time,entryTime:bars[entryIndex].time,exitTime:bars[exitIndex].time,entry,stop,target,exit,exitReason:reason,z:sig.z,grossPct:gross*100,netPct:net*100,pnl:START*net,rMultiple:net/(risk/entry)});
+  trades.push({symbol:'',variant:v.id,side:sig.side,signalTime:bars[i].time,entryTime:bars[entryIndex].time,exitTime:bars[exitIndex].time,entry,stop,target,exit,exitReason:reason,z:sig.z,grossPct:gross*100,netPct:net*100,pnl:START*net,stopDistancePct:risk/entry,rMultiple:net/(risk/entry)});
   busyUntil=exitIndex;i=exitIndex+1;
  }
  return trades;
@@ -74,7 +74,7 @@ function portfolio(trades,riskPct=0.001,maxOpen=6,maxGross=0.9){
  const ordered=[...trades].sort((a,b)=>a.entryTime-b.entryTime||a.exitTime-b.exitTime);
  let equity=START,peak=START,maxDD=0,gw=0,gl=0,wins=0,executed=0,skipped=0;const active=[];
  const settle=t=>{for(let k=active.length-1;k>=0;k--)if(active[k].exitTime<=t){const p=active.splice(k,1)[0];equity+=p.pnl;executed++;if(p.pnl>0){wins++;gw+=p.pnl;}else gl-=p.pnl;peak=Math.max(peak,equity);maxDD=Math.max(maxDD,(peak-equity)/peak);}};
- for(const t of ordered){settle(t.entryTime);if(active.length>=maxOpen){skipped++;continue;}const risk=equity*riskPct,notional=Math.min(equity*maxGross-active.reduce((s,x)=>s+x.notional,0),risk/Math.max(0.00001,Math.abs(t.rMultiple))*1);if(notional<=0){skipped++;continue;}const pnl=notional*(t.netPct/100);active.push({exitTime:t.exitTime,pnl,notional});}
+ for(const t of ordered){settle(t.entryTime);if(active.length>=maxOpen){skipped++;continue;}const risk=equity*riskPct,notional=Math.min(equity*maxGross-active.reduce((s,x)=>s+x.notional,0),risk/Math.max(0.00001,t.stopDistancePct));if(notional<=0){skipped++;continue;}const pnl=notional*(t.netPct/100);active.push({exitTime:t.exitTime,pnl,notional});}
  settle(Infinity);
  return {trades:executed,skipped,winRatePct:executed?wins/executed*100:0,profitFactor:gl?gw/gl:(gw?99:0),netUsd:equity-START,maxDrawdownPct:maxDD*100};
 }
