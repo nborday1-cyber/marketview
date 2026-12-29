@@ -108,23 +108,34 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   const x = indicators(bars), trades = [];
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
+  const trendMode = ['donchian','ema_trend','ts_momentum'].includes(id);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
     const side = signalAt(bars, x, i, id);
     if (!side) { i++; continue; }
     const entryBar = bars[i + 1], entry = entryBar.open;
     if (!(entry > 0)) { i++; continue; }
-    const riskDist = Math.max(x.atr[i] * 1.8, entry * 0.002);
-    const stop = entry - side * riskDist, target = entry + side * riskDist * 2.2;
+    const riskDist = Math.max(x.atr[i] * (trendMode ? 2.5 : 1.8), entry * 0.002);
+    const stop = entry - side * riskDist;
+    const target = trendMode ? null : entry + side * riskDist * 2.2;
     const riskUsd = equity * RISK_FRACTION;
-    const qty = Math.min(riskUsd / riskDist, equity / entry); // no leverage; risk capped at 1% equity
-    let exit = entry, exitIndex = Math.min(i + 48, end), reason = 'time';
+    const qty = Math.min(riskUsd / riskDist, equity / entry);
+    let exit = entry, exitIndex = Math.min(i + (trendMode ? 180 : 48), end), reason = 'time';
     for (let j = i + 1; j <= exitIndex; j++) {
-      const bar = bars[j], stopHit = side === 1 ? bar.low <= stop : bar.high >= stop, targetHit = side === 1 ? bar.high >= target : bar.low <= target;
+      const bar = bars[j];
+      let activeStop = stop;
+      if (trendMode && j > i + 1 && x.atr[j - 1]) {
+        const prior = bars.slice(i + 1, j);
+        if (side === 1) activeStop = Math.max(stop, Math.max(...prior.map(z => z.high)) - 3 * x.atr[j - 1]);
+        else activeStop = Math.min(stop, Math.min(...prior.map(z => z.low)) + 3 * x.atr[j - 1]);
+      }
+      const stopHit = side === 1 ? bar.low <= activeStop : bar.high >= activeStop;
+      const targetHit = !trendMode && (side === 1 ? bar.high >= target : bar.low <= target);
       if (stopHit || targetHit) {
         if (stopHit) { exit = side === 1 ? Math.min(activeStop, bar.open) : Math.max(activeStop, bar.open); reason = 'stop'; }
         else { exit = side === 1 ? Math.max(target, bar.open) : Math.min(target, bar.open); reason = 'target'; }
-        exitIndex = j; break; // conservative: stop wins if both touched in one candle
+        exitIndex = j;
+        break; // conservative: stop wins if both touched in one candle
       }
       if (trendMode && j >= i + 20) {
         const prior20 = bars.slice(j - 20, j);
