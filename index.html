@@ -3157,7 +3157,7 @@ const MV_AUTO_RISK_KEY='mv_auto_risk_config_v1';
 function mvAutoRiskConfig(){
  const d={dailyLossPct:3,maxOpen:8,lossStreak:4,portfolioRiskPct:3, maxTradesPerDay:10,perTradeRiskPct:.75};
  const bounds={dailyLossPct:[.5,5],maxOpen:[1,10],lossStreak:[2,8],portfolioRiskPct:[.5,5],maxTradesPerDay:[1,20],perTradeRiskPct:[.1,2]};
- try{const x=JSON.parse(localStorage.getItem(MV_AUTO_RISK_KEY)||'{}'),out={...d};for(const k of Object.keys(d)){const v=Number(x[k]);out[k]=Math.min(bounds[k][1],Math.max(bounds[k][0],Number.isFinite(v)?v:d[k]));}return out;}catch{return d;}
+ try{const x=JSON.parse(localStorage.getItem(MV_AUTO_RISK_KEY)||'{}');if(x.dailyLossPct===2&&x.maxOpen===5&&x.lossStreak===3&&x.portfolioRiskPct===2&&x.maxTradesPerDay===5&&x.perTradeRiskPct===.5){Object.assign(x,d);localStorage.setItem(MV_AUTO_RISK_KEY,JSON.stringify(x));}const out={...d};for(const k of Object.keys(d)){const v=Number(x[k]);out[k]=Math.min(bounds[k][1],Math.max(bounds[k][0],Number.isFinite(v)?v:d[k]));}return out;}catch{return d;}
 }
 function mvAutoRiskSave(patch){const x={...mvAutoRiskConfig(),...patch};localStorage.setItem(MV_AUTO_RISK_KEY,JSON.stringify(x));return x;}
 let mvPaperSnapshots=Object.create(null),mvPaperLastCandidates=[];
