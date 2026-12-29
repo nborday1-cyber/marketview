@@ -125,6 +125,40 @@ function signalAt(bars, x, i, id) {
     case 'macd_pullback': return b.close > e200[i] && e50[i] > e200[i] && macd[i] > macdSignal[i] && macd[i - 1] <= macdSignal[i - 1] && r[i] < 68 ? 1 : b.close < e200[i] && e50[i] < e200[i] && macd[i] < macdSignal[i] && macd[i - 1] >= macdSignal[i - 1] && r[i] > 32 ? -1 : 0;
     case 'cci_pullback': return b.close > e200[i] && e50[i] > e200[i] && cci[i - 1] < -100 && cci[i] >= -100 ? 1 : b.close < e200[i] && e50[i] < e200[i] && cci[i - 1] > 100 && cci[i] <= 100 ? -1 : 0;
     case 'keltner_reentry': return b.close > e200[i] && e50[i] > e200[i] && p.close < e20[i - 1] - 1.5 * a[i - 1] && b.close > e20[i] - 1.5 * a[i] ? 1 : b.close < e200[i] && e50[i] < e200[i] && p.close > e20[i - 1] + 1.5 * a[i - 1] && b.close < e20[i] + 1.5 * a[i] ? -1 : 0;
+    case 'vol_squeeze_breakout': {
+      // Compression is measured only on completed candles before the breakout.
+      if (i < 320) return 0;
+      const recentAtr = bars.slice(i - 10, i).reduce((sum, _, k) => sum + (x.atr[i - 10 + k] || 0), 0) / 10;
+      const history = bars.slice(i - 110, i - 10).map((_, k) => x.atr[i - 110 + k]).filter(Number.isFinite).sort((u,v)=>u-v);
+      if (!history.length) return 0;
+      const q25 = history[Math.floor((history.length - 1) * 0.25)];
+      const compressed = recentAtr <= q25;
+      return compressed && b.close > prevHigh && relVol >= 1.3 && b.close > e200[i] ? 1
+        : compressed && b.close < prevLow && relVol >= 1.3 && b.close < e200[i] ? -1 : 0;
+    }
+    case 'liquidity_sweep_reversal': {
+      const range = Math.max(1e-12, b.high - b.low);
+      const lowerWick = Math.min(b.open, b.close) - b.low;
+      const upperWick = b.high - Math.max(b.open, b.close);
+      const sweptLow = b.low < prevLow && b.close > prevLow && lowerWick / range >= 0.35;
+      const sweptHigh = b.high > prevHigh && b.close < prevHigh && upperWick / range >= 0.35;
+      return sweptLow && relVol >= 1.2 ? 1 : sweptHigh && relVol >= 1.2 ? -1 : 0;
+    }
+    case 'failed_breakout_reversal': {
+      const range = Math.max(1e-12, b.high - b.low);
+      const failedHigh = b.high > prevHigh55 && b.close < prevHigh55 && (b.high - b.close) / range >= 0.5;
+      const failedLow = b.low < prevLow55 && b.close > prevLow55 && (b.close - b.low) / range >= 0.5;
+      return failedLow && relVol >= 1.15 ? 1 : failedHigh && relVol >= 1.15 ? -1 : 0;
+    }
+    case 'range_expansion_followthrough': {
+      const ranges = bars.slice(i - 20, i).map((bar, k) => Math.max(bar.high - bar.low, Math.abs(bar.high - bars[i - 21 + k].close), Math.abs(bar.low - bars[i - 21 + k].close))).sort((u,v)=>u-v);
+      const medianRange = ranges[Math.floor(ranges.length / 2)] || 0;
+      const currentRange = Math.max(b.high - b.low, Math.abs(b.high - p.close), Math.abs(b.low - p.close));
+      const closeLocation = (b.close - b.low) / Math.max(1e-12, b.high - b.low);
+      const expansion = currentRange >= medianRange * 1.8 && relVol >= 1.5;
+      return expansion && closeLocation >= 0.8 && b.close > e200[i] ? 1
+        : expansion && closeLocation <= 0.2 && b.close < e200[i] ? -1 : 0;
+    }
     case 'trend_ensemble': {
       const emaSignal = signalAt(bars, x, i, 'ema_trend');
       const momentumSignal = signalAt(bars, x, i, 'ts_mom_30d');
@@ -133,7 +167,7 @@ function signalAt(bars, x, i, id) {
     default: return 0;
   }
 }
-function portfolioMetric(trades, initial = START_EQUITY, riskFraction = 0.0025, maxPositions = 4) {
+function portfolioMetric(trades, initial = START_EQUITY, riskFraction = 0.0025, maxPositions = 4, maxGrossExposure = 1) {
   const ordered = [...trades].sort((a,b) => a.entryTime - b.entryTime || a.exitTime - b.exitTime);
   let equity = initial, peak = initial, maxDD = 0, wins = 0, grossWin = 0, grossLoss = 0, executed = 0, skipped = 0;
   const active = [];
@@ -154,7 +188,7 @@ function portfolioMetric(trades, initial = START_EQUITY, riskFraction = 0.0025, 
     const scale = riskUsd / t.riskUsd;
     const notionalUsd = t.notionalUsd * scale;
     const openNotional = active.reduce((sum,p) => sum + p.notionalUsd, 0);
-    if (openNotional + notionalUsd > equity || equity <= 0) { skipped++; continue; }
+    if (openNotional + notionalUsd > equity * maxGrossExposure || equity <= 0) { skipped++; continue; }
     const pnl = (t.pnl / t.riskUsd) * riskUsd;
     active.push({ exitTime: t.exitTime, pnl, notionalUsd });
     executed++;
@@ -166,7 +200,7 @@ function portfolioMetric(trades, initial = START_EQUITY, riskFraction = 0.0025, 
     netUsd: equity - initial, returnPct: (equity - initial) / initial * 100,
     realizedMaxDrawdownPct: maxDD * 100, endingEquity: equity,
     riskPerPositionPct: riskFraction * 100, maxConcurrentPositions: maxPositions,
-    maxGrossExposure: '1x'
+    maxGrossExposure: String(maxGrossExposure) + 'x'
   };
 }
 function buyHoldMetric(bars, from, to) {
@@ -201,8 +235,8 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   const x = indicators(bars), trades = [];
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
-  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble'].includes(id);
-  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry'].includes(id);
+  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','vol_squeeze_breakout','range_expansion_followthrough'].includes(id);
+  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','liquidity_sweep_reversal','failed_breakout_reversal'].includes(id);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
     const side = signalAt(bars, x, i, id);
@@ -298,7 +332,7 @@ async function main() {
       const bars = await fetchHistory(symbol);
       if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry'];
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','vol_squeeze_breakout','liquidity_sweep_reversal','failed_breakout_reversal','range_expansion_followthrough'];
       for (const id of ids) {
         const all = simulate(bars, id, 220, bars.length - 2, symbol);
         const training = simulate(bars, id, 220, warm, symbol);
@@ -322,7 +356,7 @@ async function main() {
   for (const strategy of [...new Set(researchMemory.map(t => t.strategy))]) {
     const strategyTrades = researchMemory.filter(t => t.strategy === strategy);
     for (const split of ['training','validation','untouchedTest']) {
-      diversifiedPortfolioResults.push({ strategy, split, ...portfolioMetric(strategyTrades.filter(t => t.split === split), START_EQUITY, 0.001, 9) });
+      diversifiedPortfolioResults.push({ strategy, split, ...portfolioMetric(strategyTrades.filter(t => t.split === split), START_EQUITY, 0.001, 9, 0.9) });
     }
   }
   const yearlyPortfolioResults = [];
@@ -331,7 +365,7 @@ async function main() {
     const strategyTrades = researchMemory.filter(t => t.strategy === strategy);
     for (const year of years) {
       const yearTrades = strategyTrades.filter(t => new Date(t.entryTime).getUTCFullYear() === year);
-      if (yearTrades.length) yearlyPortfolioResults.push({ strategy, year, ...portfolioMetric(yearTrades, START_EQUITY, 0.001, 9) });
+      if (yearTrades.length) yearlyPortfolioResults.push({ strategy, year, ...portfolioMetric(yearTrades, START_EQUITY, 0.001, 9, 0.9) });
     }
   }
   const strategyAssessment = [];
