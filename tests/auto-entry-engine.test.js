@@ -191,3 +191,25 @@ test('each horizon risk and position cap can be configured from the UI', () => {
   assert.match(html, /swingMaxOpen:'mvAutoSwingMax'/);
   assert.match(html, /longtermMaxOpen:'mvAutoLongMax'/);
 });
+
+test('demo exposes separate experiment and quality modes with persisted selection', () => {
+  assert.match(html, /const MV_PAPER_MODE_KEY='mv_paper_training_mode_v1'/);
+  assert.match(html, /function mvPaperModeRead\(\)/);
+  assert.match(html, /function mvPaperModeSet\(mode\)/);
+  assert.match(html, /id="mvPaperMode"/);
+  assert.match(html, /mvPaperModeSet\(mvPaperModeRead\(\)==='experiment'\?'quality':'experiment'\)/);
+});
+
+test('experiment mode permits exploratory candidates while retaining live data and risk-level checks', () => {
+  assert.match(html, /const experimentAllows=Number\(x\.score\)>=55&&Number\(x\.adaptive\.quality\)>=58/);
+  assert.match(html, /mode==='experiment'\?experimentAllows:qualityAllows/);
+  assert.match(html, /adaptiveAllows&&x\.confirmed===true&&x\.liquidityVerified!==false/);
+  assert.match(html, /age<=\(x\.horizon==='daytrade'\?600:3\*86400\)/);
+  assert.match(html, /entry>0&&stop>0&&target>0&&Math\.abs\(entry-stop\)>0&&rr>=1\.4/);
+});
+
+test('experiment mode uses smaller demo risk and quality mode retains stricter qualification', () => {
+  assert.match(html, /daytradeRiskPct:\.2,swingRiskPct:\.15,longtermRiskPct:\.1/);
+  assert.match(html, /mode==='quality'&&lossStreak>=riskCfg\.lossStreak/);
+  assert.match(html, /n>=30&&Number\.isFinite\(wr\)&&wr>=52&&Number\.isFinite\(pf\)&&pf>=1\.2/);
+});
