@@ -53,3 +53,10 @@ test('bot checks the selected instrument again after asynchronous timeframe refr
   assert.ok(html.includes('liveContext=window.mvChartContext?.()||{}'));
   assert.ok(html.includes('liveContext.selected?.[0]===rowSymbol'));
 });
+
+test('adaptive analysis blocks confirmation on critical price and volume warnings', () => {
+  assert.ok(html.includes('const criticalWarnings=(validation.warnings||[]).filter'));
+  assert.ok(html.includes('/Extrem prisförändring|Volym saknas eller är ogiltig/i'));
+  assert.ok(html.includes('Datavarningar blockerar en bekräftad trade'));
+  assert.ok(html.includes('criticalWarnings,validation'));
+});
