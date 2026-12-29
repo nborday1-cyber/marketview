@@ -167,14 +167,14 @@ test('walk-forward windows are sequential and do not overlap', () => {
 });
 
 test('Binance Vision kline parser normalizes microsecond timestamps', () => {
-  const bars=parseKlineCsv('open_time,open,high,low,close,volume\\n1735689600000000,100,102,99,101,500');
+  const bars=parseKlineCsv('open_time,open,high,low,close,volume\n1735689600000000,100,102,99,101,500');
   assert.equal(bars.length,1);
   assert.equal(bars[0].time,1735689600000);
   assert.equal(bars[0].close,101);
 });
 
 test('Binance Vision funding parser reads settled funding rate', () => {
-  const rows=parseFundingCsv('calc_time,funding_interval_hours,last_funding_rate\\n1735689600000,8,0.0001');
+  const rows=parseFundingCsv('calc_time,funding_interval_hours,last_funding_rate\n1735689600000,8,0.0001');
   assert.equal(rows.length,1);
   assert.equal(rows[0].time,1735689600000);
   assert.equal(rows[0].rate,0.0001);
@@ -182,7 +182,7 @@ test('Binance Vision funding parser reads settled funding rate', () => {
 });
 
 test('Binance Vision ZIP parser extracts the CSV payload', () => {
-  const name=Buffer.from('sample.csv'),csv=Buffer.from('time,value\\n1,ok\\n'),compressed=deflateRawSync(csv);
+  const name=Buffer.from('sample.csv'),csv=Buffer.from('time,value\n1,ok\n'),compressed=deflateRawSync(csv);
   const local=Buffer.alloc(30+name.length+compressed.length);
   local.writeUInt32LE(0x04034b50,0);local.writeUInt16LE(20,4);local.writeUInt16LE(8,8);
   local.writeUInt32LE(compressed.length,18);local.writeUInt32LE(csv.length,22);
