@@ -129,7 +129,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
     const pnl = gross - fees;
     const regime = x.adx[i] >= 22 ? (side === 1 ? 'Bull trend' : 'Bear trend') : 'Range / weak trend';
     const score = Math.max(0, Math.min(100, 45 + Math.min(35, Number(x.adx[i] || 0)) * 0.6 + (rsiDistance(x.rsi[i], side) * 0.2)));
-    trades.push({ symbol, strategy: id, side: side === 1 ? 'LONG' : 'SHORT', horizon: 'swing', regime, score, entryTime: entryBar.time, exitTime: bars[exitIndex].time, entry: entryFill, exit: exitFill, stop, target, reason, pnl, returnOnEquityPct: pnl / equity * 100 });
+    trades.push({ symbol, strategy: id, side: side === 1 ? 'LONG' : 'SHORT', horizon: 'swing', regime, score, entryTime: entryBar.time, exitTime: bars[exitIndex].time, entry: entryFill, exit: exitFill, stop, target, riskUsd, reason, pnl, returnOnEquityPct: pnl / equity * 100 });
     equity = Math.max(0, equity + pnl);
     lastExit = exitIndex;
     i = exitIndex + 1;
@@ -179,7 +179,7 @@ async function main() {
         const validation = simulate(bars, id, warm, validationEnd, symbol);
         const test = simulate(bars, id, validationEnd, bars.length - 2, symbol);
         assetResults.push({ symbol, candles: bars.length, firstCandle: new Date(bars[0].time).toISOString(), lastCandle: new Date(bars.at(-1).time).toISOString(), strategy:id, all:metric(all), validation:metric(validation), untouchedTest:metric(test) });
-        researchMemory.push(...all.map(t => ({...t, status:'RESOLVED', source:'backtest_research', verified:false, realizedPct:t.returnOnEquityPct, realizedR: t.stop && t.entry ? t.pnl / Math.max(1, START_EQUITY * RISK_FRACTION) : null })));
+        researchMemory.push(...all.map(t => ({...t, status:'RESOLVED', source:'backtest_research', verified:false, realizedPct:t.returnOnEquityPct, realizedR: t.riskUsd > 0 ? t.pnl / t.riskUsd : null })));
       }
     } catch (error) {
       console.warn(symbol, 'skipped due to data error:', error.message);
