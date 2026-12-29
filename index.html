@@ -3391,7 +3391,7 @@ function mvPaperRender(){
  const host=document.getElementById('mvPaperAccount');if(!host)return;
  const mode=mvPaperModeRead();
  const baseRiskCfg=mvAutoRiskConfig();
- const riskCfg=mode==='experiment'?{...baseRiskCfg,dailyLossPct:8,maxOpen:10,maxTradesPerDay:20,lossStreak:99,portfolioRiskPct:4,daytradeRiskPct:.2,swingRiskPct:.15,longtermRiskPct:.1,daytradeMaxOpen:6,swingMaxOpen:4,longtermMaxOpen:4}:{...baseRiskCfg};
+ const riskCfg=mode==='experiment'?{...baseRiskCfg,dailyLossPct:8,maxOpen:10,maxTradesPerDay:20,lossStreak:99,portfolioRiskPct:4,perTradeRiskPct:.2,daytradeRiskPct:.2,swingRiskPct:.15,longtermRiskPct:.1,daytradeMaxOpen:6,swingMaxOpen:4,longtermMaxOpen:4}:{...baseRiskCfg};
  const s=mvPaperRead(),open=s.trades.filter(t=>t.status==='PENDING'||t.status==='OPEN'),closed=s.trades.filter(t=>t.status==='CLOSED');
  const wins=closed.filter(t=>(t.pnl||0)>0).length,losses=closed.length-wins,net=s.balance-s.startingBalance,ret=s.startingBalance?net/s.startingBalance*100:0;
  const balance=document.getElementById('mvAutoBalance'),state=document.getElementById('mvAutoState'),balanceState=document.getElementById('mvAutoBalanceState');if(balance)balance.textContent=mvPaperMoney(s.balance);if(state)state.textContent=s.auto?'AUTOMATIK PÅ':'AUTOMATIK AV';if(balanceState)balanceState.textContent=s.auto?'Aktiv':'Pausad';
