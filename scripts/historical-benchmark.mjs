@@ -10,7 +10,7 @@ import fs from 'node:fs/promises';
 
 const BASES = ['https://data-api.binance.vision', 'https://api.binance.com'];
 const SYMBOLS = (process.env.MV_SYMBOLS || 'BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT,XRPUSDT,ADAUSDT,DOGEUSDT,LINKUSDT,LTCUSDT').split(',').map(x => x.trim().toUpperCase()).filter(Boolean).slice(0,20);
-const INTERVAL = process.env.MV_INTERVAL || '1h';
+const INTERVAL = process.env.MV_INTERVAL || '4h';
 const YEARS = Math.min(5, Math.max(1, Number(process.env.MV_YEARS) || 5));
 const MIN_TRADES = Math.max(0, Number(process.env.MV_MIN_TRADES) || 5000);
 const FEE_PER_SIDE = 0.001;       // 0.10% each side
@@ -73,6 +73,9 @@ function signalAt(bars, x, i, id) {
   const dir = e20[i] > e50[i] ? 1 : e20[i] < e50[i] ? -1 : 0;
   const prevHigh = Math.max(...bars.slice(i - 20, i).map(z => z.high));
   const prevLow = Math.min(...bars.slice(i - 20, i).map(z => z.low));
+  const prevHigh55 = Math.max(...bars.slice(i - 55, i).map(z => z.high));
+  const prevLow55 = Math.min(...bars.slice(i - 55, i).map(z => z.low));
+  const momentum60 = bars[i - 60]?.close > 0 ? b.close / bars[i - 60].close - 1 : 0;
   const volBase = bars.slice(i - 20, i).reduce((s,z) => s + z.volume, 0) / 20;
   const relVol = volBase > 0 ? b.volume / volBase : 0;
   const mean = bars.slice(i - 20, i).reduce((s,z) => s + z.close, 0) / 20;
@@ -84,6 +87,9 @@ function signalAt(bars, x, i, id) {
     case 'pullback': return dir === 1 && b.low <= e20[i] && b.close > e20[i] && r[i] > 48 ? 1 : dir === -1 && b.high >= e20[i] && b.close < e20[i] && r[i] < 52 ? -1 : 0;
     case 'momentum': return e9[i] > e21[i] && e21[i] > e50[i] && r[i] >= 52 && r[i] <= 72 ? 1 : e9[i] < e21[i] && e21[i] < e50[i] && r[i] <= 48 && r[i] >= 28 ? -1 : 0;
     case 'mean_reversion': return adx[i] < 20 && z < -1.8 && r[i] < 35 ? 1 : adx[i] < 20 && z > 1.8 && r[i] > 65 ? -1 : 0;
+    case 'donchian': return b.close > prevHigh55 && b.close > e200[i] && e200[i] > e200[i - 20] ? 1 : b.close < prevLow55 && b.close < e200[i] && e200[i] < e200[i - 20] ? -1 : 0;
+    case 'ema_trend': return b.close > e200[i] && e50[i] > e200[i] && e50[i] > e50[i - 10] && adx[i] >= 20 ? 1 : b.close < e200[i] && e50[i] < e200[i] && e50[i] < e50[i - 10] && adx[i] >= 20 ? -1 : 0;
+    case 'ts_momentum': return momentum60 > 0.06 && b.close > e200[i] ? 1 : momentum60 < -0.06 && b.close < e200[i] ? -1 : 0;
     default: return 0;
   }
 }
@@ -116,9 +122,22 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
     for (let j = i + 1; j <= exitIndex; j++) {
       const bar = bars[j], stopHit = side === 1 ? bar.low <= stop : bar.high >= stop, targetHit = side === 1 ? bar.high >= target : bar.low <= target;
       if (stopHit || targetHit) {
-        if (stopHit) { exit = side === 1 ? Math.min(stop, bar.open) : Math.max(stop, bar.open); reason = 'stop'; }
+        if (stopHit) { exit = side === 1 ? Math.min(activeStop, bar.open) : Math.max(activeStop, bar.open); reason = 'stop'; }
         else { exit = side === 1 ? Math.max(target, bar.open) : Math.min(target, bar.open); reason = 'target'; }
         exitIndex = j; break; // conservative: stop wins if both touched in one candle
+      }
+      if (trendMode && j >= i + 20) {
+        const prior20 = bars.slice(j - 20, j);
+        const channelExit = side === 1 ? bar.close < Math.min(...prior20.map(z => z.low)) : bar.close > Math.max(...prior20.map(z => z.high));
+        const emaExit = side === 1 ? bar.close < x.e50[j] : bar.close > x.e50[j];
+        const momentumExit = side === 1 ? bar.close < bars[j - 20].close : bar.close > bars[j - 20].close;
+        const shouldExit = id === 'donchian' ? channelExit : id === 'ema_trend' ? emaExit : momentumExit;
+        if (shouldExit) {
+          exitIndex = Math.min(j + 1, end);
+          exit = exitIndex === j ? bar.close : bars[exitIndex].open;
+          reason = 'trend_exit';
+          break;
+        }
       }
       if (j === exitIndex) exit = bar.close;
     }
@@ -173,7 +192,7 @@ async function main() {
       const bars = await fetchHistory(symbol);
       if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-      const ids = ['trend','breakout','pullback','momentum','mean_reversion'];
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum'];
       for (const id of ids) {
         const all = simulate(bars, id, 220, bars.length - 2, symbol);
         const training = simulate(bars, id, 220, warm, symbol);
