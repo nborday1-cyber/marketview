@@ -2575,9 +2575,11 @@ if(horizonSortControl){
 }
 document.getElementById('refreshHorizons')?.addEventListener('click',runHorizonScans);
 setTimeout(()=>{if(!document.hidden)runHorizonScans();},1800);
-// Continuous multi-horizon coverage: daytrade scanner runs every 5m; swing/long-term and equities refresh every 15m while visible.
-setInterval(()=>{if(!document.hidden&&!horizonBusy)runHorizonScans();},15*60*1000);
-setInterval(()=>{if(!document.hidden&&!stockScannerBusy)runStockScanner();},15*60*1000);
+// Keep US equities warm at the open: refresh every minute during the cash session, every 15m otherwise.
+function mvUsCashSessionOpen(){try{const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()),v=Object.fromEntries(p.map(x=>[x.type,x.value])),m=Number(v.hour)*60+Number(v.minute);return ['Mon','Tue','Wed','Thu','Fri'].includes(v.weekday)&&m>=570&&m<960;}catch{return false;}}
+let mvLastStockScan=0;
+setInterval(()=>{if(document.hidden||stockScannerBusy)return;const now=Date.now(),due=mvUsCashSessionOpen()?60*1000:15*60*1000;if(now-mvLastStockScan>=due){mvLastStockScan=now;runStockScanner();}},15000);
+setInterval(()=>{if(!document.hidden&&!horizonBusy)runHorizonScans();},5*60*1000);
 
 function renderDynamicIdeas(){
  const box=document.getElementById('stockRecommendations');if(!box)return;
@@ -3577,21 +3579,23 @@ async function mvPaperConsiderUnlocked(candidates){
  let openRisk=open.reduce((n,t)=>n+Math.max(0,Number(t.riskAmount)||0),0);
  const maxPortfolioRisk=equity*riskCfg.portfolioRiskPct/100;
  // Auto-entry requires genuinely strong out-of-sample evidence, not just a high indicator score.
+ const rejected={unconfirmed:0,validation:0,stale:0,levels:0,memory:0};
  const sorted=(candidates||[]).filter(x=>{
   const v=x?.validation||{},n=Number(v.n)||0,wr=Number(v.winRate),pf=Number(v.profitFactor),exp=Number(v.expectancyR),dd=Number(v.maxDrawdownR);
   const entry=Number(x?.entry),stop=Number(x?.stop),target=Number(x?.target),rr=Number(x?.rr)||Math.abs(target-entry)/Math.abs(entry-stop);
-  const memory=mvBrainRecall(x);
-  const memoryAllows=!memory.usable||(memory.winRate>=48&&Number(memory.avg)>0);
-  return !!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&
-   Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&
-   Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&
-   Number(x.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x.dataTimestamp||0)))<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&
-   memoryAllows&&(x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
- }).sort((a,b)=>(Number(b.priorityScore??b.score)||0)-(Number(a.priorityScore??a.score)||0));
+  const age=Number(x?.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x?.dataTimestamp||0))),memory=mvBrainRecall(x),memoryAllows=!memory.usable||(memory.winRate>=48&&Number(memory.avg)>0);
+  const valid=!!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&age<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&memoryAllows&&(x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
+  if(!valid){if(!x?.confirmed||v.qualifies!==true)rejected.unconfirmed++;else if(!memoryAllows)rejected.memory++;else if(age>(x.horizon==='daytrade'?600:3*86400))rejected.stale++;else if(!(entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6))rejected.levels++;else rejected.validation++;}return valid;
+ }).sort((a,b)=>{
+  const rank=x=>{const v=x.validation||{};return Number(x.priorityScore??x.score)*.35+Number(v.winRate||0)*.25+Math.min(3,Number(v.profitFactor)||0)*8+Math.min(1,Number(v.expectancyR)||0)*12-Math.max(0,Number(v.maxDrawdownR)||0)*1.5-Math.max(0,Number(x.dataAgeSec)||0)/120;};
+  return rank(b)-rank(a);
+ });
+ window.mvPaperEntryDiagnostics={at:Date.now(),candidates:(candidates||[]).length,qualified:sorted.length,rejected};
  const newsChecks=await mvPaperNewsScreen(sorted);
  const newsById=new Map(newsChecks.map(({candidate,risk})=>[candidate.id+'|'+(candidate.horizon||'daytrade'),risk]));
  let changed=false,newTodayCount=0;
  for(const x of sorted){
+  if(newTodayCount>=1)break; // At most the single best new setup per full scan cycle.
   const newsRisk=newsById.get(x.id+'|'+(x.horizon||'daytrade'));
   if(!newsRisk||!newsRisk.ok||newsRisk.blocked)continue;
   if(open.length>=riskCfg.maxOpen||todayTrades.length+newTodayCount>=riskCfg.maxTradesPerDay)break;
