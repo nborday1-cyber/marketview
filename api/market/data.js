@@ -11,10 +11,10 @@ const finite = n => Number.isFinite(Number(n));
 function yahooInterval(timeframe) {
   return ({ "1m":"1m", "5m":"5m", "15m":"15m", "1h":"60m", "4h":"60m", "1d":"1d" })[timeframe] || "5m";
 }
-async function fetchYahooFallback(symbol, timeframe) {
+async function fetchYahooFallback(symbol, timeframe, assetType = "equity", yahooSymbol = symbol) {
   const interval = yahooInterval(timeframe);
   const range = timeframe === "1m" ? "7d" : timeframe === "1d" ? "1y" : "1mo";
-  const path = "/v8/finance/chart/" + encodeURIComponent(symbol) + "?range=" + range + "&interval=" + interval + "&includePrePost=false";
+  const path = "/v8/finance/chart/" + encodeURIComponent(yahooSymbol) + "?range=" + range + "&interval=" + interval + "&includePrePost=false";
   let lastError = "";
   for (const host of ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]) {
     try {
@@ -44,7 +44,7 @@ async function fetchYahooFallback(symbol, timeframe) {
       if (bars.length < 30) { lastError = "Yahoo returnerade färre än 30 giltiga candles"; continue; }
       const latest = bars[bars.length - 1];
       const ageSeconds = Math.max(0, Math.floor(Date.now()/1000) - latest.time);
-      return { symbol, assetType:"equity", provider:"Yahoo Finance", feed:"Yahoo chart fallback", timeframe,
+      return { symbol, assetType, provider:"Yahoo Finance", feed:"Yahoo chart fallback · ej garanterad realtid", timeframe,
         bars:bars.slice(-1000), latestPrice:Number(result.meta?.regularMarketPrice) || latest.close,
         latestTradeAt:latest.time, ageSeconds, marketOpen:null,
         stale:ageSeconds > (timeframe==="1m"?180:timeframe==="5m"?600:timeframe==="15m"?1800:timeframe==="1h"?7200:timeframe==="4h"?28800:345600),
@@ -100,7 +100,18 @@ export default async function handler(req,res) {
   try {
     if (assetType === "index" || INDEX_TICKERS[symbol]) {
       const key = process.env.MASSIVE_API_KEY;
-      if (!key) return res.status(503).json({error:"Indexdata kräver MASSIVE_API_KEY med rätt indexbehörighet.",provider:"Massive"});
+      if (!key) {
+        const yahooIndex = ({SPX:"^GSPC",NDX:"^NDX",DJI:"^DJI",VIX:"^VIX"})[symbol] || (symbol.startsWith("I:") ? ({"I:SPX":"^GSPC","I:NDX":"^NDX","I:DJI":"^DJI","I:VIX":"^VIX"})[symbol] : null);
+        if (!yahooIndex) return res.status(503).json({error:"Indexet saknar konfigurerad datakälla.",provider:"Yahoo Finance"});
+        try {
+          const fallback = await fetchYahooFallback(symbol, timeframe, "index", yahooIndex);
+          res.setHeader("Cache-Control", "no-store, max-age=0");
+          res.setHeader("X-MV-Data-Provider", "Yahoo-Index-Fallback");
+          return res.status(200).json({...fallback, warning:"Indexdata från Yahoo Finance kan vara fördröjd och är inte garanterad realtid. Använd inte som ensam grund för order."});
+        } catch (error) {
+          return res.status(503).json({error:"Indexdata saknar Massive-nyckel och Yahoo-reserven misslyckades: "+String(error?.message||error).slice(0,180),provider:"Yahoo Finance"});
+        }
+      }
       const ticker = INDEX_TICKERS[symbol] || (symbol.startsWith("I:") ? symbol : null);
       if (!ticker) return res.status(400).json({error:"Unsupported index ticker."});
       const multiplier = tf.multiplier, timespan = tf.timespan;
