@@ -293,8 +293,10 @@ async function main() {
     totalCandles: [...new Map(assetResults.map(x => [x.symbol,x.candles])).values()].reduce((a,b)=>a+b,0),
     requestedMinimumTrades: MIN_TRADES, aggregateTrades,
     costModel: { feePerSidePct: FEE_PER_SIDE * 100, slippagePerSidePct: SLIPPAGE_PER_SIDE * 100, riskPerTradePct: RISK_FRACTION * 100, leverage: 1, sameBarStopTarget: 'stop-first' },
-    methodology: 'Signals use candle i close; entry is candle i+1 open. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy starts from an independent $10,000 account, so reported P&Ls must not be summed as a portfolio. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
+    methodology: 'Signals use candle i close; entry is candle i+1 open. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
     results: assetResults,
+    portfolioModel: { startingEquityUsd: START_EQUITY, riskPerPositionPct: 0.25, maxConcurrentPositions: 4, maxGrossExposure: '1x', note: 'One shared account per strategy and per chronological split. Trade P&L is rescaled from each isolated asset backtest by its net R multiple; at most four concurrent positions and 1x aggregate notional cap. Drawdown is realized-only, not intratrade mark-to-market.' },
+    portfolioResults,
     researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,20000),
     tradeCountGatePassed: aggregateTrades >= MIN_TRADES
   };
