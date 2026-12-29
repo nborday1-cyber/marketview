@@ -4451,3 +4451,68 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,su
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
+
+<!-- MarketView 12.0 · Context-aware news + technical trade planner -->
+<style id="mv-deep-analysis-v120">
+.mv-deep-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.mv-deep-card{min-width:0;padding:14px;border:1px solid #2b4563;border-radius:12px;background:linear-gradient(145deg,rgba(18,37,59,.96),rgba(9,20,35,.96))}.mv-deep-card h3{margin:0 0 9px;font-size:14px}.mv-deep-muted{font-size:11px;color:#9eb2ca;line-height:1.55}.mv-deep-stat{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #263a53;font-size:12px}.mv-deep-stat:last-child{border:0}.mv-deep-good{color:#75e5bc}.mv-deep-bad{color:#ff9eaa}.mv-deep-warn{color:#ffd18a}.mv-deep-news{padding:9px 0;border-bottom:1px solid #263a53}.mv-deep-news:last-child{border:0}.mv-deep-news a{color:#b8d7ff;text-decoration:none;font-size:12px;font-weight:650}.mv-deep-news p{margin:4px 0 0;color:#9eb2ca;font-size:10px;line-height:1.45}.mv-deep-score{font-size:25px;font-weight:850;letter-spacing:-.7px}.mv-deep-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}.mv-deep-plan>div{padding:9px;background:#0a1728;border:1px solid #2a405a;border-radius:8px;min-width:0}.mv-deep-plan small{display:block;color:#9eb2ca;font-size:10px}.mv-deep-plan b{display:block;margin-top:4px;font-size:12px;overflow-wrap:anywhere}@media(max-width:650px){.mv-deep-grid{grid-template-columns:1fr}.mv-deep-plan{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<script id="mv-deep-analysis-v120">
+(()=> {
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const num=v=>Number.isFinite(Number(v))?Number(v):null;
+ const fmt=v=>v==null?'—':Number(v).toLocaleString('sv-SE',{maximumFractionDigits:v<10?4:2});
+ function newsAnalysis(items){
+  const pos=['beats','beat estimates','upgrade','upgraded','raises guidance','record revenue','profit rises','surge','approval','approved','partnership','acquisition','buyback','dividend increase','höjer prognos','vinstökning','godkänner','rekord','uppgradering','stark rapport'];
+  const neg=['misses','missed estimates','downgrade','downgraded','cuts guidance','profit warning','investigation','lawsuit','recall','bankruptcy','default','offering','dilution','halted','outage','hack','falls short','sänker prognos','vinstvarning','utredning','stämning','konkurs','nyemission'];
+  const risk=['fed','fomc','interest rate','inflation','cpi','jobs report','payrolls','central bank','earnings','results','sec','geopolitical','war','tariff','sanctions','riksbanken','ränta','inflation','rapport','arbetslöshet','tullar'];
+  const seen=new Set(),rows=[];
+  for(const x of (Array.isArray(items)?items:[]).slice(0,30)){
+   const title=String(x?.title||x?.headline||'').trim();if(!title)continue;
+   const key=title.toLowerCase();if(seen.has(key))continue;seen.add(key);
+   const text=key, p=pos.reduce((n,w)=>n+(text.includes(w)?1:0),0),m=neg.reduce((n,w)=>n+(text.includes(w)?1:0),0),event=risk.some(w=>text.includes(w));
+   const score=p>m?1:m>p?-1:0,stamp=num(x.providerPublishTime??x.publishedAt??x.pubDate??x.time),ts=stamp?(stamp>1e12?stamp:stamp*1000):Date.parse(x.publishedAt||x.pubDate||'');
+   const age=Number.isFinite(ts)?Math.max(0,(Date.now()-ts)/3600000):null;
+   const freshness=age==null?0:age<6?1:age<24?.7:age<72?.35:.1;
+   rows.push({title,score,event,age,freshness,source:x.publisher||x.source||'Yahoo Finance',url:x.link||x.url||x.articleUrl||''});
+  }
+  const weighted=rows.reduce((a,x)=>a+x.score*(.35+.65*x.freshness),0),den=rows.reduce((a,x)=>a+(.35+.65*x.freshness),0);
+  const score=den?weighted/den:0,events=rows.filter(x=>x.event).length;
+  return {rows,score,label:!rows.length?'Inga verifierbara rubriker':score>.18?'Positiv rubrikton':score<-.18?'Negativ rubrikton':'Blandad/neutral rubrikton',events};
+ }
+ function technicalAnalysis(){
+  const c=window.mvChartContext?.()||{},bars=Array.isArray(c.candles)?c.candles:(Array.isArray(window.candles)?window.candles:[]);
+  if(bars.length<60)return {ok:false,reason:'Minst 60 candles behövs för teknisk confluence.'};
+  const close=bars.map(x=>num(x.close)).filter(x=>x!=null),last=bars[bars.length-1],price=num(last.close);
+  const ema=(a,n)=>{const k=2/(n+1);let v=a.slice(0,n).reduce((x,y)=>x+y,0)/n;for(let i=n;i<a.length;i++)v=a[i]*k+v*(1-k);return v;};
+  const e20=ema(close.slice(-Math.min(close.length,100)),20),e50=ema(close.slice(-Math.min(close.length,150)),50);
+  const changes=[];for(let i=Math.max(1,bars.length-15);i<bars.length;i++){const d=num(bars[i].close)-num(bars[i-1].close);changes.push(d);}
+  const gains=changes.map(x=>Math.max(0,x)),loss=changes.map(x=>Math.max(0,-x)),avgG=gains.reduce((a,b)=>a+b,0)/Math.max(1,gains.length),avgL=loss.reduce((a,b)=>a+b,0)/Math.max(1,loss.length),rsi=avgL===0?100:100-100/(1+avgG/avgL);
+  const tr=[];for(let i=Math.max(1,bars.length-15);i<bars.length;i++){const b=bars[i],prev=bars[i-1],h=num(b.high),l=num(b.low),pc=num(prev.close);if([h,l,pc].every(x=>x!=null))tr.push(Math.max(h-l,Math.abs(h-pc),Math.abs(l-pc)));}
+  const atr=tr.reduce((a,b)=>a+b,0)/Math.max(1,tr.length);
+  const hi=bars.slice(-30,-1).map(x=>num(x.high)).filter(x=>x!=null),lo=bars.slice(-30,-1).map(x=>num(x.low)).filter(x=>x!=null),res=Math.max(...hi),sup=Math.min(...lo);
+  const votes=[price>e20?1:-1,e20>e50?1:-1,rsi>55?1:rsi<45?-1:0,price>res?1:price<sup?-1:0];
+  const net=votes.reduce((a,b)=>a+b,0),side=net>=2?'LONG':net<=-2?'SHORT':'WAIT';
+  return {ok:true,price,e20,e50,rsi,atr,sup,res,side,score:Math.round(Math.abs(net)/4*100),net,trend:price>e20&&e20>e50?'Upptrend':price<e20&&e20<e50?'Nedtrend':'Blandad trend',bars:bars.length,range:c.range||'okänd'};
+ }
+ function render(){
+  const host=document.getElementById('engineOutput');if(!host)return;
+  const n=newsAnalysis(window.marketViewIntelNews||[]),t=technicalAnalysis();
+  let plan='<div class="mv-deep-muted">Tradeplan ej tillgänglig: '+esc(t.reason||'Teknisk riktning är inte tillräckligt samstämmig.')+'</div>';
+  if(t.ok&&t.side!=='WAIT'&&t.atr>0){const sign=t.side==='LONG'?1:-1;plan='<div class="mv-deep-muted">Scenario baserat på aktuell graf. Bekräfta på stängd candle och kontrollera spread/data innan beslut.</div><div class="mv-deep-plan"><div><small>Entry-referens</small><b>'+fmt(t.price)+'</b></div><div><small>Stop (1,5 × ATR)</small><b>'+fmt(t.price-sign*1.5*t.atr)+'</b></div><div><small>Target (2,5 × ATR)</small><b>'+fmt(t.price+sign*2.5*t.atr)+'</b></div></div>';}
+  const headlines=n.rows.slice(0,5).map(x=>'<div class="mv-deep-news">'+(x.url?'<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.title)+'</a>':'<b style="font-size:12px">'+esc(x.title)+'</b>')+'<p>'+esc(x.source)+' · '+(x.age==null?'publiceringstid saknas':x.age<1?Math.round(x.age*60)+' min sedan':Math.round(x.age)+' h sedan')+' · '+(x.score>0?'positiv signal':x.score<0?'negativ signal':'neutral/oklar')+(x.event?' · makro-/händelserisk':'')+'</p></div>').join('')||'<div class="mv-deep-muted">Inga rubriker i analysflödet. Nyhetsfrånvaro räknas inte som positivt eller negativt.</div>';
+  const newsTone=n.score>.18?'mv-deep-good':n.score<-.18?'mv-deep-bad':'mv-deep-warn';
+  const tRows=t.ok?'<div class="mv-deep-stat"><span>Trendstruktur</span><b>'+esc(t.trend)+'</b></div><div class="mv-deep-stat"><span>EMA 20 / 50</span><b>'+fmt(t.e20)+' / '+fmt(t.e50)+'</b></div><div class="mv-deep-stat"><span>RSI (14)</span><b>'+fmt(t.rsi)+'</b></div><div class="mv-deep-stat"><span>ATR (14)</span><b>'+fmt(t.atr)+'</b></div><div class="mv-deep-stat"><span>Stöd / motstånd (30 bars)</span><b>'+fmt(t.sup)+' / '+fmt(t.res)+'</b></div><div class="mv-deep-stat"><span>Riktning</span><b class="'+(t.side==='LONG'?'mv-deep-good':t.side==='SHORT'?'mv-deep-bad':'mv-deep-warn')+'">'+t.side+' · '+t.score+'/100 confluence</b></div>':'<div class="mv-deep-muted">'+esc(t.reason)+'</div>';
+  let old=document.getElementById('mvDeepAnalysis');if(old)old.remove();
+  const box=document.createElement('section');box.id='mvDeepAnalysis';box.className='mv-deep-grid';
+  box.innerHTML='<article class="mv-deep-card"><h3>Nyhetsanalys · viktad rubrikton</h3><div class="mv-deep-score '+newsTone+'">'+esc(n.label)+'</div><div class="mv-deep-muted">'+n.rows.length+' unika rubriker · '+n.events+' makro-/händelserubriker · viktning efter publiceringstid. Enkel språkheuristik, inte förståelse av artikelns fulltext.</div>'+headlines+'</article><article class="mv-deep-card"><h3>Teknisk confluence · aktuell tidsram</h3>'+tRows+plan+'<div class="mv-deep-muted" style="margin-top:9px">Confluence är en regelpoäng, inte vinstsannolikhet. Stöd/motstånd är högsta/lägsta nivå från senaste 30 bars. RSI är en förenklad 14-perioders beräkning.</div></article>';
+  host.appendChild(box);
+ }
+ function install(){
+  if(typeof window.renderTradingIntelligence==='function'&&!window.renderTradingIntelligence.__mvDeepWrapped){const base=window.renderTradingIntelligence;const wrapped=function(){base.apply(this,arguments);try{render()}catch(e){console.warn('Deep analysis render:',e)}};wrapped.__mvDeepWrapped=true;window.renderTradingIntelligence=wrapped;}
+  if(typeof window.mvRenderIntelligence==='function'&&!window.mvRenderIntelligence.__mvDeepWrapped){const base=window.mvRenderIntelligence;const wrapped=function(){const r=base.apply(this,arguments);setTimeout(()=>{try{render()}catch(e){}},0);return r};wrapped.__mvDeepWrapped=true;window.mvRenderIntelligence=wrapped;}
+  if(document.getElementById('engineOutput'))render();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
+ const obs=new MutationObserver(()=>{if(document.getElementById('engineOutput')&&!document.getElementById('mvDeepAnalysis')){try{render()}catch(e){}}});obs.observe(document.body,{childList:true,subtree:true});
+})();
+</script>
