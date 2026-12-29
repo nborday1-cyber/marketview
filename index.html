@@ -4999,6 +4999,46 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 })();
 </script>
 
+
+<style id="mv-trading-copilot-styles">
+#mvCopilotLauncher{position:fixed;right:22px;bottom:22px;z-index:9998;border:1px solid #347a68;background:linear-gradient(135deg,#123c36,#15283b);color:#eafff8;border-radius:999px;padding:13px 18px;font-weight:750;box-shadow:0 12px 34px #0008;display:flex;align-items:center;gap:9px}
+#mvCopilotLauncher .mv-copilot-dot{width:8px;height:8px;background:#25d6a0;border-radius:50%;box-shadow:0 0 12px #25d6a0}
+#mvCopilot{position:fixed;right:22px;bottom:82px;width:min(420px,calc(100vw - 24px));height:min(640px,calc(100dvh - 110px));z-index:9999;background:#0d1520;border:1px solid #2a4057;border-radius:17px;box-shadow:0 24px 80px #000b;display:none;overflow:hidden;flex-direction:column;color:#edf4fc}
+#mvCopilot.open{display:flex}
+#mvCopilotHead{padding:15px 16px;background:linear-gradient(120deg,#132b34,#172438);border-bottom:1px solid #2a4057;display:flex;justify-content:space-between;align-items:center}
+#mvCopilotHead strong{font-size:14px}#mvCopilotHead small{display:block;color:#9eb1c5;font-size:11px;margin-top:3px}
+#mvCopilotClose{padding:5px 9px;background:#1a2939}
+#mvCopilotMessages{padding:14px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:10px}
+.mv-copilot-msg{max-width:92%;padding:11px 12px;border:1px solid #26384b;border-radius:12px;background:#142131;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-size:13px}
+.mv-copilot-msg.user{align-self:flex-end;background:#17392f;border-color:#27634f}
+.mv-copilot-msg.assistant{align-self:flex-start}
+.mv-copilot-msg.error{border-color:#87444b;background:#321c25}
+#mvCopilotQuick{padding:0 12px 10px;display:flex;gap:6px;overflow:auto}
+#mvCopilotQuick button{white-space:nowrap;font-size:11px;padding:7px 9px}
+#mvCopilotForm{padding:11px;border-top:1px solid #26384b;display:flex;gap:8px;background:#101b28}
+#mvCopilotInput{flex:1;min-width:0;resize:none;max-height:100px;background:#0b121c;color:#edf4fc;border:1px solid #33475e;border-radius:9px;padding:10px;font:inherit}
+#mvCopilotSend{background:#17634f;border-color:#278568;font-weight:700}
+#mvCopilotFoot{padding:0 13px 10px;color:#8ea1b6;font-size:10px;line-height:1.4;background:#101b28}
+@media(max-width:600px){#mvCopilot{right:8px;bottom:72px;width:calc(100vw - 16px);height:calc(100dvh - 92px)}#mvCopilotLauncher{right:12px;bottom:12px;padding:12px 15px}}
+</style>
+<button id="mvCopilotLauncher" type="button" aria-controls="mvCopilot" aria-expanded="false"><span class="mv-copilot-dot"></span> Talk to Trading AI</button>
+<section id="mvCopilot" role="dialog" aria-label="MarketView Trading Copilot" aria-modal="false">
+ <header id="mvCopilotHead"><div><strong>MarketView Trading Copilot</strong><small>Ask about markets, setups, risk and strategy</small></div><button id="mvCopilotClose" type="button" aria-label="Close chat">✕</button></header>
+ <div id="mvCopilotMessages" aria-live="polite"><div class="mv-copilot-msg assistant">Hi! I'm your MarketView Trading Copilot. Ask me to explain a setup, compare long and short scenarios, discuss a strategy, or help interpret the current chart. I will tell you when I don't have enough data.</div></div>
+ <div id="mvCopilotQuick"><button type="button" data-prompt="Analyse the current chart and explain the bullish and bearish scenarios.">Analyse current chart</button><button type="button" data-prompt="What would invalidate the current trading setup?">What invalidates it?</button><button type="button" data-prompt="Explain the main risks before entering a trade.">Trade risks</button></div>
+ <form id="mvCopilotForm"><textarea id="mvCopilotInput" rows="2" maxlength="2500" placeholder="Ask your trading question..." aria-label="Message to Trading Copilot"></textarea><button id="mvCopilotSend" type="submit">Send</button></form>
+ <div id="mvCopilotFoot">Research assistant only. It cannot place or close orders. Market data may be delayed or incomplete; verify prices and risk before acting.</div>
+</section>
+<script id="mv-trading-copilot-client">
+(()=>{const panel=document.getElementById('mvCopilot'),launcher=document.getElementById('mvCopilotLauncher'),close=document.getElementById('mvCopilotClose'),form=document.getElementById('mvCopilotForm'),input=document.getElementById('mvCopilotInput'),messagesEl=document.getElementById('mvCopilotMessages'),send=document.getElementById('mvCopilotSend');if(!panel||panel.dataset.ready)return;panel.dataset.ready='1';let history=[],busy=false;
+function toggle(open){panel.classList.toggle('open',open);launcher.setAttribute('aria-expanded',String(open));if(open)setTimeout(()=>input.focus(),40)}
+launcher.addEventListener('click',()=>toggle(!panel.classList.contains('open')));close.addEventListener('click',()=>toggle(false));
+function add(text,role,cls){const node=document.createElement('div');node.className='mv-copilot-msg '+role+(cls?' '+cls:'');node.textContent=text;messagesEl.appendChild(node);messagesEl.scrollTop=messagesEl.scrollHeight;return node}
+function context(){try{const c=window.mvChartContext?.();if(!c)return 'Chart context unavailable.';const sym=c.selected?.[0]||c.selected?.symbol||'Unknown instrument';const label=c.selected?.[1]||c.selected?.name||'';const bars=Array.isArray(c.candles)?c.candles:[];const last=bars[bars.length-1];const first=bars[0];return JSON.stringify({instrument:sym,name:label,timeframe:c.range||'unknown',chartMode:c.chartFallbackMode?'fallback':'chart',candleCount:bars.length,lastCandle:last?{time:last.time,open:last.open,high:last.high,low:last.low,close:last.close,volume:last.volume}:null,firstCandleTime:first?.time||null,notice:'Last candle is the latest currently loaded candle, not guaranteed live. Do not infer missing data.'})}catch(e){return 'Chart context could not be read.'}}
+async function ask(text){if(busy||!text.trim())return;busy=true;send.disabled=true;add(text,'user');history.push({role:'user',content:text});const pending=add('Thinking through your question…','assistant');try{const response=await fetch('/api/trading-copilot',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({messages:history.slice(-12),marketContext:context()})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('Request failed ('+response.status+')'));const answer=String(data.answer||'No answer was returned.');pending.textContent=answer;history.push({role:'assistant',content:answer});if(history.length>12)history=history.slice(-12)}catch(error){pending.classList.add('error');pending.textContent=error.message||'Trading Copilot is unavailable.'}finally{busy=false;send.disabled=false;input.focus()}}
+form.addEventListener('submit',e=>{e.preventDefault();const value=input.value.trim();if(!value||busy)return;input.value='';ask(value)});panel.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>ask(b.dataset.prompt)));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.contains('open'))toggle(false)})})();
+</script>
+
 </body></html>
 <style>
 /* Mobile chart sizing: keep the chart useful without pushing the position tool far below the fold. */
