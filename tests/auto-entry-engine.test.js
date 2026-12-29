@@ -41,6 +41,15 @@ test('long-term auto-entry requires verified fundamentals', () => {
   assert.match(html, /horizon==='longterm'&&x\.fundamentalVerified!==true/);
 });
 
+test('all trade horizons share one demo balance with different risk rules and clear labels', () => {
+  assert.match(html, /daytradeRiskPct:\.75,swingRiskPct:\.5,longtermRiskPct:\.35/);
+  assert.match(html, /const horizonRiskPct=riskCfg\[horizon\+'RiskPct'\]/);
+  assert.match(html, /trade\.tradeType=horizon==='longterm'\?'LÅNGSIKTIG':horizon==='swing'\?'SWING':'DAYTRADE'/);
+  assert.match(html, /mv-trade-type mv-trade-/);
+  assert.match(html, /Ett gemensamt demokonto och saldo/);
+  assert.match(html, /const MV_PAPER_KEY='mv_auto_paper_account_v1'/);
+});
+
 test('manual all-horizon discovery button runs all scanners', () => {
   assert.match(html, /mvPaperScanAll/);
   assert.match(html, /await runScanner\(\);await runStockScanner\(\);await runHorizonScans\(\)/);
