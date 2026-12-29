@@ -27,3 +27,7 @@ The benchmark also combines each strategy's trades across the nine assets into o
 
 ## Strategy acceptance gate
 A strategy is marked as a paper candidate only if its shared-account portfolio results meet all of these conditions: training PF at least 1.00, validation PF at least 1.10, at least 200 executed trades in the final test split, final-test PF at least 1.10, positive final-test net P&L, and realized closed-trade drawdown no greater than 20% in the conservative model; the diversified model must also have validation and final-test PF of at least 1.10 and positive final-test P&L. Passing this historical gate is not proof of future profitability and does not enable live execution. A higher-cost stress run is evaluated separately.
+
+
+## Calendar-year consistency
+The output also includes a calendar-year portfolio report for every strategy. Each year is evaluated as a separate $10,000 account with the diversified sizing model (0.10% risk per position, up to nine concurrent positions). This is a consistency diagnostic; it resets equity each year and does not represent one continuous compounded account.
