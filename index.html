@@ -2822,19 +2822,21 @@ function mvSignalForStrategy(bars,strategy){
  const entry=Number(last.close),stop=entry-side*2*atr,target=entry+side*3*atr;
  return {side,atr,relVol,rsi,adx,entry,stop,target,rr:1.5,reason:side?'Strategispecifik trigger bekräftad':reason};
 }
-function mvBacktestStrategy(bars,strategy,cost=.0015,holdBars=4){
+function mvBacktestStrategy(bars,strategy,cost=.0015,holdBars=4,startIndex=60){
  if(!Array.isArray(bars)||bars.length<100)return {trades:[],n:0,win:null,avg:null,pf:null,dd:null,note:'Minst 100 candles krävs.'};
  const hold=Math.max(1,Math.min(50,Math.floor(Number(holdBars)||4))),fee=Math.max(0,Math.min(.05,Number(cost)||0));
- const trades=[];let next=60,totalCost=0;
- for(let i=60;i<bars.length-1;i++){
+ const first=Math.max(60,Math.floor(Number(startIndex)||60));
+ const trades=[];let next=first,totalCost=0;
+ for(let i=first;i<bars.length-1;i++){
   if(i<next)continue;
   const sig=mvSignalForStrategy(bars.slice(0,i+1),strategy);
   if(!sig.side)continue;
   const entryBar=bars[i+1],entry=Number(entryBar?.open);
   if(!(entry>0&&Number.isFinite(entry)))continue;
-  let exit=Number(bars[Math.min(i+1+hold,bars.length-1)]?.close),exitBar=bars[Math.min(i+1+hold,bars.length-1)],reason='Tidsbaserad exit';
-  const side=sig.side,stop=Number(sig.stop),target=Number(sig.target);
-  const maxJ=Math.min(bars.length-1,i+hold);let exitIndex=Math.min(i+hold,bars.length-1);
+  const side=sig.side,atr=Number(sig.atr),stop=entry-side*2*atr,target=entry+side*3*atr;
+  if(!(atr>0&&Number.isFinite(stop)&&Number.isFinite(target)))continue;
+  let exitIndex=Math.min(i+hold,bars.length-1),exit=Number(bars[exitIndex]?.close),exitBar=bars[exitIndex],reason='Tidsbaserad exit';
+  const maxJ=exitIndex;
   for(let j=i+1;j<=maxJ;j++){
    const b=bars[j],o=Number(b.open),h=Number(b.high),l=Number(b.low);
    if(!(o>0&&h>0&&l>0))continue;
@@ -4745,9 +4747,9 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   const results=[];let cursor=0,done=0;
   async function worker(){while(cursor<universe.length){const row=universe[cursor++];try{
    const bars=await fetchBars(row,cfg);if(bars.length>=Math.max(100,key==='long'?220:100)){
-    const choices=cfg.ids.map(id=>strategy(id)).filter(Boolean).map(st=>({st,sig:mvSignalForStrategy(bars,st),bt:mvBacktestStrategy(bars,st,key==='day'?.0025:.0015,cfg.hold)})).filter(x=>x.sig.side!==0);
-    choices.sort((a,b)=>{const q=x=>(x.bt.n>=12?20:0)+(x.bt.expectancy>0?20:0)+(Number.isFinite(x.bt.pf)?Math.min(3,x.bt.pf)*8:0)+(x.sig.adx>=18?10:0)+(x.sig.relVol==null?0:Math.min(2,x.sig.relVol)*5);return q(b)-q(a);});
-    if(choices.length){const best=choices[0];results.push({horizon:key,row,bars:bars.length,st:best.st,sig:best.sig,bt:best.bt,price:bars.at(-1).close,time:bars.at(-1).time,rank: (best.bt.n>=12?20:0)+(best.bt.expectancy>0?20:0)+(Number.isFinite(best.bt.pf)?Math.min(3,best.bt.pf)*8:0)+(best.sig.adx>=18?10:0)});}
+    const choices=cfg.ids.map(id=>strategy(id)).filter(Boolean).map(st=>{const cost=key==='day'?.0025:.0015,split=Math.floor(bars.length*.65),warmStart=Math.max(0,split-60),oosBars=bars.slice(warmStart);return {st,sig:mvSignalForStrategy(bars,st),bt:mvBacktestStrategy(oosBars,st,cost,cfg.hold,60),inSample:mvBacktestStrategy(bars,st,cost,cfg.hold)};}).filter(x=>x.sig.side!==0);
+    choices.sort((a,b)=>{const q=x=>(x.bt.n>=12?20:0)+(x.bt.n>=12&&x.bt.expectancy>0?20:0)+(Number.isFinite(x.bt.pf)?Math.min(3,x.bt.pf)*8:0)+(x.sig.adx>=18?10:0)+(x.sig.relVol==null?0:Math.min(2,x.sig.relVol)*5);return q(b)-q(a);});
+    if(choices.length){const best=choices[0],rank=(best.bt.n>=12?20:0)+(best.bt.n>=12&&best.bt.expectancy>0?20:0)+(Number.isFinite(best.bt.pf)?Math.min(3,best.bt.pf)*8:0)+(best.sig.adx>=18?10:0);results.push({horizon:key,row,bars:bars.length,st:best.st,sig:best.sig,bt:best.bt,inSample:best.inSample,price:bars.at(-1).close,time:bars.at(-1).time,rank});}
    }
   }catch(e){/* failed data source for one symbol: skip, never invent a quote */}finally{done++;status.textContent='Skannat '+done+'/'+universe.length+' · '+results.length+' möjliga signaler hittade';}}
   }
@@ -4758,7 +4760,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   const host=document.getElementById('mvHorizonResults');if(!host)return;
   if(!rows.length){host.className='mv-scan-empty';host.textContent='Inga aktiva setups hittades med dessa regler och tillgänglig data. Det är bättre att visa noll kandidater än att tvinga fram trades.';return;}
   host.className='';
-  host.innerHTML=rows.slice(0,20).map(x=>{const side=x.sig.side>0?'LONG':'SHORT',cls=x.sig.side>0?'long':'short',s=x.sig;return '<article class="mv-scan-result"><div><b>'+esc(x.row[0])+' · '+esc(x.row[1])+'</b><small>'+esc(x.st.name)+' · '+x.bars+' candles · '+new Date(x.time*1000).toLocaleString('sv-SE')+'</small><div class="mv-scan-levels"><span>Pris: '+fmt(x.price)+'</span><span>Stop: '+fmt(s.stop)+'</span><span>Mål: '+fmt(s.target)+'</span><span>R:R '+fmt(s.rr)+'</span></div><small>Backtest på samma instrument/graf: n='+x.bt.n+' · win '+(x.bt.win==null?'—':fmt(x.bt.win)+'%')+' · PF '+(x.bt.pf==null?'—':fmt(x.bt.pf))+' · expectancy '+(x.bt.expectancy==null?'—':fmt(x.bt.expectancy)+'R')+'. '+(x.bt.n<12?'Litet historiskt urval.':'Historiska siffror är inte en prognos.')+'</small></div><b class="mv-scan-side '+cls+'">'+side+'</b></article>';}).join('');
+  host.innerHTML=rows.slice(0,20).map(x=>{const side=x.sig.side>0?'LONG':'SHORT',cls=x.sig.side>0?'long':'short',s=x.sig;return '<article class="mv-scan-result"><div><b>'+esc(x.row[0])+' · '+esc(x.row[1])+'</b><small>'+esc(x.st.name)+' · '+x.bars+' candles · '+new Date(x.time*1000).toLocaleString('sv-SE')+'</small><div class="mv-scan-levels"><span>Pris: '+fmt(x.price)+'</span><span>Stop: '+fmt(s.stop)+'</span><span>Mål: '+fmt(s.target)+'</span><span>R:R '+fmt(s.rr)+'</span></div><small>Backtest på samma instrument/graf: n='+x.bt.n+' · win '+(x.bt.win==null?'—':fmt(x.bt.win)+'%')+' · PF '+(x.bt.pf==null?'—':fmt(x.bt.pf))+' · expectancy '+(x.bt.expectancy==null?'—':fmt(x.bt.expectancy)+'R')+'. OOS-test · in-sample n='+x.inSample.n+' · PF '+(x.inSample.pf==null?'—':fmt(x.inSample.pf))+'. '+(x.bt.n<12?'Litet out-of-sample-urval – endast bevakning.':'Historiska OOS-siffror är inte en prognos.')+'</small></div><b class="mv-scan-side '+cls+'">'+side+'</b></article>';}).join('');
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
  const mo=new MutationObserver(()=>{const h=document.getElementById('strategyLibraryOutput');if(h&&!h.querySelector('.mv-horizon-tabs'))mount();});mo.observe(document.body,{childList:true,subtree:true});
