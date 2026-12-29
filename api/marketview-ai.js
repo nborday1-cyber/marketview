@@ -12,13 +12,13 @@ function cleanMessages(raw) {
     .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content.trim().slice(0, 2500) }] }));
 }
 async function callOllama({ baseUrl, model, system, contents, maxOutputTokens, temperature, jsonMode }) {
-  const base = String(baseUrl || '').replace(/\\/+$/, '');
-  if (!/^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/i.test(base)) {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(base)) {
     throw new Error('Local Ollama must use http://127.0.0.1:11434 or http://localhost:11434 and must only be configured in local development.');
   }
   const messages = [{ role: 'system', content: system }, ...contents.map(item => ({
     role: item.role === 'model' ? 'assistant' : item.role,
-    content: (item.parts || []).map(part => part.text || '').join('\\n')
+    content: (item.parts || []).map(part => part.text || '').join('\n')
   }))];
   const payload = { model, messages, stream: false, temperature, max_tokens: maxOutputTokens };
   if (jsonMode) payload.response_format = { type: 'json_object' };
