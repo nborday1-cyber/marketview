@@ -1,15 +1,15 @@
 # MarketView 13 historical research harness
 
-This branch adds a reproducible five-year, multi-asset hourly benchmark (BTC, ETH, BNB, SOL, XRP, ADA, DOGE, LINK and LTC by default). It paginates Binance public klines for up to nine crypto pairs, runs five independent rule-based strategy variants per asset, uses next-candle-open entries, ATR stops/targets, conservative stop-first handling when both levels are touched in one OHLC candle, 1x exposure, 1% risk budget and explicit fee/slippage assumptions.
+This branch adds a reproducible five-year, multi-asset four-hour benchmark (BTC, ETH, BNB, SOL, XRP, ADA, DOGE, LINK and LTC by default). It paginates Binance public klines for up to nine crypto pairs, runs eight independent rule-based strategy families per asset, including Donchian channel breakout, EMA trend, and time-series momentum with trailing exits, uses next-candle-open entries, ATR stops/targets, conservative stop-first handling when both levels are touched in one OHLC candle, 1x exposure, 1% risk budget and explicit fee/slippage assumptions.
 
 ## Run
 `npm test`
-`MV_YEARS=5 MV_MIN_TRADES=5000 node scripts/historical-benchmark.mjs`
+`MV_YEARS=5 MV_INTERVAL=4h MV_MIN_TRADES=5000 node scripts/historical-benchmark.mjs`
 
 The benchmark writes `artifacts/historical-benchmark.json`. It exits with code 2 if the five strategy families across the nine default assets produce fewer than 5,000 actual trades. It never pads or fabricates trades.
 
 ## Interpretation
-The full-period result is descriptive. Strategy selection must use the 60% training + 20% validation portion; the final 20% is an untouched confirmation sample. Do not select strategies based on the untouched test. The default universe is nine crypto assets on 1h candles. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This does not represent live fills, taxes, survivorship effects, or a diversified portfolio.
+The full-period result is descriptive. Strategy selection must use the 60% training + 20% validation portion; the final 20% is an untouched confirmation sample. Training, validation, and test are each simulated independently from a fresh $10,000 account; do not combine their equity curves. Do not select strategies based on the untouched test. The default universe is nine crypto assets on 4h candles. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This does not represent live fills, taxes, survivorship effects, or a diversified portfolio.
 
 ## Learning memory
 The app's current journal is browser-local (localStorage), capped at 5,000 records. It can remember resolved paper outcomes in that browser, but it is not cross-device or server-shared memory. A secure shared database requires a configured authenticated database and ownership checks; do not expose service-role keys through public endpoints.
