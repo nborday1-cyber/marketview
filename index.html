@@ -2081,12 +2081,16 @@ async function scanOne(item){
   const signal=scoreDaytrade(data,region==='future');if(!signal)return null;
   const validation=runMarketWalkForward(data,region==='future');
   const liquidityVerified=region!=='future'||sourceMeta?.liquidityVerified===true;
-  const confirmed=!!(signal.candidate&&validation.qualifies&&liquidityVerified);
-  if(!signal.candidate||!validation.qualifies||!liquidityVerified)return null;
+  // Every automatic candidate must also pass the same Adaptive Intelligence
+  // consensus used by the analysis tab, on this instrument's own closed candles.
+  const adaptive=window.mvAnalyzeAdaptiveBars?.(data,'5m',id);
+  const adaptiveConfirmed=!!(adaptive&&!adaptive.error&&adaptive.validation?.ok&&!adaptive.criticalWarnings?.length&&adaptive.plan?.confirmed&&adaptive.plan.side===signal.side&&Number(adaptive.quality)>=68);
+  const confirmed=!!(signal.candidate&&validation.qualifies&&liquidityVerified&&adaptiveConfirmed);
+  if(!signal.candidate||!validation.qualifies||!liquidityVerified||!adaptiveConfirmed)return null;
   const validationText=validation.n?(' · OOS '+validation.n+' trades, win '+validation.winRate.toFixed(0)+'%, PF '+validation.profitFactor.toFixed(2)):(' · OOS '+validation.note);
   const liquidityText=region==='future'?(liquidityVerified?' · kontraktsvolym verifierad':' · kontraktslikviditet ej verifierad'):'';
   const fallbackText=sourceErrors.length?' · Reservkälla använd efter: '+sourceErrors.join(' | '):'';
-  return {id,name,domain,region,product,provider,providerMeta,sourceMeta,dataAgeSec,dataTimestamp:analysisBar.time,regime:window.mvGetMarketRegime(data),...signal,rawConfirmed:signal.candidate,confirmed,validation,liquidityVerified,reason:signal.reason+validationText+liquidityText+fallbackText};
+  return {id,name,domain,region,product,provider,providerMeta,sourceMeta,dataAgeSec,dataTimestamp:analysisBar.time,regime:window.mvGetMarketRegime(data),...signal,rawConfirmed:signal.candidate,confirmed,adaptive:{confirmed:adaptiveConfirmed,side:adaptive.plan.side,quality:adaptive.quality,time:adaptive.time,reason:adaptive.reasons?.join(' · ')||'Adaptive Intelligence MTF consensus godkänd'},validation,liquidityVerified,reason:signal.reason+validationText+liquidityText+' · Adaptive '+adaptive.quality+'/100'+fallbackText};
  }catch(e){scannerErrorSamples.push(id+': '+String(e.message||e).slice(0,220));return {scanError:true};}
 }
 function mvCompareScanner(a,b,mode='priority'){
