@@ -2,9 +2,10 @@ name: MarketView frequent-setup 1h benchmark
 on:
   workflow_dispatch:
   push:
-    branches: [marketview-13-historical-learning]
+    branches: [marketview-13-historical-learning, marketview-14-alternative-strategies-rerun]
     paths:
       - 'scripts/historical-benchmark.mjs'
+      - 'scripts/crypto-1h-reversal-benchmark.mjs'
       - '.github/workflows/frequent-setup-benchmark.yml'
 permissions:
   contents: read
