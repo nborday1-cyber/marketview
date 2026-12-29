@@ -61,7 +61,7 @@ function parseKlineCsv(csv){
 function parseFundingCsv(csv){
   return csv.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
     const row=line.split(',');if(!/^\\d+$/.test(row[0]||''))return null;
-    return {time:normalizeTimestamp(row[0]),rate:Number(row.at(-1))};
+    return {time:normalizeTimestamp(row[0]),intervalHours:Number(row[1]),rate:Number(row.at(-1))};
   }).filter(x=>x&&Number.isFinite(x.time)&&Number.isFinite(x.rate)).sort((a,b)=>a.time-b.time);
 }
 async function fetchArchiveCsv(url){
@@ -90,12 +90,18 @@ async function loadSymbol(symbol,start,end){
   }
   const perpMap=new Map(perpRows.map(x=>[x.time,x])),spot=[],perp=[];
   for(const s of spotRows){const p=perpMap.get(s.time);if(p&&s.time>=start.getTime()&&s.time<end.getTime()){spot.push(s);perp.push(p);}}
-  const funding=new Map(fundingRows.filter(x=>x.time>=start.getTime()&&x.time<end.getTime()).map(x=>[x.time,x.rate]));
+  const usableFunding=fundingRows.filter(x=>x.time>=start.getTime()&&x.time<end.getTime()).sort((a,b)=>a.time-b.time);
+  const funding=new Map();let cursor=0,lastRate=NaN;
+  for(const bar of spot){
+    const closeTime=bar.time+MS8H;
+    while(cursor<usableFunding.length&&usableFunding[cursor].time<closeTime){lastRate=usableFunding[cursor].rate;cursor++;}
+    if(Number.isFinite(lastRate))funding.set(bar.time,lastRate);
+  }
   if(!spot.length||!funding.size)throw Error('No aligned spot/perpetual candles or funding history in Binance Vision archive');
-  return {spot,perp,funding,fundingRows};
+  return {spot,perp,funding,fundingRows:usableFunding};
 }
 function simulateCarry(data,symbol,from,to,entryThreshold,exitThreshold,maxHoldBars,fee=FEE,slippage=SLIPPAGE){
-  const {spot,perp,funding}=data,trades=[];let i=Math.max(from,3),lastExit=i;
+  const {spot,perp,funding,fundingRows}=data,trades=[];let i=Math.max(from,3),lastExit=i;
   const end=Math.min(to,spot.length-2,perp.length-2),legNotional=START/2;
   const rates=spot.map(bar=>funding.get(bar.time)??NaN);
   while(i<end){
@@ -114,12 +120,17 @@ function simulateCarry(data,symbol,from,to,entryThreshold,exitThreshold,maxHoldB
     const exitS=exitIndex===end?spot[exitIndex].close:spot[exitIndex].open;
     const exitP=exitIndex===end?perp[exitIndex].close:perp[exitIndex].open;
     const exitTime=spot[exitIndex].time;
-    const payments=[...funding.entries()].filter(([time])=>time>entryTime&&time<exitTime).map(([,rate])=>rate);
+    const payments=fundingRows.filter(row=>row.time>entryTime&&row.time<exitTime).map(row=>row.rate);
     const fundingSum=payments.reduce((a,b)=>a+b,0);
     const pnl=carryPnl(entryS,entryP,exitS,exitP,fundingSum,legNotional,fee,slippage);
-    let worst=0,accrued=0;
+    let worst=0,accrued=0,fundingCursor=fundingRows.findIndex(row=>row.time>entryTime);
+    if(fundingCursor<0)fundingCursor=fundingRows.length;
     for(let j=entryIndex;j<=exitIndex;j++){
-      const payment=j>entryIndex?funding.get(spot[j].time):undefined;if(Number.isFinite(payment))accrued+=payment;
+      const markTime=spot[j].time+MS8H;
+      while(fundingCursor<fundingRows.length&&fundingRows[fundingCursor].time<markTime){
+        if(fundingRows[fundingCursor].time>entryTime)accrued+=fundingRows[fundingCursor].rate;
+        fundingCursor++;
+      }
       const mark=legNotional*((spot[j].close/entryS-1)-(perp[j].close/entryP-1)+accrued)-legNotional*2*(fee+slippage);
       worst=Math.min(worst,mark);
     }
