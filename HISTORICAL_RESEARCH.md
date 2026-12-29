@@ -47,3 +47,13 @@ Two other existing less-common ideas are retained: RSI(2) mean reversion and Bol
 The diversified shared-account model now explicitly enforces its 0.9x gross exposure cap (previously the report stated this cap but the simulator only enforced 1.0x). Tests cover this constraint and the two rejection-wick signal families.
 
 Important limitations: OHLC candles cannot reveal actual order-book liquidity, stop clusters, liquidation prints or queue position. Funding, borrow, market impact and exchange-specific fill quality are still not included. Do not treat candle-based sweep labels as verified institutional order flow.
+
+
+## Research expansion: factor and behavioral-anchor hypotheses
+
+Two further candidates were added from newer cryptocurrency research:
+
+- **CTREND-inspired factor proxy**: combines aligned 7-day, 30-day and 90-day returns with price relative to EMA200 and a volume confirmation. The published CTREND paper uses machine-learning methods over price and volume signals across a broad coin universe; MarketView's implementation is deliberately a transparent rules-based proxy, not a replication of the paper's model.
+- **Behavioral anchored-low reversal proxy**: treats the prior 90-day low as a reference anchor and requires a sustained drawdown followed by a reclaim above the recent 10-bar high and a volatility-adjusted distance from the anchor. This tests the published lowest-price anchoring idea but does not claim to reproduce its exact portfolio construction.
+
+The research assessment now labels any strategy that passes historical thresholds as `historical_candidate_only`, never as live-approved. The artifact includes a hard-coded `liveApproval.approved: false` until a separate forward-paper and execution-validation process exists.
