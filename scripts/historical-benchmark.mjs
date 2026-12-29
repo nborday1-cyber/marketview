@@ -64,11 +64,19 @@ function adxProxy(bars, period = 14) {
   return out;
 }
 function indicators(bars) {
-  const c = bars.map(b => b.close);
-  return { e9: ema(c, 9), e20: ema(c, 20), e21: ema(c, 21), e50: ema(c, 50), e200: ema(c, 200), rsi: rsi(c), rsi2: rsi(c, 2), atr: atr(bars), adx: adxProxy(bars) };
+  const c = bars.map(b => b.close), e12 = ema(c, 12), e26 = ema(c, 26);
+  const macd = c.map((_, i) => e12[i] == null || e26[i] == null ? null : e12[i] - e26[i]);
+  const macdSignal = ema(macd.map(v => v ?? 0), 9);
+  const typical = bars.map(b => (b.high + b.low + b.close) / 3), cci = Array(bars.length).fill(null);
+  for (let i = 19; i < bars.length; i++) {
+    const window = typical.slice(i - 19, i + 1), mean = window.reduce((a, v) => a + v, 0) / 20;
+    const deviation = window.reduce((a, v) => a + Math.abs(v - mean), 0) / 20;
+    cci[i] = deviation > 0 ? (typical[i] - mean) / (0.015 * deviation) : 0;
+  }
+  return { e9: ema(c, 9), e12, e20: ema(c, 20), e21: ema(c, 21), e26, e50: ema(c, 50), e200: ema(c, 200), rsi: rsi(c), rsi2: rsi(c, 2), atr: atr(bars), adx: adxProxy(bars), macd, macdSignal, cci };
 }
 function signalAt(bars, x, i, id) {
-  const b = bars[i], p = bars[i - 1], {e9,e20,e21,e50,e200,rsi:r,rsi2,atr:a,adx} = x;
+  const b = bars[i], p = bars[i - 1], {e9,e20,e21,e50,e200,rsi:r,rsi2,atr:a,adx,macd,macdSignal,cci} = x;
   if (!b || !p || !a[i] || !e200[i] || r[i] == null) return 0;
   const dir = e20[i] > e50[i] ? 1 : e20[i] < e50[i] ? -1 : 0;
   const prevHigh = Math.max(...bars.slice(i - 20, i).map(z => z.high));
@@ -113,6 +121,10 @@ function signalAt(bars, x, i, id) {
     case 'rsi_pullback': return b.close > e200[i] && e50[i] > e200[i] && prevRsi < 40 && r[i] >= 40 ? 1 : b.close < e200[i] && e50[i] < e200[i] && prevRsi > 60 && r[i] <= 60 ? -1 : 0;
     case 'bb_reentry': return adx[i] < 25 && b.close > e200[i] && p.close < prevLower && b.close > lowerBand ? 1 : adx[i] < 25 && b.close < e200[i] && p.close > prevUpper && b.close < upperBand ? -1 : 0;
     case 'stoch_pullback': return b.close > e200[i] && e50[i] > e200[i] && prevStochastic < 20 && stochastic >= 20 ? 1 : b.close < e200[i] && e50[i] < e200[i] && prevStochastic > 80 && stochastic <= 80 ? -1 : 0;
+    case 'ema_rsi_reclaim': return b.close > e20[i] && e50[i] > e200[i] && prevRsi < 45 && r[i] >= 45 ? 1 : b.close < e20[i] && e50[i] < e200[i] && prevRsi > 55 && r[i] <= 55 ? -1 : 0;
+    case 'macd_pullback': return b.close > e200[i] && e50[i] > e200[i] && macd[i] > macdSignal[i] && macd[i - 1] <= macdSignal[i - 1] && r[i] < 68 ? 1 : b.close < e200[i] && e50[i] < e200[i] && macd[i] < macdSignal[i] && macd[i - 1] >= macdSignal[i - 1] && r[i] > 32 ? -1 : 0;
+    case 'cci_pullback': return b.close > e200[i] && e50[i] > e200[i] && cci[i - 1] < -100 && cci[i] >= -100 ? 1 : b.close < e200[i] && e50[i] < e200[i] && cci[i - 1] > 100 && cci[i] <= 100 ? -1 : 0;
+    case 'keltner_reentry': return b.close > e200[i] && e50[i] > e200[i] && p.close < e20[i - 1] - 1.5 * a[i - 1] && b.close > e20[i] - 1.5 * a[i] ? 1 : b.close < e200[i] && e50[i] < e200[i] && p.close > e20[i - 1] + 1.5 * a[i - 1] && b.close < e20[i] + 1.5 * a[i] ? -1 : 0;
     case 'trend_ensemble': {
       const emaSignal = signalAt(bars, x, i, 'ema_trend');
       const momentumSignal = signalAt(bars, x, i, 'ts_mom_30d');
@@ -190,7 +202,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
   const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble'].includes(id);
-  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback'].includes(id);
+  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry'].includes(id);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
     const side = signalAt(bars, x, i, id);
@@ -286,7 +298,7 @@ async function main() {
       const bars = await fetchHistory(symbol);
       if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback'];
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry'];
       for (const id of ids) {
         const all = simulate(bars, id, 220, bars.length - 2, symbol);
         const training = simulate(bars, id, 220, warm, symbol);
@@ -353,7 +365,7 @@ async function main() {
     totalCandles: [...new Map(assetResults.map(x => [x.symbol,x.candles])).values()].reduce((a,b)=>a+b,0),
     requestedMinimumTrades: MIN_TRADES, aggregateTrades,
     costModel: { feePerSidePct: FEE_PER_SIDE * 100, slippagePerSidePct: SLIPPAGE_PER_SIDE * 100, riskPerTradePct: RISK_FRACTION * 100, leverage: 1, sameBarStopTarget: 'stop-first' },
-    methodology: 'Signals use candle i close; entry is candle i+1 open. Four high-win-rate mean-reversion/pullback candidates (RSI-2, RSI pullback, Bollinger re-entry, stochastic pullback) use 1.5 ATR initial stops, 1R targets and a 36-bar time stop; their win rate is reported alongside net expectancy and profit factor so a 60% hit rate cannot hide negative economics. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
+    methodology: 'Signals use candle i close; entry is candle i+1 open. Eight high-win-rate mean-reversion/pullback candidates (RSI-2, RSI pullback, Bollinger re-entry, stochastic pullback, EMA-RSI reclaim, MACD pullback, CCI pullback, Keltner re-entry) use 1.5 ATR initial stops, 1R targets and a 36-bar time stop; their win rate is reported alongside net expectancy and profit factor so a 60% hit rate cannot hide negative economics. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
     results: assetResults,
     portfolioModel: { startingEquityUsd: START_EQUITY, variants: [{name:'conservative',riskPerPositionPct:0.25,maxConcurrentPositions:4,maxGrossExposure:'1x'},{name:'diversified',riskPerPositionPct:0.10,maxConcurrentPositions:9,maxGrossExposure:'0.9x'}], note: 'One shared account per strategy and per chronological split. Trade P&L is rescaled from each isolated asset backtest by its net R multiple. Conservative model: at most four concurrent positions; diversified model: at most nine concurrent positions at 0.10% risk each. Both enforce a gross notional cap no greater than 1x. Drawdown is realized-only, not intratrade mark-to-market.' },
     portfolioResults, diversifiedPortfolioResults, yearlyPortfolioResults, strategyAssessment,
