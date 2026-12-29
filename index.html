@@ -1287,6 +1287,15 @@ async function loadSwedenSparcero(row,token){
  document.getElementById('analysisOutput').textContent='Svensk dagsdata är inläst. Denna kostnadsfria datakälla är inte en realtidsfeed och visar dagsstaplar.';
  /* teknisk analys visas först när användaren begär den */
 }
+async function fetchServerMarketData(symbol,timeframe='5m',assetType='equity'){
+ const url='/api/market/data?symbol='+encodeURIComponent(symbol)+'&timeframe='+encodeURIComponent(timeframe)+'&assetType='+encodeURIComponent(assetType);
+ const response=await fetch(url,{cache:'no-store',headers:{'Accept':'application/json'}});
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(payload.error||('Server market data HTTP '+response.status));
+ if(!Array.isArray(payload.bars)||payload.bars.length<30)throw new Error('Server market data returned too few candles.');
+ if(payload.stale)throw new Error('STALE_DATA · server feed is stale; trading signals are blocked.');
+ return payload;
+}
 async function loadInstrument(row,newRange=range){
  window.__mvInstrumentLoadStarted=true;
  // A trade setup belongs to the symbol it was created for. Never carry its
@@ -1319,8 +1328,18 @@ async function loadInstrument(row,newRange=range){
    status('Senaste candle '+new Date(candles.at(-1).time*1000).toLocaleString('sv-SE')+' · datalagg '+payload.ageMinutes.toFixed(1)+' min · kontrakt '+payload.contract+'.');
    document.getElementById('analysisBadge').textContent='REDO';/* teknisk analys visas först när användaren begär den */return;
   }
-  if(marketKind(row)==='us'&&alpacaKey()&&alpacaSecret()){
-   try{await loadAlpaca(row,newRange,token);return;}catch(alpacaErr){console.warn(alpacaErr);}
+  if(marketKind(row)==='us'){
+   try{
+    const payload=await fetchServerMarketData(row[0],newRange,'equity');
+    if(token!==loadToken)return;
+    candles=payload.bars.slice(-1000);drawCandles(candles);
+    document.getElementById('chartSubtitle').textContent=payload.provider+' '+payload.feed+' · '+row[0]+' · '+candles.length+' candles';
+    document.getElementById('dataBadge').textContent=payload.stale?'STALE · SPÄRRAD':(payload.feed==='sip'?'SIP · LIVE':'IEX · LIVE');
+    document.getElementById('analysisBadge').textContent='REDO';
+    status('Senaste handel '+new Date(payload.latestTradeAt*1000).toLocaleString('sv-SE')+' · '+payload.ageSeconds+' sek gammal'+(payload.warning?' · '+payload.warning:''));
+    return;
+   }catch(serverErr){console.warn('Server market data unavailable; checking local fallback:',serverErr);}
+   if(alpacaKey()&&alpacaSecret()){try{await loadAlpaca(row,newRange,token);return;}catch(alpacaErr){console.warn(alpacaErr);}}
   }
   if(marketKind(row)==='sweden'&&sparceroKey()&&newRange==='1d'){
    try{await loadSwedenSparcero(row,token);return;}catch(sparceroErr){console.warn(sparceroErr);}
@@ -1764,9 +1783,13 @@ const scannerUniverse=[
  ['NQ=F','Nasdaq 100 E-mini Futures','cmegroup.com','future','NQ'],['GC=F','Gold Futures (COMEX)','cmegroup.com','future','GC'],['ES=F','S&P 500 E-mini Futures','cmegroup.com','future','ES'],['CL=F','WTI Crude Oil Futures','cmegroup.com','future','CL'],['QQQ','Invesco QQQ Trust','invesco.com','us'],['GLD','SPDR Gold Shares','ssga.com','us'],['BTCUSD','Bitcoin','binance.com','crypto'],['ETHUSD','Ethereum','ethereum.org','crypto'],['SOLUSD','Solana','solana.com','crypto'],['XRPUSD','XRP','xrpl.org','crypto']
 ];
 const stockScannerUniverse=[
- ['NVDA','NVIDIA','nvidia.com','us'],['AAPL','Apple','apple.com','us'],['MSFT','Microsoft','microsoft.com','us'],
- ['AMZN','Amazon','amazon.com','us'],['META','Meta Platforms','meta.com','us'],['GOOGL','Alphabet','google.com','us'],
- ['AMD','Advanced Micro Devices','amd.com','us'],['TSLA','Tesla','tesla.com','us']
+ ['NVDA','NVIDIA','nvidia.com','us'],['AAPL','Apple','apple.com','us'],['MSFT','Microsoft','microsoft.com','us'],['AMZN','Amazon','amazon.com','us'],['META','Meta Platforms','meta.com','us'],['GOOGL','Alphabet','google.com','us'],['AMD','Advanced Micro Devices','amd.com','us'],['TSLA','Tesla','tesla.com','us'],
+ ['AVGO','Broadcom','broadcom.com','us'],['ORCL','Oracle','oracle.com','us'],['CRM','Salesforce','salesforce.com','us'],['NFLX','Netflix','netflix.com','us'],['COST','Costco','costco.com','us'],['WMT','Walmart','walmart.com','us'],['JPM','JPMorgan Chase','jpmorganchase.com','us'],['BAC','Bank of America','bankofamerica.com','us'],
+ ['GS','Goldman Sachs','goldmansachs.com','us'],['MS','Morgan Stanley','morganstanley.com','us'],['V','Visa','visa.com','us'],['MA','Mastercard','mastercard.com','us'],['LLY','Eli Lilly','lilly.com','us'],['UNH','UnitedHealth','unitedhealthgroup.com','us'],['ABBV','AbbVie','abbvie.com','us'],['JNJ','Johnson & Johnson','jnj.com','us'],
+ ['XOM','Exxon Mobil','corporate.exxonmobil.com','us'],['CVX','Chevron','chevron.com','us'],['CAT','Caterpillar','cat.com','us'],['GE','GE Aerospace','geaerospace.com','us'],['BA','Boeing','boeing.com','us'],['HD','Home Depot','homedepot.com','us'],['LOW','Lowe’s','lowes.com','us'],['ADBE','Adobe','adobe.com','us'],
+ ['QCOM','Qualcomm','qualcomm.com','us'],['TXN','Texas Instruments','ti.com','us'],['INTC','Intel','intel.com','us'],['MU','Micron','micron.com','us'],['PLTR','Palantir','palantir.com','us'],['SHOP','Shopify','shopify.com','us'],['UBER','Uber','uber.com','us'],['ABNB','Airbnb','airbnb.com','us'],
+ ['DIS','Disney','thewaltdisneycompany.com','us'],['KO','Coca-Cola','coca-colacompany.com','us'],['PEP','PepsiCo','pepsico.com','us'],['PFE','Pfizer','pfizer.com','us'],['MRK','Merck','merck.com','us'],['TMO','Thermo Fisher','thermofisher.com','us'],['ISRG','Intuitive Surgical','intuitive.com','us'],['PANW','Palo Alto Networks','paloaltonetworks.com','us'],
+ ['CRWD','CrowdStrike','crowdstrike.com','us'],['SNPS','Synopsys','synopsys.com','us'],['NOW','ServiceNow','servicenow.com','us'],['PYPL','PayPal','paypal.com','us'],['COIN','Coinbase','coinbase.com','us'],['MSTR','Strategy','strategy.com','us'],['RBLX','Roblox','roblox.com','us'],['HOOD','Robinhood','robinhood.com','us']
 ];
 const cryptoScanMap={BTCUSD:'BTCUSDT',ETHUSD:'ETHUSDT',SOLUSD:'SOLUSDT',XRPUSD:'XRPUSDT',DOGEUSD:'DOGEUSDT'};
 let scannerBusy=false,scannerLastRun=0,scannerHits=[],scannerFailures=0,scannerErrorSamples=[],activeStrategyFilter="all";
@@ -1956,9 +1979,18 @@ async function scanOne(item){
    const symbol=cryptoScanMap[id],res=await fetch('/api/binance/klines?symbol='+symbol+'&interval=5m&limit=1000',{cache:'no-store'});
    const body=await res.json();if(!res.ok)throw new Error(body.error||'Binance HTTP '+res.status);
    data=body.map(k=>({time:Math.floor(+k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5],closeTime:+k[6]}));
-  }else if(region==='us'&&alpacaKey()&&alpacaSecret()){
-   try{data=await fetchAlpacaScannerBars(id);provider='Alpaca IEX';}
-   catch(e){sourceErrors.push('Alpaca IEX: '+String(e.message||e));}
+  }else if(region==='us'){
+   try{
+    const payload=await fetchServerMarketData(id,'5m','equity');
+    data=payload.bars;provider='Alpaca '+payload.feed;sourceMeta=payload;
+    if(payload.stale)throw new Error('STALE_DATA · server feed stale');
+   }catch(serverError){
+    sourceErrors.push('Server data: '+String(serverError.message||serverError));
+    if(alpacaKey()&&alpacaSecret()){
+     try{data=await fetchAlpacaScannerBars(id);provider='Alpaca IEX · local fallback';}
+     catch(e){sourceErrors.push('Alpaca IEX: '+String(e.message||e));}
+    }
+   }
   }
   // Only closed 5-minute candles may enter validation, indicators or OOS scoring.
   const candleNowMs=Date.now();
