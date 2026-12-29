@@ -5070,7 +5070,37 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 function toggle(open){panel.classList.toggle('open',open);launcher.setAttribute('aria-expanded',String(open));if(open)setTimeout(()=>input.focus(),40)}
 launcher.addEventListener('click',()=>toggle(!panel.classList.contains('open')));close.addEventListener('click',()=>toggle(false));
 function add(text,role,cls){const node=document.createElement('div');node.className='mv-copilot-msg '+role+(cls?' '+cls:'');node.textContent=text;messagesEl.appendChild(node);messagesEl.scrollTop=messagesEl.scrollHeight;return node}
-function context(){try{const c=window.mvChartContext?.();if(!c)return 'Chart context unavailable.';const sym=c.selected?.[0]||c.selected?.symbol||'Unknown instrument';const label=c.selected?.[1]||c.selected?.name||'';const bars=Array.isArray(c.candles)?c.candles:[];const last=bars[bars.length-1];const first=bars[0];const recent=bars.slice(-12).map(b=>({time:b.time,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume}));const age=last&&Number.isFinite(Number(last.time))?Math.max(0,Math.round(Date.now()/1000-Number(last.time))):null;return JSON.stringify({instrument:sym,name:label,timeframe:c.range||'unknown',chartMode:c.chartFallbackMode?'fallback':'chart',candleCount:bars.length,lastCandleAgeSeconds:age,recentClosedCandles:recent,firstCandleTime:first?.time||null,notice:'Loaded chart candles may be delayed or include an incomplete final candle. Use timestamps and say when freshness cannot be verified; never invent missing market data.'})}catch(e){return 'Chart context could not be read.'}}
+function context(){
+ try{
+  const c=window.mvChartContext?.()||{},bars=Array.isArray(c.candles)?c.candles:[];
+  const sym=c.selected?.[0]||c.selected?.symbol||'Unknown instrument',label=c.selected?.[1]||c.selected?.name||'';
+  const last=bars[bars.length-1],first=bars[0],age=last&&Number.isFinite(Number(last.time))?Math.max(0,Math.round(Date.now()/1000-Number(last.time))):null;
+  const recent=bars.slice(-16).map(b=>({time:b.time,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume}));
+  let technical=null,regime=null,strategyLibrary=[],paperSummary=null,researchNotes=[],news=[];
+  try{if(typeof technicalAnalysis==='function')technical=technicalAnalysis();}catch(e){}
+  try{if(typeof getMarketRegime==='function')regime=getMarketRegime(bars);}catch(e){}
+  try{if(typeof MV_STRATEGIES!=='undefined'&&Array.isArray(MV_STRATEGIES))strategyLibrary=MV_STRATEGIES.map(s=>({id:s.id,name:s.name,category:s.cat,entry:s.entry,exit:s.exit,risk:s.risk,invalidation:s.invalid,implementationKind:s.kind}));}catch(e){}
+  try{
+   const paper=JSON.parse(localStorage.getItem('mv_auto_paper_account_v1')||'null');
+   if(paper&&Array.isArray(paper.trades)){
+    const closed=paper.trades.filter(t=>t&&t.status==='CLOSED'),open=paper.trades.filter(t=>t&&(t.status==='OPEN'||t.status==='PENDING'));
+    const rOf=t=>Number.isFinite(Number(t.rMultiple))?Number(t.rMultiple):null;
+    const valid=closed.map(t=>({trade:t,r:rOf(t)})).filter(x=>x.r!==null);
+    const wins=valid.filter(x=>x.r>0),losses=valid.filter(x=>x.r<=0),grossWin=wins.reduce((a,x)=>a+x.r,0),grossLoss=Math.abs(losses.reduce((a,x)=>a+x.r,0));
+    const by={};valid.forEach(x=>{const key=String(x.trade.strategy||'Unspecified');(by[key]||(by[key]=[])).push(x.r);});
+    paperSummary={demoOnly:true,autoEnabled:!!paper.auto,closedTrades:closed.length,openOrPending:open.length,trackedRTrades:valid.length,winRatePct:valid.length?Math.round(wins.length/valid.length*1000)/10:null,averageNetR:valid.length?Math.round(valid.reduce((a,x)=>a+x.r,0)/valid.length*100)/100:null,profitFactor:grossLoss?Math.round(grossWin/grossLoss*100)/100:null,byStrategy:Object.entries(by).map(([strategy,rs])=>({strategy,trades:rs.length,winRatePct:Math.round(rs.filter(x=>x>0).length/rs.length*1000)/10,averageR:Math.round(rs.reduce((a,b)=>a+b,0)/rs.length*100)/100})).sort((a,b)=>b.trades-a.trades).slice(0,12),openPositions:open.slice(-12).map(t=>({symbol:t.symbol,side:t.side,status:t.status,strategy:t.strategy,timeframe:t.horizon||t.timeframe||null,entry:t.entry,stop:t.stop,target:t.target,createdAt:t.createdAt})) ,recentClosed:closed.slice(-15).map(t=>({symbol:t.symbol,side:t.side,strategy:t.strategy,status:t.status,rMultiple:t.rMultiple,pnl:t.pnl,createdAt:t.createdAt}))};
+   }
+  }catch(e){}
+  try{const saved=JSON.parse(localStorage.getItem('mv_strategy_research_v1')||'[]');if(Array.isArray(saved))researchNotes=saved.slice(0,8).map(x=>({source:x.source,status:x.status,summary:x.summary,rules:x.research?.rules||[],risks:x.research?.risks||[],testPlan:x.research?.testPlan||[]}));}catch(e){}
+  try{news=(Array.isArray(window.marketViewIntelNews)?window.marketViewIntelNews:[]).slice(0,8).map(n=>({title:n.title,source:n.publisher||n.source||null,publishedAt:n.providerPublishTime||n.publishedAt||null}));}catch(e){}
+  let candidates=[];try{if(typeof mvPaperLastCandidates!=='undefined'&&Array.isArray(mvPaperLastCandidates))candidates=mvPaperLastCandidates.slice(0,10).map(x=>({symbol:x.symbol||x.id,side:x.side,score:x.score,strategy:x.strategy||x.strategyName,reason:x.reason||x.why}));}catch(e){}
+  return JSON.stringify({
+   appRole:'MarketView trading assistant context',instrument:sym,name:label,timeframe:c.range||'unknown',chartMode:c.chartFallbackMode?'fallback':'chart',candleCount:bars.length,lastCandleAgeSeconds:age,firstCandleTime:first?.time||null,recentCandles:recent,
+   technicalAnalysis:technical,marketRegime:regime,strategyLibrary,scannerCandidates:candidates,newsHeadlines:news,paperTradingHistory:paperSummary,savedStrategyResearch:researchNotes,
+   dataWarnings:['Chart data may be delayed or the final candle may be incomplete.','Strategy definitions are not proof of profitability. Only supplied validation and out-of-sample results count as evidence.','Paper trade history is local to this browser and may be incomplete or unavailable on another device.','Do not invent missing prices, news, fundamentals, sentiment, fills or test results.']
+  });
+ }catch(e){return JSON.stringify({error:'MarketView context could not be read.',detail:String(e?.message||e)});}
+}
 async function ask(text){if(busy||!text.trim())return;busy=true;send.disabled=true;add(text,'user');history.push({role:'user',content:text});const pending=add('Thinking through your question…','assistant');try{const response=await fetch('/api/marketview-ai',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({action:'chat',messages:history.slice(-12),marketContext:context()})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('Request failed ('+response.status+')'));const answer=String(data.answer||'No answer was returned.');pending.textContent=answer;history.push({role:'assistant',content:answer});if(history.length>12)history=history.slice(-12)}catch(error){pending.classList.add('error');pending.textContent=error.message||'Trading Copilot is unavailable.'}finally{busy=false;send.disabled=false;input.focus()}}
 form.addEventListener('submit',e=>{e.preventDefault();const value=input.value.trim();if(!value||busy)return;input.value='';ask(value)});panel.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>ask(b.dataset.prompt)));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.contains('open'))toggle(false)})})();
 </script>
