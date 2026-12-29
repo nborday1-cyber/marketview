@@ -16,7 +16,7 @@ test('schema migration preserves the existing explicit auto-trading choice', () 
 
 test('daily loss and loss-streak protections block entries without switching auto off', () => {
   assert.match(html, /s\.dailyStopDate=today;s\.autoPauseReason='Nya entries blockerade resten av dagen/);
-  assert.match(html, /if\(lossStreak>=riskCfg\.lossStreak\)\{const latestLoss=/);
+  assert.match(html, /if\(mode==='quality'&&lossStreak>=riskCfg\.lossStreak\)\{const latestLoss=/);
   assert.match(html, /Nya entries blockerade i en 4-timmars återhämtningsperiod/);
   assert.doesNotMatch(html, /s\.dailyStopDate=today;s\.auto=false/);
   assert.doesNotMatch(html, /if\(lossStreak>=riskCfg\.lossStreak\)\{s\.auto=false/);
