@@ -2130,7 +2130,7 @@ function mvDexAnalyse(x,store){
  if(c1>=8&&v1>=15000&&tx>=40&&ratio>=1.15&&liq>=25000)setups.push('Breakout-kandidat');
  if(c1>0&&c1<18&&c5<0&&c5>=-4&&ratio>=1.15&&liq>=50000)setups.push('Pullback-kandidat');
  if(age!==null&&age>=.15&&age<=24&&liq>=25000&&tx>=25&&c1>0)setups.push('Post-launch momentum');
- const mvTradePriority=blocked?0:(retest?4:setups.includes('Volume momentum')?3:setups.length?2:mvForward?1:0);return {...x,mvScore:Math.max(0,Math.min(100,Math.round(score))),mvFlags:flags,mvRetest:retest,mvSetups:setups,mvSamples:samples,mvRatio:ratio,mvAge:age,mvForward:liq>=25000&&tx>=25&&age!==null&&age>=.15&&age<=48&&!blocked,mvBoosted:boosted,mvTradePriority};
+ const mvForward=liq>=25000&&tx>=25&&age!==null&&age>=.15&&age<=48&&!blocked;const mvTradePriority=blocked?0:(retest?4:setups.includes('Volume momentum')?3:setups.length?2:mvForward?1:0);return {...x,mvScore:Math.max(0,Math.min(100,Math.round(score))),mvFlags:flags,mvRetest:retest,mvSetups:setups,mvSamples:samples,mvRatio:ratio,mvAge:age,mvForward,mvBoosted:boosted,mvTradePriority};
 }
 function mvDexRender(){
  const host=document.getElementById('mvDexCandidates');if(!host)return;const chain=document.getElementById('mvDexChain')?.value||'all',age=document.getElementById('mvDexAge')?.value||'48',sort=document.getElementById('mvDexSort')?.value||'score';
