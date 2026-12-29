@@ -68,7 +68,7 @@ function indicators(bars) {
   return { e9: ema(c, 9), e20: ema(c, 20), e21: ema(c, 21), e50: ema(c, 50), e200: ema(c, 200), rsi: rsi(c), rsi2: rsi(c, 2), atr: atr(bars), adx: adxProxy(bars) };
 }
 function signalAt(bars, x, i, id) {
-  const b = bars[i], p = bars[i - 1], {e9,e20,e21,e50,e200,rsi:r,atr:a,adx} = x;
+  const b = bars[i], p = bars[i - 1], {e9,e20,e21,e50,e200,rsi:r,rsi2,atr:a,adx} = x;
   if (!b || !p || !a[i] || !e200[i] || r[i] == null) return 0;
   const dir = e20[i] > e50[i] ? 1 : e20[i] < e50[i] ? -1 : 0;
   const prevHigh = Math.max(...bars.slice(i - 20, i).map(z => z.high));
@@ -84,13 +84,15 @@ function signalAt(bars, x, i, id) {
   const variance = bars.slice(i - 20, i).reduce((s,z) => s + (z.close - mean) ** 2, 0) / 20;
   const z = variance > 0 ? (b.close - mean) / Math.sqrt(variance) : 0;
   const bbStd = Math.sqrt(variance), lowerBand = mean - 2 * bbStd, upperBand = mean + 2 * bbStd;
-  const prevBandBars = bars.slice(i - 21, i - 1);\n  const prevMean = prevBandBars.reduce((sum, bar) => sum + bar.close, 0) / 20;
+  const prevBandBars = bars.slice(i - 21, i - 1);
+  const prevMean = prevBandBars.reduce((sum, bar) => sum + bar.close, 0) / 20;
   const prevVariance = prevBandBars.reduce((sum, bar) => sum + (bar.close - prevMean) ** 2, 0) / 20;
   const prevLower = prevMean - 2 * Math.sqrt(prevVariance), prevUpper = prevMean + 2 * Math.sqrt(prevVariance);
   const prevRsi = r[i - 1], prevRsi2 = rsi2[i - 1];
   const stochastic = (bars.slice(i - 13, i + 1).reduce((m, bar) => Math.max(m, bar.high), -Infinity) - bars.slice(i - 13, i + 1).reduce((m, bar) => Math.min(m, bar.low), Infinity)) > 0 ? 100 * (b.close - bars.slice(i - 13, i + 1).reduce((m, bar) => Math.min(m, bar.low), Infinity)) / (bars.slice(i - 13, i + 1).reduce((m, bar) => Math.max(m, bar.high), -Infinity) - bars.slice(i - 13, i + 1).reduce((m, bar) => Math.min(m, bar.low), Infinity)) : 50;
   const prevStochBars = bars.slice(i - 14, i);
-  const prevStochHigh = Math.max(...prevStochBars.map(bar => bar.high)), prevStochLow = Math.min(...prevStochBars.map(bar => bar.low));\n  const prevStochastic = prevStochHigh > prevStochLow ? 100 * (p.close - prevStochLow) / (prevStochHigh - prevStochLow) : 50;
+  const prevStochHigh = Math.max(...prevStochBars.map(bar => bar.high)), prevStochLow = Math.min(...prevStochBars.map(bar => bar.low));
+  const prevStochastic = prevStochHigh > prevStochLow ? 100 * (p.close - prevStochLow) / (prevStochHigh - prevStochLow) : 50;
   switch (id) {
     case 'trend': return dir === 1 && adx[i] >= 18 && b.close > e20[i] && r[i] > 50 && r[i] < 72 ? 1 : dir === -1 && adx[i] >= 18 && b.close < e20[i] && r[i] < 50 && r[i] > 28 ? -1 : 0;
     case 'breakout': return b.close > prevHigh && relVol >= 1.15 ? 1 : b.close < prevLow && relVol >= 1.15 ? -1 : 0;
@@ -110,7 +112,8 @@ function signalAt(bars, x, i, id) {
     case 'rsi2_meanrev': return e200[i] && b.close > e200[i] && rsi2[i] < 8 && rsi2[i - 1] >= 8 ? 1 : e200[i] && b.close < e200[i] && rsi2[i] > 92 && rsi2[i - 1] <= 92 ? -1 : 0;
     case 'rsi_pullback': return b.close > e200[i] && e50[i] > e200[i] && prevRsi < 40 && r[i] >= 40 ? 1 : b.close < e200[i] && e50[i] < e200[i] && prevRsi > 60 && r[i] <= 60 ? -1 : 0;
     case 'bb_reentry': return adx[i] < 25 && b.close > e200[i] && p.close < prevLower && b.close > lowerBand ? 1 : adx[i] < 25 && b.close < e200[i] && p.close > prevUpper && b.close < upperBand ? -1 : 0;
-    case 'stoch_pullback': return b.close > e200[i] && e50[i] > e200[i] && prevStochastic < 20 && stochastic >= 20 ? 1 : b.close < e200[i] && e50[i] < e200[i] && prevStochastic > 80 && stochastic <= 80 ? -1 : 0;\n    case 'trend_ensemble': {
+    case 'stoch_pullback': return b.close > e200[i] && e50[i] > e200[i] && prevStochastic < 20 && stochastic >= 20 ? 1 : b.close < e200[i] && e50[i] < e200[i] && prevStochastic > 80 && stochastic <= 80 ? -1 : 0;
+    case 'trend_ensemble': {
       const emaSignal = signalAt(bars, x, i, 'ema_trend');
       const momentumSignal = signalAt(bars, x, i, 'ts_mom_30d');
       return emaSignal !== 0 && emaSignal === momentumSignal ? emaSignal : 0;
