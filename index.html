@@ -3566,7 +3566,7 @@ async function mvPaperConsiderUnlocked(candidates){
   return sum+Number(t.riskAmount||0)*((t.side==='LONG'?1:-1)*(Number(bar.close)-Number(t.entry))/risk-.05);
  },0);
  const equity=Number(s.balance||0)+unrealized;
- if(s.dailyStartDate!==today){s.dailyStartDate=today;s.dailyStartEquity=equity;s.dailyStopDate='';}
+ if(s.dailyStartDate!==today){s.dailyStartDate=today;s.dailyStartEquity=equity;s.dailyStopDate='';if(s.auto&&String(s.autoPauseReason||'').startsWith('Nya entries blockerade resten av dagen'))s.autoPauseReason='';}
  const dayStart=Math.max(1,Number(s.dailyStartEquity)||Number(s.startingBalance)||MV_PAPER_START);
  const riskCfg=mvAutoRiskConfig();
  if(equity-dayStart<=-(dayStart*riskCfg.dailyLossPct/100)){
@@ -3580,6 +3580,7 @@ async function mvPaperConsiderUnlocked(candidates){
  const closedForStreak=s.trades.filter(t=>t.status==='CLOSED').slice().sort((a,b)=>new Date(b.closedAt||b.closedAtMs||b.createdAt||0).getTime()-new Date(a.closedAt||a.closedAtMs||a.createdAt||0).getTime());
  let lossStreak=0;for(const trade of closedForStreak){const pnl=Number(trade.pnl??trade.rMultiple??0);if(pnl<0)lossStreak++;else break;}
  if(lossStreak>=riskCfg.lossStreak){const latestLoss=closedForStreak[0]?.id||closedForStreak[0]?.closedAt||'loss-streak';if(s.lossStreakBlockFor!==latestLoss){s.lossStreakBlockFor=latestLoss;s.lossStreakCooldownUntil=Date.now()+4*3600000;}if(Date.now()<Number(s.lossStreakCooldownUntil||0)){s.autoPauseReason='Nya entries blockerade i en 4-timmars återhämtningsperiod efter '+lossStreak+' förlusttrades i rad. Autotrading förblir aktiverad och återupptar sedan bevakningen.';mvPaperWrite(s);mvPaperRender();return;}}
+ if(s.auto&&String(s.autoPauseReason||'').startsWith('Nya entries blockerade i en 4-timmars'))s.autoPauseReason='';
  const todayTrades=s.trades.filter(t=>mvPaperLocalDate(t.createdAt)===today&&t.status!=='CANCELLED');
  if(todayTrades.length>=riskCfg.maxTradesPerDay||open.length>=riskCfg.maxOpen)return;
  let openRisk=open.reduce((n,t)=>n+Math.max(0,Number(t.riskAmount)||0),0);
