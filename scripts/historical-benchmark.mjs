@@ -367,6 +367,7 @@ export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric,
 async function main() {
   console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
   const assetResults = [], researchMemory = [], walkForwardTrades = [];
+  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','ts_mom_30d_adx30'];
   for (const symbol of SYMBOLS) {
     try {
       const bars = await fetchHistory(symbol);
@@ -374,10 +375,12 @@ async function main() {
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
       const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','liquidity_sweep_reversal','failed_breakout_reversal','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','ctrend_factor','anchor_low_reversal'];
       const wfWindows = walkForwardWindows(bars.length);
-      for (let fold=0;fold<wfWindows.length;fold++) {
-        const window=wfWindows[fold];
-        const wfTrades=simulate(bars,'range_expansion_20x',window.from,window.to,symbol);
-        walkForwardTrades.push(...wfTrades.map(t=>({...t,walkForwardFold:fold+1})));
+      for (const wfStrategy of wfStrategies) {
+        for (let fold=0;fold<wfWindows.length;fold++) {
+          const window=wfWindows[fold];
+          const wfTrades=simulate(bars,wfStrategy,window.from,window.to,symbol);
+          walkForwardTrades.push(...wfTrades.map(t=>({...t,walkForwardStrategy:wfStrategy,walkForwardFold:fold+1})));
+        }
       }
       for (const id of ids) {
         const all = simulate(bars, id, 220, bars.length - 2, symbol);
@@ -439,14 +442,17 @@ async function main() {
     });
   }
   const walkForwardWindowsUsed = walkForwardWindows(Math.min(...assetResults.map(x=>x.candles)));
-  const walkForwardResults = walkForwardWindowsUsed.map((window,fold)=> {
-    const trades=walkForwardTrades.filter(t=>t.walkForwardFold===fold+1);
-    return {
-      strategy:'range_expansion_20x',fold:fold+1,fromIndex:window.from,toIndex:window.to,
-      diversified:portfolioMetric(trades,START_EQUITY,0.001,9,0.9),
-      conservative:portfolioMetric(trades,START_EQUITY,0.0025,4,1)
-    };
-  });
+  const walkForwardCandidates = wfStrategies.map(strategy=>({
+    strategy,fixedParameters:true,
+    folds:walkForwardWindowsUsed.map((window,fold)=> {
+      const trades=walkForwardTrades.filter(t=>t.walkForwardStrategy===strategy&&t.walkForwardFold===fold+1);
+      return {
+        fold:fold+1,fromIndex:window.from,toIndex:window.to,
+        diversified:portfolioMetric(trades,START_EQUITY,0.001,9,0.9),
+        conservative:portfolioMetric(trades,START_EQUITY,0.0025,4,1)
+      };
+    })
+  }));
   const aggregateTrades = researchMemory.length;
   const output = {
     generatedAt: new Date().toISOString(), symbolsRequested: SYMBOLS, interval: INTERVAL, yearsRequested: YEARS,
@@ -458,7 +464,7 @@ async function main() {
     results: assetResults,
     portfolioModel: { startingEquityUsd: START_EQUITY, variants: [{name:'conservative',riskPerPositionPct:0.25,maxConcurrentPositions:4,maxGrossExposure:'1x'},{name:'diversified',riskPerPositionPct:0.10,maxConcurrentPositions:9,maxGrossExposure:'0.9x'}], note: 'One shared account per strategy and per chronological split. Trade P&L is rescaled from each isolated asset backtest by its net R multiple. Conservative model: at most four concurrent positions; diversified model: at most nine concurrent positions at 0.10% risk each. Both enforce a gross notional cap no greater than 1x. Drawdown is realized-only, not intratrade mark-to-market.' },
     portfolioResults, diversifiedPortfolioResults, yearlyPortfolioResults, strategyAssessment,
-    walkForwardCandidate: { strategy:'range_expansion_20x', fixedParameters:true, folds:walkForwardResults, note:'Four sequential out-of-sample windows after an initial 60% warmup. These historical windows are diagnostic, not a future live paper period.' },
+    walkForwardCandidates: { candidates:walkForwardCandidates, note:'Four sequential out-of-sample windows after an initial 60% warmup, with parameters fixed. These historical windows are diagnostic, not a future live paper period.' },
     researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,50000),
     testSetStatus: 'exploratory_not_pristine_due_to_repeated_strategy_search; future forward data required for independent confirmation',
     liveApproval: { approved: false, reason: 'Historical OHLCV backtests alone cannot approve live execution. Forward paper trading, mark-to-market risk, funding/borrow, executable spread and slippage, venue reconciliation, kill-switch and operational validation are mandatory.' },
