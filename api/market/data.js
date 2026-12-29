@@ -20,7 +20,31 @@ function validBars(rows) {
     .sort((a,b) => a.time-b.time);
 }
 export default async function handler(req,res) {
-  if (req.method !== "GET") { res.setHeader("Allow","GET"); return res.status(405).json({error:"Method not allowed"}); }
+  if(req.method==="POST"){
+    const body=typeof req.body==="string"?(()=>{try{return JSON.parse(req.body)}catch{return {}}})():(req.body||{});
+    if(body.action!=="ai-review"){res.setHeader("Allow","GET, POST");return res.status(405).json({error:"Method not allowed"});}
+    const key=process.env.AI_GATEWAY_API_KEY,model=process.env.MARKETVIEW_AI_MODEL;
+    if(!key||!model)return res.status(503).json({error:"AI Gateway kräver AI_GATEWAY_API_KEY och MARKETVIEW_AI_MODEL i Vercel."});
+    const symbol=String(body.symbol||"").slice(0,20),timeframe=String(body.timeframe||"").slice(0,8),bars=Array.isArray(body.bars)?body.bars.slice(-120):[];
+    if(!/^[A-Z0-9.^:_-]{1,20}$/.test(symbol)||!["1m","5m","15m","1h","4h","1d","1w","1mo"].includes(timeframe)||bars.length<30)return res.status(400).json({error:"Ogiltigt instrument, tidsram eller för få candles."});
+    const clean=bars.map(b=>({time:Number(b.time),open:Number(b.open),high:Number(b.high),low:Number(b.low),close:Number(b.close),volume:Number(b.volume)||0})).filter(b=>Number.isFinite(b.time)&&[b.open,b.high,b.low,b.close].every(n=>Number.isFinite(n)&&n>0));
+    if(clean.length<30)return res.status(400).json({error:"För få giltiga candles."});
+    const latest=clean.at(-1),ageSeconds=Math.max(0,Math.floor(Date.now()/1000)-latest.time);
+    if(ageSeconds>(timeframe==="1m"?180:timeframe==="5m"?600:timeframe==="15m"?1800:86400))return res.status(409).json({error:"Prisdata är för gammal. AI-analysen spärras."});
+    try{
+      const response=await fetch("https://ai-gateway.vercel.sh/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model,temperature:0.15,max_tokens:900,messages:[
+        {role:"system",content:"Du är MarketViews försiktiga marknadsanalytiker. Analysera endast inskickad OHLCV-data och sammanfattad historisk lärdata. Hitta inte på nyheter, fundamenta, orderbok, priser eller sannolikheter. Ge ingen orderinstruktion och påstå ingen vinstsannolikhet. Beskriv trend, momentum, volatilitet, nivåer som kan härledas ur candles, invalidation, saknad evidens och om WAIT är rätt beslut. Förklara att detta är en modellkommentar, inte en validerad strategi."},
+        {role:"user",content:"Svara på svenska med rubrikerna Lägesbild, Stöd och motstånd, Risker/invalidering, Vad saknas och Slutsats. Data: "+JSON.stringify({symbol,timeframe,candles:clean,ageSeconds,source:String(body.source||"okänd").slice(0,80),learning:body.learning||null})}
+      ]}),signal:AbortSignal.timeout(20000)});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)return res.status(502).json({error:data.error?.message||"AI Gateway kunde inte slutföra analysen."});
+      const review=String(data.choices?.[0]?.message?.content||"").slice(0,8000);
+      if(!review)return res.status(502).json({error:"AI Gateway returnerade ingen analys."});
+      res.setHeader("Cache-Control","no-store, max-age=0");
+      return res.status(200).json({model,review,generatedAt:new Date().toISOString(),dataAgeSeconds:ageSeconds});
+    }catch(error){return res.status(502).json({error:"AI-analys otillgänglig: "+String(error?.message||error).slice(0,180)});}
+  }
+  if (req.method !== "GET") { res.setHeader("Allow","GET, POST"); return res.status(405).json({error:"Method not allowed"}); }
   const symbol = String(req.query?.symbol || "").trim().toUpperCase();
   const timeframe = String(req.query?.timeframe || "5m");
   const assetType = String(req.query?.assetType || "equity");
