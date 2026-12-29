@@ -3746,7 +3746,7 @@ function buildWorkspaceTabs(){
  panes.meme.append(dexPanel);
 
  const dexChartModal=document.createElement('div');dexChartModal.id='mvDexChartModal';dexChartModal.style.cssText='display:none;position:fixed;inset:0;z-index:10050;background:rgba(3,8,14,.86);backdrop-filter:blur(8px);padding:clamp(8px,3vw,28px);overflow:auto';
- dexChartModal.innerHTML=`<section style="max-width:1100px;margin:2vh auto;background:#0d1621;border:1px solid #2d4056;border-radius:16px;box-shadow:0 24px 80px #0009;overflow:hidden"><header style="display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid #263648"><div style="min-width:0;flex:1"><div id="mvDexChartName" style="font-size:17px;font-weight:850">Coin chart</div><div id="mvDexChartMeta" style="font-size:10px;color:#8da2b9;margin-top:3px"></div></div><select id="mvDexChartInterval" style="padding:8px;background:#172536;color:#dce7f3;border:1px solid #34495f;border-radius:8px"><option value="1h">1 timme</option><option value="6h">6 timmar</option><option value="24h">24 timmar</option></select><button id="mvDexChartClose" type="button" style="padding:8px 12px">Stäng ✕</button></header><div style="padding:12px 14px 0"><div id="mvDexChartStatus" style="font-size:11px;color:#9eb0c4;padding:5px 2px 10px">Hämtar historiska candles…</div><div id="mvDexChartHost" style="height:390px;min-height:300px;width:100%;background:#101923;border-radius:10px;overflow:hidden"></div><div id="mvDexChartSummary" style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 0;color:#9db0c5;font-size:10px"></div></div><footer style="padding:0 14px 14px;color:#7f93aa;font-size:10px;line-height:1.5">Candles hämtas från DexPaprika för den valda likviditetspoolen. Datatillgång och historiklängd beror på leverantörens fria API-gränser. Diagrammet är analysverktyg, inte en köp- eller säljsignal.</footer></section>`;
+ dexChartModal.innerHTML=`<section style="max-width:1100px;margin:2vh auto;background:#0d1621;border:1px solid #2d4056;border-radius:16px;box-shadow:0 24px 80px #0009;overflow:hidden"><header style="display:flex;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid #263648"><div style="min-width:0;flex:1"><div id="mvDexChartName" style="font-size:17px;font-weight:850">Coin chart</div><div id="mvDexChartMeta" style="font-size:10px;color:#8da2b9;margin-top:3px"></div></div><select id="mvDexChartInterval" style="padding:8px;background:#172536;color:#dce7f3;border:1px solid #34495f;border-radius:8px"><option value="1m">1 minut</option><option value="5m">5 minuter</option><option value="10m">10 minuter</option><option value="15m">15 minuter</option><option value="1h">1 timme</option><option value="6h">6 timmar</option><option value="24h">24 timmar</option></select><button id="mvDexChartClose" type="button" style="padding:8px 12px">Stäng ✕</button></header><div style="padding:12px 14px 0"><div id="mvDexChartStatus" style="font-size:11px;color:#9eb0c4;padding:5px 2px 10px">Hämtar historiska candles…</div><div id="mvDexChartHost" style="height:390px;min-height:300px;width:100%;background:#101923;border-radius:10px;overflow:hidden"></div><div id="mvDexChartSummary" style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 0;color:#9db0c5;font-size:10px"></div></div><footer style="padding:0 14px 14px;color:#7f93aa;font-size:10px;line-height:1.5">Historiska candles hämtas från DexPaprika. Livepriset hämtas separat från DexScreener var 10:e sekund när diagrammet är öppet. Om historiska kortintervall saknas byggs endast nya, samplade candles medan diagrammet är öppet; de är inte fullständig historik från varje enskild handel. Diagrammet är analysverktyg, inte en köp- eller säljsignal.</footer></section>`;
  document.body.append(dexChartModal);
 
 
@@ -3818,7 +3818,7 @@ document.getElementById('mvIndScanResults')?.addEventListener('click',e=>{const 
 document.getElementById('ideasSort')?.addEventListener('change',renderDynamicIdeas);
 document.getElementById('refreshStockScanner')?.addEventListener('click',runStockScanner);
 
-let mvDexChart=null,mvDexChartSeries=null,mvDexChartCoin=null;
+let mvDexChart=null,mvDexChartSeries=null,mvDexChartCoin=null,mvDexLiveTimer=null,mvDexLiveBucket=0,mvDexLiveCandle=null,mvDexChartRequest=0,mvDexLiveSamples=[];
 async function mvDexOpenChart(index){
  const coin=mvDexItems[Number(index)];if(!coin||!coin.pairAddress)return;
  mvDexChartCoin=coin;const modal=document.getElementById('mvDexChartModal');modal.style.display='block';document.body.style.overflow='hidden';
@@ -3827,32 +3827,100 @@ async function mvDexOpenChart(index){
  document.getElementById('mvDexChartSummary').innerHTML='';
  await mvDexLoadChart();
 }
+function mvDexStopLive(){
+ if(mvDexLiveTimer){clearInterval(mvDexLiveTimer);mvDexLiveTimer=null;}
+}
 function mvDexCloseChart(){
+ mvDexChartRequest++;mvDexStopLive();
  const modal=document.getElementById('mvDexChartModal');if(modal)modal.style.display='none';document.body.style.overflow='';
  if(mvDexChart){mvDexChart.remove();mvDexChart=null;mvDexChartSeries=null;}
+ mvDexLiveCandle=null;mvDexLiveSamples=[];
+}
+function mvDexIntervalSeconds(value){
+ return ({'1m':60,'5m':300,'10m':600,'15m':900,'1h':3600,'6h':21600,'24h':86400})[value]||3600;
+}
+function mvDexUpdateLiveCandle(price){
+ if(!mvDexChartSeries||!Number.isFinite(price)||price<=0)return;
+ const interval=document.getElementById('mvDexChartInterval')?.value||'1m',seconds=mvDexIntervalSeconds(interval),now=Math.floor(Date.now()/1000),bucket=Math.floor(now/seconds)*seconds;
+ if(!mvDexLiveCandle||mvDexLiveBucket!==bucket){
+  mvDexLiveBucket=bucket;
+  mvDexLiveCandle={time:bucket,open:price,high:price,low:price,close:price};
+ }else{
+  mvDexLiveCandle.high=Math.max(mvDexLiveCandle.high,price);
+  mvDexLiveCandle.low=Math.min(mvDexLiveCandle.low,price);
+  mvDexLiveCandle.close=price;
+ }
+ try{mvDexChartSeries.update({...mvDexLiveCandle});}catch(e){}
+ mvDexLiveSamples.push({t:now,p:price});mvDexLiveSamples=mvDexLiveSamples.filter(x=>now-x.t<3600).slice(-360);
+ const liveLabel=document.getElementById('mvDexChartLivePrice');
+ if(liveLabel)liveLabel.textContent='LIVE · '+mvDexPrice(price)+' · uppdaterad '+new Date().toLocaleTimeString('sv-SE');
+}
+async function mvDexPollLive(requestId){
+ const coin=mvDexChartCoin;if(!coin||requestId!==mvDexChartRequest)return;
+ try{
+  const url='/api/dexscreener/pair?chain='+encodeURIComponent(coin.chainId)+'&pair='+encodeURIComponent(coin.pairAddress);
+  const response=await fetch(url,{cache:'no-store'}),data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'Live-data HTTP '+response.status);
+  if(requestId!==mvDexChartRequest||!mvDexChartCoin)return;
+  const pair=data.pair||{},price=Number(pair.priceUsd);
+  if(Number.isFinite(price)&&price>0){
+   mvDexUpdateLiveCandle(price);
+   const change=Number(pair.priceChange?.m5),volume=Number(pair.volume?.m5),tx=pair.txns?.m5||{};
+   const meta=document.getElementById('mvDexChartMeta');
+   if(meta)meta.textContent=coin.chainId+' · '+coin.dexId+' · Pris '+mvDexPrice(price)+' · 5m '+(Number.isFinite(change)?(change>=0?'+':'')+change.toFixed(2)+'%':'—')+' · volym '+mvDexMoney(volume)+' · köp/sälj '+(Number(tx.buys)||0)+'/'+(Number(tx.sells)||0);
+  }
+ }catch(error){
+  const liveLabel=document.getElementById('mvDexChartLivePrice');
+  if(liveLabel)liveLabel.textContent='Liveuppdatering tillfälligt otillgänglig · historisk data visas';
+ }
 }
 async function mvDexLoadChart(){
  const coin=mvDexChartCoin;if(!coin)return;
- const host=document.getElementById('mvDexChartHost'),status=document.getElementById('mvDexChartStatus'),interval=document.getElementById('mvDexChartInterval')?.value||'1h';
+ const requestId=++mvDexChartRequest;mvDexStopLive();mvDexLiveCandle=null;mvDexLiveSamples=[];
+ const host=document.getElementById('mvDexChartHost'),status=document.getElementById('mvDexChartStatus'),interval=document.getElementById('mvDexChartInterval')?.value||'1m';
  if(!window.LightweightCharts){status.textContent='Diagrammotorn kunde inte laddas. Ladda om sidan och försök igen.';return;}
  status.textContent='Hämtar '+interval+' candles…';host.innerHTML='';
  if(mvDexChart){mvDexChart.remove();mvDexChart=null;mvDexChartSeries=null;}
  try{
-  const url='/api/dexpaprika/ohlcv?network='+encodeURIComponent(coin.chainId)+'&pool='+encodeURIComponent(coin.pairAddress)+'&interval='+encodeURIComponent(interval)+'&start=-24h&limit=240';
+  const url='/api/dexpaprika/ohlcv?network='+encodeURIComponent(coin.chainId)+'&pool='+encodeURIComponent(coin.pairAddress)+'&interval='+encodeURIComponent(interval)+'&start=-24h&limit=500';
   const response=await fetch(url,{cache:'no-store'}),data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data.error||'Chart API HTTP '+response.status);
-  const candles=Array.isArray(data.candles)?data.candles:[];
-  if(!candles.length)throw new Error('Datakällan returnerade inga candles för detta par och intervall.');
-  mvDexChart=LightweightCharts.createChart(host,{autoSize:true,layout:{background:{type:'solid',color:'#101923'},textColor:'#aab8c8',fontFamily:'Inter,system-ui,sans-serif'},grid:{vertLines:{color:'#1d2a39'},horzLines:{color:'#1d2a39'}},rightPriceScale:{borderColor:'#2b394a'},timeScale:{borderColor:'#2b394a',timeVisible:true,secondsVisible:false},crosshair:{mode:1}});
+  if(requestId!==mvDexChartRequest)return;
+  let candles=Array.isArray(data.candles)?data.candles:[];
+  let historicalError=!response.ok?data.error||('Chart API HTTP '+response.status):'';
+  mvDexChart=LightweightCharts.createChart(host,{autoSize:true,layout:{background:{type:'solid',color:'#101923'},textColor:'#aab8c8',fontFamily:'Inter,system-ui,sans-serif'},grid:{vertLines:{color:'#1d2a39'},horzLines:{color:'#1d2a39'}},rightPriceScale:{borderColor:'#2b394a'},timeScale:{borderColor:'#2b394a',timeVisible:true,secondsVisible:interval==='1m'},crosshair:{mode:1}});
   mvDexChartSeries=mvDexChart.addCandlestickSeries({upColor:'#25c99a',downColor:'#f06f82',borderUpColor:'#25c99a',borderDownColor:'#f06f82',wickUpColor:'#25c99a',wickDownColor:'#f06f82'});
-  mvDexChartSeries.setData(candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close})));
-  const volume=mvDexChart.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'volume',scaleMargins:{top:.82,bottom:0},lastValueVisible:false,priceLineVisible:false});
-  volume.setData(candles.map(c=>({time:c.time,value:c.volume||0,color:c.close>=c.open?'rgba(37,201,154,.35)':'rgba(240,111,130,.35)'})));
+  if(candles.length){
+   mvDexChartSeries.setData(candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close})));
+  }
+  const liveBar=document.createElement('div');liveBar.id='mvDexChartLivePrice';liveBar.style.cssText='font-size:11px;color:#62e3b4;padding:0 2px 8px;font-weight:700';liveBar.textContent='Ansluter till livepris…';
+  status.insertAdjacentElement('afterend',liveBar);
+  if(!candles.length){
+   const initial=Number(coin.priceUsd);
+   if(initial>0){
+    const sec=mvDexIntervalSeconds(interval),now=Math.floor(Date.now()/1000),bucket=Math.floor(now/sec)*sec;
+    mvDexLiveBucket=bucket;mvDexLiveCandle={time:bucket,open:initial,high:initial,low:initial,close:initial};
+    mvDexChartSeries.setData([mvDexLiveCandle]);
+   }
+   status.textContent='Ingen historisk '+interval+'-data från leverantören. Visar i stället nya live-samplade candles från nu; historik byggs medan diagrammet är öppet.';
+  }else{
+   status.textContent=candles.length+' historiska candles · '+new Date(candles[0].time*1000).toLocaleString('sv-SE')+' – '+new Date(candles[candles.length-1].time*1000).toLocaleString('sv-SE')+(historicalError?' · historikkälla: '+historicalError:'');
+   const last=candles[candles.length-1];mvDexLiveBucket=Math.floor(last.time/mvDexIntervalSeconds(interval))*mvDexIntervalSeconds(interval);
+   if(Math.floor(Date.now()/1000/mvDexIntervalSeconds(interval))===Math.floor(last.time/mvDexIntervalSeconds(interval))){
+    mvDexLiveCandle={time:mvDexLiveBucket,open:last.open,high:last.high,low:last.low,close:last.close};
+   }
+  }
   mvDexChart.timeScale().fitContent();
-  const first=candles[0],last=candles[candles.length-1],move=first.close?((last.close/first.close)-1)*100:0;
-  status.textContent=candles.length+' candles · '+new Date(first.time*1000).toLocaleString('sv-SE')+' – '+new Date(last.time*1000).toLocaleString('sv-SE');
-  document.getElementById('mvDexChartSummary').innerHTML='<span>Senaste: <b>'+mvDexPrice(last.close)+'</b></span><span>Förändring i visat intervall: <b style="color:'+(move>=0?'#62e3b4':'#ff91a2')+'">'+(move>=0?'+':'')+move.toFixed(2)+'%</b></span><span>Högsta: <b>'+mvDexPrice(Math.max(...candles.map(c=>c.high)))+'</b></span><span>Lägsta: <b>'+mvDexPrice(Math.min(...candles.map(c=>c.low)))+'</b></span>';
- }catch(error){status.textContent=String(error.message||error);host.innerHTML='<div style="padding:28px;color:#a8b8c9;text-align:center">Historiskt diagram kunde inte laddas för detta par. Prova ett annat intervall eller öppna DexScreener.</div>';}
+  if(candles.length){
+   const first=candles[0],last=candles[candles.length-1],move=first.close?((last.close/first.close)-1)*100:0;
+   document.getElementById('mvDexChartSummary').innerHTML='<span>Senaste candle: <b>'+mvDexPrice(last.close)+'</b></span><span>Förändring i historiken: <b style="color:'+(move>=0?'#62e3b4':'#ff91a2')+'">'+(move>=0?'+':'')+move.toFixed(2)+'%</b></span><span>Högsta: <b>'+mvDexPrice(Math.max(...candles.map(c=>c.high)))+'</b></span><span>Lägsta: <b>'+mvDexPrice(Math.min(...candles.map(c=>c.low)))+'</b></span>';
+  }
+  await mvDexPollLive(requestId);
+  if(requestId===mvDexChartRequest)mvDexLiveTimer=setInterval(()=>{if(!document.hidden)mvDexPollLive(requestId);},10000);
+ }catch(error){
+  if(requestId!==mvDexChartRequest)return;
+  status.textContent=String(error.message||error);
+  host.innerHTML='<div style="padding:28px;color:#a8b8c9;text-align:center">Diagrammet kunde inte laddas. Kontrollera nätverket eller öppna DexScreener.</div>';
+ }
 }
 
 document.getElementById('mvDexRefresh')?.addEventListener('click',mvDexRunDiscovery);
