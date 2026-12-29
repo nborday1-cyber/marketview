@@ -7,7 +7,7 @@ on:
       - 'tests/historical-benchmark.test.js'
       - '.github/workflows/historical-benchmark.yml'
   push:
-    branches: [marketview-13-historical-learning, marketview-14-alternative-strategies]
+    branches: [marketview-13-historical-learning, marketview-14-alternative-strategies, marketview-14-alternative-strategies-rerun]
     paths:
       - 'scripts/historical-benchmark.mjs'
       - 'tests/historical-benchmark.test.js'
