@@ -165,12 +165,12 @@ async function main(){
   const start=new Date(end.getTime()-YEARS*365.25*86400000),loaded=new Map();
   for(const symbol of SYMBOLS){try{loaded.set(symbol,await loadSymbol(symbol,start,end));console.log('loaded',symbol,loaded.get(symbol).spot.length,'bars',loaded.get(symbol).fundingRows.length,'funding payments');}catch(e){console.warn('skip',symbol,e.message);}}
   const variants=[
-    {id:'carry_5bp_90d',entry:0.00005,exit:0.00001,hold:90*3},
-    {id:'carry_8bp_90d',entry:0.00008,exit:0.00001,hold:90*3},
-    {id:'carry_10bp_60d',entry:0.00010,exit:0.00002,hold:60*3},
-    {id:'carry_15bp_60d',entry:0.00015,exit:0.00003,hold:60*3},
-    {id:'carry_20bp',entry:0.0002,exit:0.00005,hold:30*3},
-    {id:'carry_30bp',entry:0.0003,exit:0.00005,hold:30*3}
+    {id:'carry_0p5bp_90d',entry:0.00005,exit:0.00001,hold:90*3},
+    {id:'carry_0p8bp_90d',entry:0.00008,exit:0.00001,hold:90*3},
+    {id:'carry_1bp_60d',entry:0.00010,exit:0.00002,hold:60*3},
+    {id:'carry_1p5bp_60d',entry:0.00015,exit:0.00003,hold:60*3},
+    {id:'carry_2bp',entry:0.0002,exit:0.00005,hold:30*3},
+    {id:'carry_3bp',entry:0.0003,exit:0.00005,hold:30*3}
   ];
   const assetResults=[],allTrades=[];
   for(const [symbol,data] of loaded){
