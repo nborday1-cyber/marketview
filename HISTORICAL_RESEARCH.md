@@ -1,6 +1,6 @@
 # MarketView 13 historical research harness
 
-This branch adds a reproducible five-year, multi-asset four-hour benchmark (BTC, ETH, BNB, SOL, XRP, ADA, DOGE, LINK and LTC by default). It paginates Binance public klines for up to nine crypto pairs, runs eight independent rule-based strategy families per asset, including Donchian channel breakout, EMA trend, and time-series momentum with trailing exits, uses next-candle-open entries, ATR stops/targets, conservative stop-first handling when both levels are touched in one OHLC candle, 1x exposure, 1% risk budget and explicit fee/slippage assumptions.
+This branch adds a reproducible five-year, multi-asset four-hour benchmark (BTC, ETH, BNB, SOL, XRP, ADA, DOGE, LINK and LTC by default). It paginates Binance public klines for up to nine crypto pairs, runs ten independent rule-based strategy families per asset, including Donchian channel breakout, EMA trend, and 10-, 30- and 90-day time-series momentum variants with trailing exits, uses next-candle-open entries, ATR stops/targets, conservative stop-first handling when both levels are touched in one OHLC candle, 1x exposure, 1% risk budget and explicit fee/slippage assumptions.
 
 ## Run
 `npm test`
