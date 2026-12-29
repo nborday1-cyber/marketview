@@ -1,0 +1,32 @@
+name: MarketView five-year historical benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [marketview-13-historical-learning]
+    paths:
+      - 'scripts/historical-benchmark.mjs'
+      - 'tests/historical-benchmark.test.js'
+      - '.github/workflows/historical-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Download five years of hourly candles and run 2,000-trade gate
+        run: node scripts/historical-benchmark.mjs
+        env:
+          MV_YEARS: '5'
+          MV_MIN_TRADES: '2000'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-five-year-benchmark
+          path: artifacts/historical-benchmark.json
+          if-no-files-found: warn
