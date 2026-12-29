@@ -99,3 +99,8 @@ A five-year daily panel of nine current Binance spot symbols produced 1,826 alig
 At base costs (0.24% round-trip on the gross book), 30-day reversal had test PF 1.681 and +$1,899.69, but training and validation PF were only 0.705 and 0.710. Seven-day reversal also had a positive final test but negative training/validation and 10.19% mark-to-market drawdown. Momentum variants lost money out of sample. Under higher costs (0.40% round-trip), 30-day reversal still had a positive test (+$1,059.16, PF 1.343) but training/validation PF were 0.630/0.596; 7-day reversal's test PF was 1.228 but it also failed earlier periods. These are regime-specific final-test reversals, not robust edges. The model also omits short borrow/funding costs and uses a current-universe panel with survivorship bias.
 
 The intermediate ADX27 30-day momentum variant had high-cost diversified training/validation/test PF 0.963/1.080/1.135, +$339.06 test net and 3.31% realized drawdown. It fails the training and validation gates, and its first high-cost walk-forward fold is negative. ADX26/28 are being added to the final narrow walk-forward comparison; no live approval is granted.
+
+
+## ADX26/28 interpolation result
+
+The final narrow interpolation tested ADX26 and ADX28 in the same fixed-parameter four-fold walk-forward process. ADX26 passed all four base-cost folds (PF 1.057, 1.260, 1.118, 1.361), but under higher costs fold 1 lost $17.20 (PF 0.988) and fold 3 PF fell to 1.026. ADX28 also had a negative first high-cost fold (PF 0.965) and third-fold PF 1.016. Both variants additionally failed the aggregate high-cost training and validation gates (ADX26 PF 0.965/1.084; ADX28 0.967/1.075). The ADX threshold sweep is therefore not a live-approved edge.
