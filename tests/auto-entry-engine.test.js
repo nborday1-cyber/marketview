@@ -177,6 +177,7 @@ test('manual scan diagnostics aggregate candidates, approvals, rejection reasons
   assert.match(html, /aggregateRejected\[key\]=\(Number\(previousRejected\[key\]\)\|\|0\)\+\(Number\(rejected\[key\]\)\|\|0\)/);
   assert.match(html, /opened:scanCycle\?scanCycle\.openedCount:newTodayCount/);
   assert.match(html, /cycle\.openedCount\+' öppnade totalt/);
+  assert.match(html, /' kandidater totalt · '\+\(d\.qualified\|\|0\)\+' kvalificerade totalt/);
 });
 
 test('each horizon risk and position cap can be configured from the UI', () => {
