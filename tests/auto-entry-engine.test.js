@@ -94,3 +94,9 @@ test('expired daily and loss-streak lockouts clear their stale status while auto
   assert.ok(html.includes("if(s.auto&&String(s.autoPauseReason||'').startsWith('Nya entries blockerade resten av dagen'))s.autoPauseReason=''"));
   assert.ok(html.includes("if(s.auto&&String(s.autoPauseReason||'').startsWith('Nya entries blockerade i en 4-timmars'))s.autoPauseReason=''"));
 });
+
+test('adaptive analysis lists the actual candle warnings, not only their count', () => {
+  assert.ok(html.includes('const warningDetails=(r.validation?.warnings||[]).map'));
+  assert.ok(html.includes('mv-ai-warning-list'));
+  assert.ok(html.includes('mv-adaptive-warning-details-v125'));
+});
