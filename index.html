@@ -1905,7 +1905,11 @@ function runMarketWalkForward(data,isFuture=false){
    }
   }
   // Apply a fixed friction haircut so the filter is not testing frictionless fills.
-  const grossR=direction*(exitPrice-entry)/risk,netR=grossR-.10;
+  // Conservative gap handling: if the next bar opens beyond the stop, assume the worse open; subtract friction.
+  const rawExit=exitPrice;
+  const gapExit=exitReason==='stop'?(direction===1?Math.min(rawExit,Number(data[exitIndex]?.open)||rawExit):Math.max(rawExit,Number(data[exitIndex]?.open)||rawExit)):rawExit;
+  const adverseExit=gapExit-direction*Math.abs(gapExit)*.0002;
+  const grossR=direction*(adverseExit-entry)/risk,netR=grossR-.10;
   trades.push({r:netR,reason:exitReason});
   i=Math.max(i,exitIndex);
  }
@@ -1951,7 +1955,16 @@ async function scanOne(item){
    try{data=await fetchAlpacaScannerBars(id);provider='Alpaca IEX';}
    catch(e){sourceErrors.push('Alpaca IEX: '+String(e.message||e));}
   }
-  let quality=data.length?mvValidateCandles(data):{ok:false,errors:['Ingen primär data returnerades.']};
+  // Only closed 5-minute candles may enter validation, indicators or OOS scoring.
+  const candleNowMs=Date.now();
+  data=data.filter(bar=>{
+   const time=Number(bar?.time),closeTime=Number(bar?.closeTime);
+   const values=[bar?.open,bar?.high,bar?.low,bar?.close].map(Number);
+   if(!Number.isFinite(time)||time<=0||!values.every(v=>Number.isFinite(v)&&v>0))return false;
+   if(Number.isFinite(closeTime)&&closeTime>0)return closeTime<=candleNowMs-1000;
+   return time*1000+300000<=candleNowMs-1000;
+  });
+  let quality=data.length?mvValidateCandles(data):{ok:false,errors:['Ingen stängd candle returnerades.']};
   if(region!=='crypto'&&(!data.length||data.length<660||!quality.ok)&&provider!=='Yahoo Finance'){
    if(data.length)sourceErrors.push(provider+': '+(!quality.ok?quality.errors.join('; '):'för få 5m-candles ('+data.length+'/660).'));
    data=await fetchYahoo();
@@ -1962,7 +1975,7 @@ async function scanOne(item){
   }
   if(data.length<660)throw new Error('För få datapunkter för 5m/15m/1h-kontroll ('+data.length+' candles; minst 660 krävs).'+(sourceErrors.length?' Källfel: '+sourceErrors.join(' | '):''));
   if(!quality.ok)throw new Error('DATA_QUALITY_BLOCK · '+quality.errors.join('; '));
-  const nowSec=Math.floor(Date.now()/1000),analysisBar=data[data.length-2];
+  const nowSec=Math.floor(Date.now()/1000),analysisBar=data[data.length-1];
   mvPaperCaptureBar(id,analysisBar);
   const dataAgeSec=Math.max(0,nowSec-(analysisBar.time+300)),maxAgeSec=15*60;
   if(dataAgeSec>maxAgeSec)throw new Error('STALE_DATA · senaste stängda 5m-candle är '+Math.round(dataAgeSec/60)+' min gammal; signalen spärras.');
@@ -3067,6 +3080,7 @@ function mvDirectionBuildPanel(){
 }
 
 const MV_PAPER_KEY='mv_auto_paper_account_v1';
+const MV_PAPER_SCHEMA_VERSION=2;
 const MV_PAPER_START=10000;
 const MV_AUTO_RISK_KEY='mv_auto_risk_config_v1';
 function mvAutoRiskConfig(){
@@ -3076,10 +3090,10 @@ function mvAutoRiskConfig(){
 function mvAutoRiskSave(patch){const x={...mvAutoRiskConfig(),...patch};localStorage.setItem(MV_AUTO_RISK_KEY,JSON.stringify(x));return x;}
 let mvPaperSnapshots=Object.create(null),mvPaperLastCandidates=[];
 function mvPaperRead(){
- try{const x=JSON.parse(localStorage.getItem(MV_PAPER_KEY)||'null');if(x&&Number.isFinite(x.balance)&&Array.isArray(x.trades))return x;}catch(e){}
- return {balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:true,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};
+ try{const x=JSON.parse(localStorage.getItem(MV_PAPER_KEY)||'null');if(x&&Number.isFinite(x.balance)&&Array.isArray(x.trades)){x.schemaVersion=MV_PAPER_SCHEMA_VERSION;x.trades=x.trades.filter(t=>t&&typeof t==='object'&&['OPEN','PENDING','CLOSED','CANCELLED'].includes(t.status)).slice(0,2000);if(!x.lastProcessed||typeof x.lastProcessed!=='object')x.lastProcessed={};return x;}}catch(e){}
+ return {schemaVersion:MV_PAPER_SCHEMA_VERSION,balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:false,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};
 }
-function mvPaperWrite(s){try{localStorage.setItem(MV_PAPER_KEY,JSON.stringify(s));}catch(e){console.warn('Paper account could not be saved',e);}}
+function mvPaperWrite(s){try{s.schemaVersion=MV_PAPER_SCHEMA_VERSION;if(Array.isArray(s.trades)&&s.trades.length>2000)s.trades=s.trades.slice(0,2000);localStorage.setItem(MV_PAPER_KEY,JSON.stringify(s));}catch(e){console.warn('Paper account could not be saved',e);}}
 function mvPaperLocalDate(value=new Date()){const d=value instanceof Date?value:new Date(value);return Number.isFinite(d.getTime())?[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'';}
 function mvPaperMoney(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)||0);}
 function mvPaperEsc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
@@ -3117,9 +3131,12 @@ function mvPaperCaptureBar(id,bar){
  const prev=mvPaperSnapshots[id];if(!prev||bar.time>prev.time)mvPaperSnapshots[id]={...bar};
 }
 function mvPaperClose(s,t,price,reason,barTime){
- const dir=t.side==='LONG'?1:-1,risk=Math.abs(t.entry-t.stop);if(!(risk>0))return;
- const grossR=dir*(price-t.entry)/risk,feeR=.05,netR=grossR-feeR,pnl=t.riskAmount*netR;
- t.status='CLOSED';t.exit=price;t.exitReason=reason;t.closedAt=new Date(barTime*1000).toISOString();t.rMultiple=netR;t.pnl=pnl;
+ const dir=t.side==='LONG'?1:-1,risk=Math.abs(t.entry-t.stop);if(!(risk>0)||!Number.isFinite(Number(price)))return;
+ // Adverse exit slippage is applied to every simulated close; the requested stop/target remains separately auditable.
+ const slipRate=Number.isFinite(Number(t.slippageRate))&&Number(t.slippageRate)>=0?Number(t.slippageRate):((t.horizon==='daytrade')?.0002:.0005);
+ const exitSlip=Math.abs(Number(price))*slipRate,effectiveExit=Number(price)-dir*exitSlip;
+ const grossR=dir*(effectiveExit-t.entry)/risk,feeR=.05,netR=grossR-feeR,pnl=t.riskAmount*netR;
+ t.status='CLOSED';t.requestedExit=Number(price);t.exit=effectiveExit;t.exitSlippage=exitSlip;t.feeR=feeR;t.exitReason=reason+' · adverse slippage + avgifter modellerade';t.closedAt=new Date(barTime*1000).toISOString();t.rMultiple=netR;t.pnl=pnl;
  s.balance=Math.max(0,s.balance+pnl);
 }
 async function mvPaperOpenBtcDemoTest(){
@@ -3275,7 +3292,7 @@ async function mvPaperNewsScreen(candidates){
  return checks;
 }
 
-async function mvPaperConsider(candidates){
+async function mvPaperConsiderUnlocked(candidates){
  const s=mvPaperRead();if(!s.auto||window.mvKillSwitchActive)return;
  const today=mvPaperLocalDate();
  const open=s.trades.filter(t=>t.status==='OPEN'||t.status==='PENDING');
@@ -3301,7 +3318,7 @@ async function mvPaperConsider(candidates){
  if(lossStreak>=riskCfg.lossStreak){s.auto=false;s.autoPauseReason='Förlustsvit '+lossStreak+' – automatiken pausad för manuell granskning.';mvPaperWrite(s);mvPaperRender();return;}
  const todayTrades=s.trades.filter(t=>mvPaperLocalDate(t.createdAt)===today&&t.status!=='CANCELLED');
  if(todayTrades.length>=riskCfg.maxTradesPerDay||open.length>=riskCfg.maxOpen)return;
- const openRisk=open.reduce((n,t)=>n+Math.max(0,Number(t.riskAmount)||0),0);
+ let openRisk=open.reduce((n,t)=>n+Math.max(0,Number(t.riskAmount)||0),0);
  const maxPortfolioRisk=equity*riskCfg.portfolioRiskPct/100;
  // Auto-entry requires genuinely strong out-of-sample evidence, not just a high indicator score.
  const sorted=(candidates||[]).filter(x=>{
@@ -3342,6 +3359,14 @@ async function mvPaperConsider(candidates){
   trade.assetClass=x.region||x.market||'market';trade.newsCheck={status:'CLEAR',checkedAt:newsRisk.checkedAt,headlineCount:newsRisk.count,reason:newsRisk.reason,headlines:newsRisk.headlines||[]};s.trades.unshift(trade);open.push(trade);openRisk+=riskAmount;newTodayCount++;changed=true;
  }
  if(changed){mvPaperWrite(s);mvPaperRender();}
+}
+
+let mvPaperEntryBusy=false;
+async function mvPaperConsider(candidates){
+ if(mvPaperEntryBusy)return;
+ mvPaperEntryBusy=true;
+ try{return await mvPaperConsiderUnlocked(candidates);}
+ finally{mvPaperEntryBusy=false;}
 }
 
 const mvPaperStyles=document.createElement('style');mvPaperStyles.textContent=`
