@@ -79,14 +79,20 @@ function monthKeys(start,end){
 async function loadSymbol(symbol,start,end){
   const spotRows=[],perpRows=[],fundingRows=[];
   const months=monthKeys(start,end);
-  for(const month of months){
-    const spotUrl=`https://data.binance.vision/data/spot/monthly/klines/${symbol}/8h/${symbol}-8h-${month}.zip`;
-    const perpUrl=`https://data.binance.vision/data/futures/um/monthly/klines/${symbol}/8h/${symbol}-8h-${month}.zip`;
-    const fundingUrl=`https://data.binance.vision/data/futures/um/monthly/fundingRate/${symbol}/${symbol}-fundingRate-${month}.zip`;
-    const [spotCsv,perpCsv,fundingCsv]=await Promise.all([fetchArchiveCsv(spotUrl),fetchArchiveCsv(perpUrl),fetchArchiveCsv(fundingUrl)]);
-    if(spotCsv)spotRows.push(...parseKlineCsv(spotCsv));
-    if(perpCsv)perpRows.push(...parseKlineCsv(perpCsv));
-    if(fundingCsv)fundingRows.push(...parseFundingCsv(fundingCsv));
+  for(let offset=0;offset<months.length;offset+=4){
+    const batch=months.slice(offset,offset+4);
+    const results=await Promise.all(batch.map(async month=>{
+      const spotUrl=`https://data.binance.vision/data/spot/monthly/klines/${symbol}/8h/${symbol}-8h-${month}.zip`;
+      const perpUrl=`https://data.binance.vision/data/futures/um/monthly/klines/${symbol}/8h/${symbol}-8h-${month}.zip`;
+      const fundingUrl=`https://data.binance.vision/data/futures/um/monthly/fundingRate/${symbol}/${symbol}-fundingRate-${month}.zip`;
+      return await Promise.all([fetchArchiveCsv(spotUrl),fetchArchiveCsv(perpUrl),fetchArchiveCsv(fundingUrl)]);
+    }));
+    for(const [spotCsv,perpCsv,fundingCsv] of results){
+      if(spotCsv)spotRows.push(...parseKlineCsv(spotCsv));
+      if(perpCsv)perpRows.push(...parseKlineCsv(perpCsv));
+      if(fundingCsv)fundingRows.push(...parseFundingCsv(fundingCsv));
+    }
+    await new Promise(r=>setTimeout(r,40));
   }
   const perpMap=new Map(perpRows.map(x=>[x.time,x])),spot=[],perp=[];
   for(const s of spotRows){const p=perpMap.get(s.time);if(p&&s.time>=start.getTime()&&s.time<end.getTime()){spot.push(s);perp.push(p);}}
