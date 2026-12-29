@@ -4992,7 +4992,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    card.appendChild(tag);
   });
  }
- const observer=new MutationObserver(annotateCards),start=()=>{annotateCards();observer.observe(document.body,{childList:true,subtree:true});};
+ const observer=new MutationObserver(()=>{annotateCards();renderBrainPanel();}),start=()=>{annotateCards();renderBrainPanel();observer.observe(document.body,{childList:true,subtree:true});};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
 </script>
