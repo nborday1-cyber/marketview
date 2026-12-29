@@ -39,6 +39,7 @@ test('EMA trend strategy identifies a sustained upward regime', async () => {
   const x = indicators(bars);
   assert.equal(signalAt(bars,x,300,'ema_trend'),1);
   assert.equal(signalAt(bars,x,300,'trend_ensemble'),1);
+  assert.equal(signalAt(bars,x,300,'ts_mom_30d_adx25'),1);
 });
 
 test('portfolio simulator caps concurrent positions and scales risk', () => {
