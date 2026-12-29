@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MarketView 11.8 – Data & Mobile Reliability</title>
+<title>MarketView 11.9 – DexScreener Meme Coin Lab</title>
 <style>
 :root{--bg:#080c12;--panel:#101722;--panel2:#192535;--line:#253448;--muted:#91a2b8;--text:#edf3fb;--green:#19c995;--red:#f06470;--blue:#6aa9ff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 18% -12%,#17283a 0,transparent 36%),var(--bg);color:var(--text);font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -2106,6 +2106,7 @@ async function runStockScanner(){
 
 
 function mvDexEscape(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function mvDexLink(v){try{const u=new URL(String(v||''));return u.protocol==='https:'&&u.hostname==='dexscreener.com'?u.href:'';}catch(e){return '';}}
 function mvDexMoney(v){const n=Number(v)||0;return n>=1e9?'$'+(n/1e9).toFixed(2)+'B':n>=1e6?'$'+(n/1e6).toFixed(2)+'M':n>=1e3?'$'+(n/1e3).toFixed(1)+'k':'$'+n.toFixed(2);}
 function mvDexPrice(v){const n=Number(v)||0;return n>=1?'$'+n.toLocaleString('en-US',{maximumFractionDigits:4}):'$'+n.toPrecision(5);}
 function mvDexAge(ms){if(!ms)return 'Okänd';const m=Math.max(0,Math.floor((Date.now()-ms)/60000));return m<60?m+' min':m<1440?Math.floor(m/60)+' h':Math.floor(m/1440)+' d';}
@@ -2129,10 +2130,10 @@ function mvDexRender(){
  let rows=mvDexItems.filter(x=>(chain==='all'||x.chainId===chain)&&(age==='all'||x.mvAge===null||x.mvAge<=+age));rows.sort((a,b)=>sort==='newest'?(b.pairCreatedAt||0)-(a.pairCreatedAt||0):sort==='volume'?(b.volume?.h1||0)-(a.volume?.h1||0):sort==='liquidity'?(b.liquidityUsd||0)-(a.liquidityUsd||0):b.mvScore-a.mvScore);
  if(!rows.length){host.innerHTML='<div class="mv-dex-empty">Inga kandidater matchar filtren. Uppdatera listan eller välj en annan kedja/parålder.</div>';return;}
  host.innerHTML=rows.slice(0,48).map(x=>{
-  const label=x.mvRetest?'MÖJLIG RETEST':x.mvForward&&x.mvScore>=65?'MOMENTUM':'BEVAKA',badge=x.mvRetest?'retest':label==='MOMENTUM'?'momentum':'',flags=x.mvFlags.slice(0,4).map(f=>'<span class="mv-dex-flag">'+mvDexEscape(f)+'</span>').join(''),link=typeof x.url==='string'&&/^https:\/\/dexscreener\.com\//.test(x.url)?x.url:'',icon=typeof x.icon==='string'&&/^https:\/\//.test(x.icon)?'<img class="mv-dex-icon" src="'+mvDexEscape(x.icon)+'" loading="lazy" alt="">':'<span class="mv-dex-icon" style="display:grid;place-items:center">◇</span>',ch=+x.priceChange?.h1||0,ch5=+x.priceChange?.m5||0;
+  const label=x.mvRetest?'MÖJLIG RETEST':x.mvForward&&x.mvScore>=65?'MOMENTUM':'BEVAKA',badge=x.mvRetest?'retest':label==='MOMENTUM'?'momentum':'',flags=x.mvFlags.slice(0,4).map(f=>'<span class="mv-dex-flag">'+mvDexEscape(f)+'</span>').join(''),link=mvDexLink(x.url),icon=typeof x.icon==='string'&&/^https:\/\//.test(x.icon)?'<img class="mv-dex-icon" src="'+mvDexEscape(x.icon)+'" loading="lazy" alt="">':'<span class="mv-dex-icon" style="display:grid;place-items:center">◇</span>',ch=+x.priceChange?.h1||0,ch5=+x.priceChange?.m5||0;
   return '<article class="mv-dex-card"><div class="mv-dex-card-top">'+icon+'<div style="min-width:0"><div class="mv-dex-name">'+mvDexEscape(x.name)+'</div><div class="mv-dex-symbol">$'+mvDexEscape(x.symbol)+' · '+mvDexEscape(x.chainId)+' · '+mvDexEscape(x.dexId)+'</div></div><span class="mv-dex-badge '+badge+'">'+label+'</span></div>'+
    '<div class="mv-dex-price-row"><span class="mv-dex-price">'+mvDexPrice(x.priceUsd)+'</span><span class="mv-dex-change" style="color:'+(ch>=0?'#62e3b4':'#ff91a2')+'">'+(ch>=0?'+':'')+ch.toFixed(1)+'% 1h · '+(ch5>=0?'+':'')+ch5.toFixed(1)+'% 5m</span></div><div class="mv-dex-score"><span style="width:'+x.mvScore+'%"></span></div><div style="display:flex;justify-content:space-between;color:#8095ab;font-size:9px;margin:-5px 0 9px"><span>MV-rank '+x.mvScore+'/100</span><span>Parålder '+mvDexAge(x.pairCreatedAt)+'</span></div>'+
-   '<div class="mv-dex-metrics"><div class="mv-dex-metric"><span>Likviditet</span><b>'+mvDexMoney(x.liquidityUsd)+'</b></div><div class="mv-dex-metric"><span>Volym senaste 1h</span><b>'+mvDexMoney(x.volume?.h1)+'</b></div><div class="mv-dex-metric"><span>Köp / sälj · 1h</span><b>'+(x.txns?.h1?.buys||0)+' / '+(x.txns?.h1?.sells||0)+' · '+x.mvRatio.toFixed(2)+'×</b></div><div class="mv-dex-metric"><span>Observationer</span><b>'+x.mvSamples+' · '+(x.mvForward?'Forward-test möjlig':'Ej testklar')+'</b></div></div><div class="mv-dex-flags">'+(flags||'<span class="mv-dex-flag neutral">Inga grundflaggor</span>')+'</div><div class="mv-dex-card-foot"><small>FDV '+mvDexMoney(x.fdv)+' · '+(x.mvBoosted?'Boostad/promoterad':'Ingen boost registrerad')+'</small>'+(link?'<a href="'+link+'" target="_blank" rel="noopener noreferrer">Öppna på DexScreener ↗</a>':'')+'</div></article>';
+   '<div class="mv-dex-metrics"><div class="mv-dex-metric"><span>Likviditet</span><b>'+mvDexMoney(x.liquidityUsd)+'</b></div><div class="mv-dex-metric"><span>Volym senaste 1h</span><b>'+mvDexMoney(x.volume?.h1)+'</b></div><div class="mv-dex-metric"><span>Köp / sälj · 1h</span><b>'+(x.txns?.h1?.buys||0)+' / '+(x.txns?.h1?.sells||0)+' · '+x.mvRatio.toFixed(2)+'×</b></div><div class="mv-dex-metric"><span>Observationer</span><b>'+x.mvSamples+' · '+(x.mvForward?'Forward-test möjlig':'Ej testklar')+'</b></div></div><div class="mv-dex-flags">'+(flags||'<span class="mv-dex-flag neutral">Inga grundflaggor</span>')+'</div><div class="mv-dex-card-foot"><small>FDV '+mvDexMoney(x.fdv)+' · '+(x.mvBoosted?'Boostad/promoterad':'Ingen boost registrerad')+'</small>'+(link?'<a href="'+mvDexEscape(link)+'" target="_blank" rel="noopener noreferrer">Öppna på DexScreener ↗</a>':'')+'</div></article>';
  }).join('');
 }
 async function mvDexRunDiscovery(){
