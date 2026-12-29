@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt } from '../scripts/historical-benchmark.mjs';
+import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt, walkForwardWindows } from '../scripts/historical-benchmark.mjs';
 import { fitSpread, adfTstat, pairSignalAt } from '../scripts/pairs-benchmark.mjs';
 import { carrySignal, carryPnl } from '../scripts/funding-carry-benchmark.mjs';
 
@@ -155,4 +155,12 @@ test('spot-perpetual carry PnL includes basis, funding and four fills', () => {
   assert.equal(result.fundingPnl,50);
   assert.ok(Math.abs(result.costs-24)<1e-10);
   assert.ok(Math.abs(result.netPnl-51.742574257425765)<1e-8);
+});
+
+test('walk-forward windows are sequential and do not overlap', () => {
+  const windows=walkForwardWindows(1000,0.6,4);
+  assert.equal(windows.length,4);
+  assert.equal(windows[0].from,600);
+  assert.equal(windows[0].to,windows[1].from);
+  assert.equal(windows[3].to,998);
 });
