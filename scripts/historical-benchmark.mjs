@@ -293,6 +293,15 @@ async function main() {
       diversifiedPortfolioResults.push({ strategy, split, ...portfolioMetric(strategyTrades.filter(t => t.split === split), START_EQUITY, 0.001, 9) });
     }
   }
+  const yearlyPortfolioResults = [];
+  const years = [...new Set(researchMemory.map(t => new Date(t.entryTime).getUTCFullYear()))].sort((a,b) => a-b);
+  for (const strategy of [...new Set(researchMemory.map(t => t.strategy))]) {
+    const strategyTrades = researchMemory.filter(t => t.strategy === strategy);
+    for (const year of years) {
+      const yearTrades = strategyTrades.filter(t => new Date(t.entryTime).getUTCFullYear() === year);
+      if (yearTrades.length) yearlyPortfolioResults.push({ strategy, year, ...portfolioMetric(yearTrades, START_EQUITY, 0.001, 9) });
+    }
+  }
   const strategyAssessment = [];
   for (const strategy of [...new Set(portfolioResults.map(x => x.strategy))]) {
     const training = portfolioResults.find(x => x.strategy === strategy && x.split === 'training');
@@ -321,8 +330,8 @@ async function main() {
     methodology: 'Signals use candle i close; entry is candle i+1 open. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
     results: assetResults,
     portfolioModel: { startingEquityUsd: START_EQUITY, variants: [{name:'conservative',riskPerPositionPct:0.25,maxConcurrentPositions:4,maxGrossExposure:'1x'},{name:'diversified',riskPerPositionPct:0.10,maxConcurrentPositions:9,maxGrossExposure:'0.9x'}], note: 'One shared account per strategy and per chronological split. Trade P&L is rescaled from each isolated asset backtest by its net R multiple. Conservative model: at most four concurrent positions; diversified model: at most nine concurrent positions at 0.10% risk each. Both enforce a gross notional cap no greater than 1x. Drawdown is realized-only, not intratrade mark-to-market.' },
-    portfolioResults, diversifiedPortfolioResults, strategyAssessment,
-    researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,20000),
+    portfolioResults, diversifiedPortfolioResults, yearlyPortfolioResults, strategyAssessment,
+    researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,50000),
     tradeCountGatePassed: aggregateTrades >= MIN_TRADES
   };
   await fs.mkdir('artifacts', { recursive: true });
