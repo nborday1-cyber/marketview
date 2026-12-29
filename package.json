@@ -1,0 +1,12 @@
+{
+  "name": "marketview",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check api/market/data.js && node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
