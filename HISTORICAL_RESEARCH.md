@@ -19,3 +19,7 @@ The app's current journal is browser-local (localStorage), capped at 5,000 recor
 After the GitHub Actions run completes, download the `marketview-five-year-benchmark` artifact from the workflow run. In MarketView, open Intelligence → Learning Memory and use **Importera historiska trades till AI-minnet** to import the JSON file. The browser stores up to 5,000 journal records and deduplicates by symbol, strategy, side and entry time. Imported rows are tagged `backtest_research` and `verified:false`; they are historical simulations, not broker fills. The existing learning recall can use these outcomes as research evidence, but they must not independently authorize trades.
 
 The app's current memory is still browser-local. It persists across reloads in the same browser profile but is not synchronized across devices. Cross-device memory requires a properly authenticated durable database.
+
+
+## Shared-account portfolio test
+The benchmark also combines each strategy's trades across the nine assets into one simulated $10,000 account per strategy and per chronological split. Each position risks 0.25% of current portfolio equity, no more than four positions may be open simultaneously, and aggregate gross notional is capped at 1x equity. Trade P&L is rescaled using each isolated asset trade's net R multiple, including its modeled fees and slippage. Portfolio drawdown is realized-only (closed trades); intratrade mark-to-market drawdown is not represented. This portfolio simulation is an additional approximation, not an exchange execution record.
