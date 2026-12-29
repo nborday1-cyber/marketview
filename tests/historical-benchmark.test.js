@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt } from '../scripts/historical-benchmark.mjs';
 import { fitSpread, adfTstat, pairSignalAt } from '../scripts/pairs-benchmark.mjs';
+import { carrySignal, carryPnl } from '../scripts/funding-carry-benchmark.mjs';
 
 test('EMA returns a stable series after warmup', () => {
   const x = ema(Array.from({length:30},(_,i)=>i+1), 10);
@@ -138,4 +139,20 @@ test('parameterized range expansion detects a high-volume wide candle', () => {
   bars[i]={time:i*14400000,open:100,high:105,low:99.8,close:104.9,volume:2200};
   const x=indicators(bars);
   assert.equal(signalAt(bars,x,i,'range_expansion_15x_v12'),1);
+});
+
+test('funding carry signal uses only the trailing three observed payments', () => {
+  const rates=[0.0001,0.0002,0.0004,0.0001];
+  const signal=carrySignal(rates,2,0.0002,0.00005);
+  assert.equal(signal.enter,true);
+  assert.ok(Math.abs(signal.average-0.00023333333333333333)<1e-12);
+  assert.equal(carrySignal([0.0001,0.0002],1,0.0001,0.00005).enter,false);
+});
+
+test('spot-perpetual carry PnL includes basis, funding and four fills', () => {
+  const result=carryPnl(100,101,102,102.5,0.01,5000,0.001,0.0002);
+  assert.ok(Math.abs(result.basisPnl-24.75247524752475)<1e-8);
+  assert.equal(result.fundingPnl,50);
+  assert.equal(result.costs,24);
+  assert.ok(Math.abs(result.netPnl-50.75247524752475)<1e-8);
 });
