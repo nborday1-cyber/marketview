@@ -2019,7 +2019,7 @@ async function runScanner(){
    batch.forEach(x=>{if(x?.scanError)scannerFailures++;else if(x)found.push(x);});
    statusEl.textContent=`Skannat ${Math.min(i+5,scannerUniverse.length)}/${scannerUniverse.length} instrument · ${found.length} kandidater`;
   }
-  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority'));captureScannerIdeas();mvPaperProcess();mvPaperConsider(found.concat(stockScannerHits||[]));mvAlarmCheck();
+  scannerHits=found.sort((a,b)=>mvCompareScanner(a,b,document.getElementById('scannerSort')?.value||'priority'));captureScannerIdeas();await mvPaperOpenBtcDemoTest();mvPaperProcess();mvPaperConsider(found.concat(stockScannerHits||[]));mvAlarmCheck();
   if(!scannerHits.length){
    grid.innerHTML=`<div class="scan-empty">Inga setups klarade nuvarande filter. ${scannerFailures?`Datafel: ${scannerFailures}/${scannerUniverse.length}.`:'Det kan vara helt rätt att avvakta när marknaden saknar tydligt momentum.'}<details style="margin-top:12px"><summary style="cursor:pointer;color:#a9c5e7">Visa datakällor/fel</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;color:#ffb1b8;margin-top:8px">${scannerErrorSamples.slice(0,12).join('\\n').replace(/</g,'&lt;')}</pre></details></div>`;
   }else{
@@ -3119,6 +3119,24 @@ function mvPaperClose(s,t,price,reason,barTime){
  t.status='CLOSED';t.exit=price;t.exitReason=reason;t.closedAt=new Date(barTime*1000).toISOString();t.rMultiple=netR;t.pnl=pnl;
  s.balance=Math.max(0,s.balance+pnl);
 }
+async function mvPaperOpenBtcDemoTest(){
+ const account=mvPaperRead();if(account.btcDemoTestOpenedAt)return;
+ if(account.trades.some(t=>t.symbol==='BTCUSD'&&(t.status==='OPEN'||t.status==='PENDING'))){account.btcDemoTestOpenedAt=new Date().toISOString();account.btcDemoTestNote='Befintlig BTC-position fanns redan; ingen dubblering.';mvPaperWrite(account);return;}
+ try{
+  const res=await fetch('/api/binance/klines?symbol=BTCUSDT&interval=5m&limit=1000',{cache:'no-store'});if(!res.ok)throw new Error('Binance HTTP '+res.status);
+  const raw=await res.json();if(!Array.isArray(raw)||raw.length<100)throw new Error('För få BTC-candles.');
+  const now=Math.floor(Date.now()/1000),bars=raw.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5]),closeTime:Number(k[6])})).filter(k=>k.closeTime/1000<=now);
+  const last=bars.at(-1),prev=bars.at(-2);if(!last||now-last.time>600)throw new Error('BTC-data är äldre än 10 minuter; ingen demo-position öppnades.');
+  const sig=scoreDaytrade(bars,false),side=sig?.side||((last.close>=last.open&&last.close>=prev.close)?'LONG':'SHORT');
+  const atr=Number(sig?.atr)||atrValue(bars,14)||Math.max(last.high-last.low,last.close*.003),fill=last.close+(side==='LONG'?1:-1)*last.close*.0002;
+  const distance=Math.max(atr*1.3,fill*.0015),stop=side==='LONG'?fill-distance:fill+distance,target=side==='LONG'?fill+distance*2:fill-distance*2;
+  const riskAmount=Math.min((Number(account.balance)||MV_PAPER_START)*.005,50);
+  const trade={id:'btc-demo-test-'+last.time,symbol:'BTCUSD',name:'Bitcoin',side,entry:fill,stop,target,riskAmount,rr:2,status:'OPEN',createdAt:new Date().toISOString(),filledAt:new Date().toISOString(),fillPrice:fill,createdBarTime:last.time,entryBarTime:last.time,lastBarTime:last.time,strategy:'Manuellt begärd bot-verifiering · BTC 5m',horizon:'daytrade',snapshotKey:'BTCUSD',score:sig?.score??null,validation:null,assetClass:'crypto',source:'DEMO_TEST_ONLY'};
+  account.trades.unshift(trade);account.btcDemoTestOpenedAt=new Date().toISOString();account.btcDemoTestNote='Simulerad BTC-position öppnad. Stängs av stop-loss eller take-profit på ny stängd 5m-candle.';
+  mvPaperSnapshots.BTCUSD=last;mvPaperWrite(account);mvPaperRender();
+ }catch(e){account.btcDemoTestNote='BTC-demo-position kunde inte öppnas: '+String(e.message||e);mvPaperWrite(account);console.warn(account.btcDemoTestNote);}
+}
+
 function mvPaperProcess(){
  const s=mvPaperRead();let changed=false;
  for(const t of s.trades){
