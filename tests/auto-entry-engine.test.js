@@ -27,8 +27,32 @@ test('entry engine ranks qualified candidates using edge, validation and freshne
   assert.match(html, /window\.mvPaperEntryDiagnostics=/);
 });
 
-test('only the top eligible setup may open per full scan cycle', () => {
-  assert.match(html, /if\(newTodayCount>=1\)break; \/\/ At most the single best new setup per full scan cycle/);
+test('the best eligible setup may open once per horizon per scan cycle', () => {
+  assert.match(html, /const horizon=x\.horizon\|\|'daytrade';if\(openedHorizons\.has\(horizon\)\)continue/);
+  assert.match(html, /if\(newTodayCount>=3\|\|Number\(scanCycle\?\.openedCount\|\|0\)>=3\)break; \/\/ Shared cap across all scanners in one manual scan cycle/);
+  assert.match(html, /openedHorizons\.add\(horizon\)/);
+});
+
+test('news screen covers up to 40 ranked candidates', () => {
+  assert.match(html, /const eligible=\(candidates\|\|\[\]\)\.slice\(0,40\)/);
+});
+
+test('long-term auto-entry requires verified fundamentals', () => {
+  assert.match(html, /horizon==='longterm'&&x\.fundamentalVerified!==true/);
+});
+
+test('all trade horizons share one demo balance with different risk rules and clear labels', () => {
+  assert.match(html, /daytradeRiskPct:\.75,swingRiskPct:\.5,longtermRiskPct:\.35/);
+  assert.match(html, /const horizonRiskPct=riskCfg\[horizon\+'RiskPct'\]/);
+  assert.match(html, /trade\.tradeType=horizon==='longterm'\?'LÅNGSIKTIG':horizon==='swing'\?'SWING':'DAYTRADE'/);
+  assert.match(html, /mv-trade-type mv-trade-/);
+  assert.match(html, /Ett gemensamt demokonto och saldo/);
+  assert.match(html, /const MV_PAPER_KEY='mv_auto_paper_account_v1'/);
+});
+
+test('manual all-horizon discovery button runs all scanners', () => {
+  assert.match(html, /mvPaperScanAll/);
+  assert.match(html, /await runScanner\(\);await runStockScanner\(\);await runHorizonScans\(\)/);
 });
 
 test('US cash-session equity scanner refreshes every minute during regular hours', () => {
@@ -138,4 +162,32 @@ test('company horizon analysis runs after the full analysis button without chang
   assert.ok(html.includes("button?.addEventListener('click',()=>setTimeout(()=>run()"));
   assert.ok(html.includes("scanHorizonOne(companyRow,'longterm')"));
   assert.doesNotMatch(html.slice(html.indexOf('<script id="mv-company-horizons-v126">'),html.indexOf('</script>',html.indexOf('<script id="mv-company-horizons-v126">'))),/mvPaperOpen|mvPaperConsider|auto=true/);
+});
+
+test('manual all-horizon scan shares one three-entry cap across every scanner', () => {
+  assert.match(html, /const scanCycle=window\.mvPaperScanCycle\|\|null/);
+  assert.match(html, /Number\(scanCycle\?\.openedCount\|\|0\)>=3/);
+  assert.match(html, /scanCycle\.openedCount=\(Number\(scanCycle\.openedCount\)\|\|0\)\+1/);
+  assert.match(html, /openedHorizons:new Set\(\),opened:\[\],openedCount:0/);
+});
+
+test('manual scan diagnostics aggregate candidates, approvals, rejection reasons and opened trades', () => {
+  assert.match(html, /candidates:\(Number\(previousDiagnostics\.candidates\)\|\|0\)\+\(candidates\|\|\[\]\)\.length/);
+  assert.match(html, /qualified:\(Number\(previousDiagnostics\.qualified\)\|\|0\)\+sorted\.length/);
+  assert.match(html, /aggregateRejected\[key\]=\(Number\(previousRejected\[key\]\)\|\|0\)\+\(Number\(rejected\[key\]\)\|\|0\)/);
+  assert.match(html, /opened:scanCycle\?scanCycle\.openedCount:newTodayCount/);
+  assert.match(html, /cycle\.openedCount\+' öppnade totalt/);
+  assert.match(html, /' kandidater totalt · '\+\(d\.qualified\|\|0\)\+' kvalificerade totalt/);
+});
+
+test('each horizon risk and position cap can be configured from the UI', () => {
+  for (const id of ['mvAutoDayRisk','mvAutoSwingRisk','mvAutoLongRisk','mvAutoDayMax','mvAutoSwingMax','mvAutoLongMax']) {
+    assert.ok(html.includes(id), 'missing risk control ' + id);
+  }
+  assert.match(html, /daytradeRiskPct:'mvAutoDayRisk'/);
+  assert.match(html, /swingRiskPct:'mvAutoSwingRisk'/);
+  assert.match(html, /longtermRiskPct:'mvAutoLongRisk'/);
+  assert.match(html, /daytradeMaxOpen:'mvAutoDayMax'/);
+  assert.match(html, /swingMaxOpen:'mvAutoSwingMax'/);
+  assert.match(html, /longtermMaxOpen:'mvAutoLongMax'/);
 });
