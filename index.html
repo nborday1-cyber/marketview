@@ -4547,7 +4547,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   let current;try{current=window.mvIndAnalyze(bars,ctx().range);}catch(e){return {error:'Indikatoranalysen misslyckades: '+(e.message||e)};}
   if(!current||current.signal==='NO_DATA')return {error:current?.quality||'Analysmotorn saknar tillförlitliga data.'};
   const base=familyConsensus(current),regime=classifyRegime(bars,current),mtf=[];
-  const baseMin=tfMinutes[range]||60;
+  const baseMin=tfMinutes[ctx().range]||60;
   const candidates=['5m','15m','1h','4h','1d'].filter(t=>(tfMinutes[t]||0)>baseMin);
   for(const tf of candidates){
    const higher=aggregate(bars,tf);if(higher.length<60)continue;
