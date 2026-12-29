@@ -9,7 +9,7 @@
 import fs from 'node:fs/promises';
 
 const BASES = ['https://data-api.binance.vision', 'https://api.binance.com'];
-const SYMBOL = process.env.MV_SYMBOL || 'BTCUSDT';
+const SYMBOLS = (process.env.MV_SYMBOLS || 'BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT,XRPUSDT,ADAUSDT,DOGEUSDT,LINKUSDT,LTCUSDT').split(',').map(x => x.trim().toUpperCase()).filter(Boolean).slice(0,20);
 const INTERVAL = process.env.MV_INTERVAL || '1h';
 const YEARS = Math.min(5, Math.max(1, Number(process.env.MV_YEARS) || 5));
 const MIN_TRADES = Math.max(0, Number(process.env.MV_MIN_TRADES) || 2000);
@@ -98,7 +98,7 @@ function metric(trades, initial = START_EQUITY) {
   const n = trades.length, net = equity - initial;
   return { trades: n, winRate: n ? wins / n * 100 : 0, profitFactor: grossLoss ? grossWin / grossLoss : grossWin ? 99 : 0, expectancyUsd: n ? net / n : 0, netUsd: net, returnPct: net / initial * 100, maxDrawdownPct: maxDD * 100, endingEquity: equity };
 }
-function simulate(bars, id, from, to) {
+function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   const x = indicators(bars), trades = [];
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
@@ -127,18 +127,21 @@ function simulate(bars, id, from, to) {
     const gross = (exitFill - entryFill) * side * qty;
     const fees = (entryFill + exitFill) * qty * FEE_PER_SIDE;
     const pnl = gross - fees;
-    trades.push({ strategy: id, side: side === 1 ? 'LONG' : 'SHORT', entryTime: entryBar.time, exitTime: bars[exitIndex].time, entry: entryFill, exit: exitFill, reason, pnl, returnOnEquityPct: pnl / equity * 100 });
+    const regime = x.adx[i] >= 22 ? (side === 1 ? 'Bull trend' : 'Bear trend') : 'Range / weak trend';
+    const score = Math.max(0, Math.min(100, 45 + Math.min(35, Number(x.adx[i] || 0)) * 0.6 + (rsiDistance(x.rsi[i], side) * 0.2)));
+    trades.push({ symbol, strategy: id, side: side === 1 ? 'LONG' : 'SHORT', horizon: 'swing', regime, score, entryTime: entryBar.time, exitTime: bars[exitIndex].time, entry: entryFill, exit: exitFill, stop, target, reason, pnl, returnOnEquityPct: pnl / equity * 100 });
     equity = Math.max(0, equity + pnl);
     lastExit = exitIndex;
     i = exitIndex + 1;
   }
   return trades;
 }
-async function fetchHistory() {
+function rsiDistance(value, side) { return Number.isFinite(value) ? Math.max(0, 100 - Math.abs(value - (side === 1 ? 60 : 40))) : 0; }
+async function fetchHistory(symbol) {
   const end = Date.now(), start = end - YEARS * 365.25 * 86400_000, rows = [];
   let cursor = start, baseIndex = 0;
   while (cursor < end) {
-    const params = new URLSearchParams({ symbol: SYMBOL, interval: INTERVAL, startTime: String(Math.floor(cursor)), endTime: String(end), limit: '1000' });
+    const params = new URLSearchParams({ symbol, interval: INTERVAL, startTime: String(Math.floor(cursor)), endTime: String(end), limit: '1000' });
     let payload, lastError;
     for (const base of BASES) {
       try {
@@ -153,7 +156,7 @@ async function fetchHistory() {
     const next = Number(payload.at(-1)[0]) + 1;
     if (next <= cursor) throw new Error('Pagination did not advance; refusing duplicate/infinite data loop.');
     cursor = next; baseIndex++;
-    if (baseIndex % 10 === 0) console.log('Fetched', rows.length, 'candles…');
+    if (baseIndex % 10 === 0) console.log(symbol, 'fetched', rows.length, 'candles…');
     if (payload.length < 1000) break;
     await sleep(120);
   }
@@ -163,30 +166,41 @@ async function fetchHistory() {
 export { ema, rsi, atr, indicators, metric, simulate, signalAt };
 
 async function main() {
-  console.log(`MarketView research · ${SYMBOL} ${INTERVAL} · last ${YEARS} years`);
-  const bars = await fetchHistory();
-  if (bars.length < 1000) throw new Error('Only ' + bars.length + ' candles received; insufficient five-year history.');
-  const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-  const ids = ['trend','breakout','pullback','momentum','mean_reversion'];
-  const results = ids.map(id => {
-    const all = simulate(bars, id, 220, bars.length - 2);
-    const validation = simulate(bars, id, warm, validationEnd);
-    const test = simulate(bars, id, validationEnd, bars.length - 2);
-    return { strategy:id, all:metric(all), validation:metric(validation), untouchedTest:metric(test), trades:all };
-  });
-  const aggregate = results.reduce((s,x) => s + x.all.trades, 0);
+  console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
+  const assetResults = [], researchMemory = [];
+  for (const symbol of SYMBOLS) {
+    try {
+      const bars = await fetchHistory(symbol);
+      if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
+      const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion'];
+      for (const id of ids) {
+        const all = simulate(bars, id, 220, bars.length - 2, symbol);
+        const validation = simulate(bars, id, warm, validationEnd, symbol);
+        const test = simulate(bars, id, validationEnd, bars.length - 2, symbol);
+        assetResults.push({ symbol, candles: bars.length, firstCandle: new Date(bars[0].time).toISOString(), lastCandle: new Date(bars.at(-1).time).toISOString(), strategy:id, all:metric(all), validation:metric(validation), untouchedTest:metric(test) });
+        researchMemory.push(...all.map(t => ({...t, status:'RESOLVED', source:'backtest_research', verified:false, realizedPct:t.returnOnEquityPct, realizedR: t.stop && t.entry ? t.pnl / Math.max(1, START_EQUITY * RISK_FRACTION) : null })));
+      }
+    } catch (error) {
+      console.warn(symbol, 'skipped due to data error:', error.message);
+    }
+  }
+  const aggregateTrades = researchMemory.length;
   const output = {
-    generatedAt: new Date().toISOString(), symbol: SYMBOL, interval: INTERVAL, yearsRequested: YEARS,
-    firstCandle: new Date(bars[0].time).toISOString(), lastCandle: new Date(bars.at(-1).time).toISOString(),
-    candleCount: bars.length, requestedMinimumTrades: MIN_TRADES, aggregateTrades: aggregate,
+    generatedAt: new Date().toISOString(), symbolsRequested: SYMBOLS, interval: INTERVAL, yearsRequested: YEARS,
+    assetsCompleted: [...new Set(assetResults.map(x => x.symbol))],
+    totalCandles: [...new Map(assetResults.map(x => [x.symbol,x.candles])).values()].reduce((a,b)=>a+b,0),
+    requestedMinimumTrades: MIN_TRADES, aggregateTrades,
     costModel: { feePerSidePct: FEE_PER_SIDE * 100, slippagePerSidePct: SLIPPAGE_PER_SIDE * 100, riskPerTradePct: RISK_FRACTION * 100, leverage: 1, sameBarStopTarget: 'stop-first' },
-    methodology: 'Signals use candle i close; entry is candle i+1 open. 60/20/20 chronological split; untouched final 20% is not used for selection. Each strategy runs independently. This is a single-symbol research benchmark, not a portfolio or live-fill simulation.',
-    strategies: results.map(({trades,...rest}) => rest),
-    tradeCountGatePassed: aggregate >= MIN_TRADES
+    methodology: 'Signals use candle i close; entry is candle i+1 open. Each asset/strategy has independent 60/20/20 chronological split; untouched final 20% is not used for selection. Each strategy runs independently from $10,000, so asset P&Ls must not be added as one portfolio. This is a research simulation, not live fills.',
+    results: assetResults,
+    researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,20000),
+    tradeCountGatePassed: aggregateTrades >= MIN_TRADES
   };
   await fs.mkdir('artifacts', { recursive: true });
   await fs.writeFile('artifacts/historical-benchmark.json', JSON.stringify(output, null, 2));
-  console.log(JSON.stringify({ candleCount: bars.length, aggregateTrades: aggregate, tradeCountGatePassed: output.tradeCountGatePassed, strategies: output.strategies.map(x => ({ strategy:x.strategy, trades:x.all.trades, netUsd:+x.all.netUsd.toFixed(2), winRate:+x.all.winRate.toFixed(1), pf:+x.all.profitFactor.toFixed(2), maxDD:+x.all.maxDrawdownPct.toFixed(1), testNetUsd:+x.untouchedTest.netUsd.toFixed(2), testTrades:x.untouchedTest.trades })) }, null, 2));
+  const summary = assetResults.map(x => ({ symbol:x.symbol, strategy:x.strategy, trades:x.all.trades, netUsd:+x.all.netUsd.toFixed(2), winRate:+x.all.winRate.toFixed(1), pf:+x.all.profitFactor.toFixed(2), maxDD:+x.all.maxDrawdownPct.toFixed(1), validationNetUsd:+x.validation.netUsd.toFixed(2), validationPF:+x.validation.profitFactor.toFixed(2), testNetUsd:+x.untouchedTest.netUsd.toFixed(2), testTrades:x.untouchedTest.trades, testPF:+x.untouchedTest.profitFactor.toFixed(2), testDD:+x.untouchedTest.maxDrawdownPct.toFixed(1) }));
+  console.log(JSON.stringify({ assetsCompleted:output.assetsCompleted, totalCandles:output.totalCandles, aggregateTrades, tradeCountGatePassed:output.tradeCountGatePassed, summary }, null, 2));
   if (!output.tradeCountGatePassed) process.exitCode = 2;
 }
 if (import.meta.url === `file://${process.argv[1]}`) main().catch(e => { console.error(e); process.exitCode = 1; });
