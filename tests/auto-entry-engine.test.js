@@ -201,7 +201,7 @@ test('demo exposes separate experiment and quality modes with persisted selectio
 });
 
 test('experiment mode permits exploratory candidates while retaining live data and risk-level checks', () => {
-  assert.match(html, /const experimentAllows=Number\(x\.score\)>=55&&Number\(x\.adaptive\.quality\)>=58/);
+  assert.match(html, /const experimentAllows=Number\(x\?\.score\)>=55&&Number\(x\?\.adaptive\?\.quality\)>=58/);
   assert.match(html, /mode==='experiment'\?experimentAllows:qualityAllows/);
   assert.match(html, /adaptiveAllows&&x\.confirmed===true&&x\.liquidityVerified!==false/);
   assert.match(html, /age<=\(x\.horizon==='daytrade'\?600:3\*86400\)/);
