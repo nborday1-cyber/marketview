@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * MarketView 13 historical research benchmark.
+ * MarketView 14 alternative-strategy research benchmark.
  * Downloads five years of BTCUSDT 1h candles from Binance, then runs
  * independent, chronological, no-lookahead strategy simulations.
  *
