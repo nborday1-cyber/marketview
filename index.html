@@ -2721,6 +2721,7 @@ const MV_STRATEGIES=[
 {id:'donchian',name:'Donchian Channel Breakout',cat:'Breakout',entry:'Stängning över 20-perioders high eller under low.',exit:'Motsatt 10-perioders kanal eller ATR-trailing.',risk:'ATR-position sizing; flera små förluster förväntas.',invalid:'Pris återgår in i kanalen.',kind:'breakout'},
 {id:'atr_trend',name:'EMA200 + ATR Momentum Proxy',cat:'Trend',entry:'EMA200 trendfilter och utbrott förbi föregående bars high/low med ATR-buffert. Ingen full Supertrend/chandelier-implementation.',exit:'ATR-trailing stop vänder.',risk:'Stop 2–3×ATR; volatilitetsjusterad storlek.',invalid:'Trendfilter bryts.',kind:'trend'}
 ];
+window.MV_STRATEGIES=MV_STRATEGIES;
 function mvRegimeShift(bars){
  if(!bars||bars.length<80)return {ready:false,alerts:['Behöver minst 80 candles för tidig regimvarning.'],scenarios:[],features:{}};
  const c=bars.map(x=>x.close),n=bars.length,e20=intelEMA(c,20),e50=intelEMA(c,50),adxNow=regimeADX(bars,14),adxOld=regimeADX(bars.slice(0,-15),14),slopeNow=(e20.at(-1)-e20.at(-8))/e20.at(-8)*100,slopeOld=(e20.at(-16)-e20.at(-23))/e20.at(-23)*100;
@@ -4711,7 +4712,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   ['VOLV-B.ST','Volvo B','OMXSTO'],['INVE-B.ST','Investor B','OMXSTO'],['ATCO-B.ST','Atlas Copco B','OMXSTO'],['ERIC-B.ST','Ericsson B','OMXSTO'],['SAND.ST','Sandvik','OMXSTO'],['SEB-A.ST','SEB A','OMXSTO'],['NOVO-B.CO','Novo Nordisk','OMXCOP']
  ];
  let active='day',lastResults=[];
- const strategy=id=>MV_STRATEGIES.find(x=>x.id===id);
+ const strategy=id=>(window.MV_STRATEGIES||[]).find(x=>x.id===id);
  function mount(){
   const host=document.getElementById('strategyLibraryOutput');if(!host||host.querySelector('.mv-horizon-tabs'))return;
   host.dataset.mvHorizonMounted='1';
