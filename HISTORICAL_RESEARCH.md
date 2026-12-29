@@ -57,3 +57,16 @@ Two further candidates were added from newer cryptocurrency research:
 - **Behavioral anchored-low reversal proxy**: treats the prior 90-day low as a reference anchor and requires a sustained drawdown followed by a reclaim above the recent 10-bar high and a volatility-adjusted distance from the anchor. This tests the published lowest-price anchoring idea but does not claim to reproduce its exact portfolio construction.
 
 The research assessment now labels any strategy that passes historical thresholds as `historical_candidate_only`, never as live-approved. The artifact includes a hard-coded `liveApproval.approved: false` until a separate forward-paper and execution-validation process exists.
+
+
+## Results: 30-family benchmark and pairs experiment (29 Dec 2026)
+
+A completed five-year 4h run covered nine Binance spot symbols and 30 rule families, with 73,729 simulated trades. At base costs (0.10% fee and 0.02% slippage per side), several diversified shared-account variants cleared the historical PF gates. The strongest examples were 30-day time-series momentum with ADX 22 (training/validation/test PF 1.042/1.145/1.279; 631 test trades; +$669.65 test net; 2.91% realized drawdown) and ADX 25 (1.043/1.166/1.270; 624 trades; +$642.22; 2.98% DD). Volatility squeeze and range expansion also passed the base-cost historical gate.
+
+Under higher costs (0.15% fee and 0.05% slippage per side), no one of those variants cleared all training, validation and test gates. ADX 22 had training/validation/test PF 0.964/1.069/1.173; ADX 25 had 0.966/1.088/1.164; ADX 30 had 0.973/1.109/1.112. Range expansion had stronger training/validation PF (1.193/1.313) but test PF 1.089, below the 1.10 threshold. These are historical candidates only, not live approvals. The final test period has been examined across many variants and is explicitly considered exploratory, not a pristine holdout.
+
+A separate daily cointegration-pairs experiment examined 36 pairs across the same nine currently listed assets, with a rolling 180-day hedge ratio, simplified residual ADF filter, half-life filter and next-day-open execution. It generated 204 trades. Base-cost shared-account results: training 98 trades, PF 1.058, +$72.70; validation 54 trades, PF 0.634, -$342.54; test 51 trades, PF 0.490, -$250.30. At higher costs, training PF was 0.995, validation 0.601 and test 0.439, with test net -$290.06. The simple implementation is rejected. This is not a full Engle-Granger implementation: the zero-lag residual test is only a rough filter, the universe has survivorship bias, and funding/borrow/market impact are not modelled.
+
+A newer 2026 published pairs study reports a more sophisticated cointegration/error-correction approach with out-of-sample median maximum drawdown of 15.29% and average annual Sharpe of 0.69 per pair; this is a research reference, not a promise that MarketView's simpler model should work. A separate 2025 copula-based study also documents how transaction costs can erase gross pair-trading returns in some variants.
+
+The live approval flag remains hard-coded false. Before any live consideration, MarketView needs a truly future forward-paper period, reliable executable quotes and fills, funding/borrow costs, mark-to-market portfolio drawdown, delisted-asset controls, venue reconciliation and operational kill-switch tests.
