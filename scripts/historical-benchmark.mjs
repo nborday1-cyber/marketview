@@ -286,11 +286,20 @@ async function main() {
       portfolioResults.push({ strategy, split, ...portfolioMetric(strategyTrades.filter(t => t.split === split)) });
     }
   }
+  const diversifiedPortfolioResults = [];
+  for (const strategy of [...new Set(researchMemory.map(t => t.strategy))]) {
+    const strategyTrades = researchMemory.filter(t => t.strategy === strategy);
+    for (const split of ['training','validation','untouchedTest']) {
+      diversifiedPortfolioResults.push({ strategy, split, ...portfolioMetric(strategyTrades.filter(t => t.split === split), START_EQUITY, 0.001, 9) });
+    }
+  }
   const strategyAssessment = [];
   for (const strategy of [...new Set(portfolioResults.map(x => x.strategy))]) {
     const training = portfolioResults.find(x => x.strategy === strategy && x.split === 'training');
     const validation = portfolioResults.find(x => x.strategy === strategy && x.split === 'validation');
     const test = portfolioResults.find(x => x.strategy === strategy && x.split === 'untouchedTest');
+    const diversifiedValidation = diversifiedPortfolioResults.find(x => x.strategy === strategy && x.split === 'validation');
+    const diversifiedTest = diversifiedPortfolioResults.find(x => x.strategy === strategy && x.split === 'untouchedTest');
     const failures = [];
     if (!training || training.profitFactor < 1.0) failures.push('training PF below 1.00');
     if (!validation || validation.profitFactor < 1.10) failures.push('validation PF below 1.10');
@@ -298,7 +307,9 @@ async function main() {
     if (!test || test.profitFactor < 1.10) failures.push('test PF below 1.10');
     if (!test || test.netUsd <= 0) failures.push('test net P&L is not positive');
     if (!test || test.realizedMaxDrawdownPct > 20) failures.push('test realized drawdown exceeds 20%');
-    strategyAssessment.push({ strategy, status: failures.length ? 'not_qualified' : 'paper_candidate', failures, trainingPF: training?.profitFactor ?? null, validationPF: validation?.profitFactor ?? null, testTrades: test?.trades ?? 0, testPF: test?.profitFactor ?? null, testNetUsd: test?.netUsd ?? null, testRealizedMaxDrawdownPct: test?.realizedMaxDrawdownPct ?? null });
+    if (!diversifiedValidation || diversifiedValidation.profitFactor < 1.10) failures.push('diversified validation PF below 1.10');
+    if (!diversifiedTest || diversifiedTest.trades < 200 || diversifiedTest.profitFactor < 1.10 || diversifiedTest.netUsd <= 0) failures.push('diversified test portfolio fails PF/trade-count/net criteria');
+    strategyAssessment.push({ strategy, status: failures.length ? 'not_qualified' : 'paper_candidate', failures, trainingPF: training?.profitFactor ?? null, validationPF: validation?.profitFactor ?? null, testTrades: test?.trades ?? 0, testPF: test?.profitFactor ?? null, testNetUsd: test?.netUsd ?? null, testRealizedMaxDrawdownPct: test?.realizedMaxDrawdownPct ?? null, diversifiedValidationPF: diversifiedValidation?.profitFactor ?? null, diversifiedTestTrades: diversifiedTest?.trades ?? 0, diversifiedTestPF: diversifiedTest?.profitFactor ?? null, diversifiedTestNetUsd: diversifiedTest?.netUsd ?? null });
   }
   const aggregateTrades = researchMemory.length;
   const output = {
@@ -309,8 +320,8 @@ async function main() {
     costModel: { feePerSidePct: FEE_PER_SIDE * 100, slippagePerSidePct: SLIPPAGE_PER_SIDE * 100, riskPerTradePct: RISK_FRACTION * 100, leverage: 1, sameBarStopTarget: 'stop-first' },
     methodology: 'Signals use candle i close; entry is candle i+1 open. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
     results: assetResults,
-    portfolioModel: { startingEquityUsd: START_EQUITY, riskPerPositionPct: 0.25, maxConcurrentPositions: 4, maxGrossExposure: '1x', note: 'One shared account per strategy and per chronological split. Trade P&L is rescaled from each isolated asset backtest by its net R multiple; at most four concurrent positions and 1x aggregate notional cap. Drawdown is realized-only, not intratrade mark-to-market.' },
-    portfolioResults, strategyAssessment,
+    portfolioModel: { startingEquityUsd: START_EQUITY, variants: [{name:'conservative',riskPerPositionPct:0.25,maxConcurrentPositions:4,maxGrossExposure:'1x'},{name:'diversified',riskPerPositionPct:0.10,maxConcurrentPositions:9,maxGrossExposure:'0.9x'}], note: 'One shared account per strategy and per chronological split. Trade P&L is rescaled from each isolated asset backtest by its net R multiple. Conservative model: at most four concurrent positions; diversified model: at most nine concurrent positions at 0.10% risk each. Both enforce a gross notional cap no greater than 1x. Drawdown is realized-only, not intratrade mark-to-market.' },
+    portfolioResults, diversifiedPortfolioResults, strategyAssessment,
     researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,20000),
     tradeCountGatePassed: aggregateTrades >= MIN_TRADES
   };
