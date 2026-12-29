@@ -2,7 +2,7 @@ name: MarketView 4h execution-cost stress test
 on:
   workflow_dispatch:
   push:
-    branches: [marketview-13-historical-learning, marketview-14-alternative-strategies]
+    branches: [marketview-13-historical-learning, marketview-14-alternative-strategies, marketview-14-alternative-strategies-rerun]
     paths:
       - 'scripts/historical-benchmark.mjs'
       - '.github/workflows/historical-benchmark-stress.yml'
