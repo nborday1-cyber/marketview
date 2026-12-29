@@ -912,6 +912,7 @@ const mvExistingTickers=new Set(catalog.map(x=>String(x[0]).toUpperCase()));
 mvExpandedEquities.forEach(x=>{if(!mvExistingTickers.has(x[0].toUpperCase()))catalog.push(x);});
 const search=document.getElementById('marketSearch'),results=document.getElementById('searchResults'),count=document.getElementById('searchCount'),watch=document.getElementById('watchbody');
 const intervals={'1m':'1m','5m':'5m','15m':'15m','1h':'1h','4h':'4h','1d':'1d'};
+var mvIndSeries=[];window.__mvIndicatorsReady=false;
 let selected=catalog.find(r=>r[0]==='AAPL')||catalog.find(r=>r[0]==='BTCUSD'),chart=null,candleSeries=null,volumeSeries=null,candles=[],range='1h',socket=null,analysisLines=[],scenarioSeries=[],indicatorSeries=[],tradeLines=[],tradeSignalsEnabled=false,currentTradeSetup=null,resizeObserver=null,loadToken=0,chartFallbackMode=false,fallbackLevels=[],mvIndicatorLines=[],mvPositionLines=[],mvIndicatorState={ema:false,sma:false,bb:false},mvPositionSide='long',chartTradePlan=null,tradePlanPriceLines=[],mvTradeScaleSeries=[];
 window.mvGetCandles=()=>candles;
 window.mvChartContext=()=>({candles,selected,range,chartFallbackMode});
@@ -3123,7 +3124,6 @@ function renderIntelligence(){
 
 
 /* MarketView 10.21 · Indicator Lab and confirmation engine. Analysis only. */
-let mvIndSeries=[];
 let mvIndState=(()=>{const defaults={ema9:false,ema20:true,ema50:true,ema100:false,ema200:false,sma20:false,sma50:false,sma200:false,bb:false,vwap:false,fvg:false,sweeps:false};try{const saved=JSON.parse(localStorage.getItem('mv_chart_indicators_v1')||'{}');Object.keys(defaults).forEach(k=>{if(typeof saved[k]==='boolean')defaults[k]=saved[k];});}catch(e){}return defaults;})();
 let mvIndScanBusy=false,mvIndResults=[];
 function mvIndEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -3190,7 +3190,7 @@ function mvIndAnalyze(input,tf){
  let plan=null;if(signal!=='WAIT'&&atr&&atr>0){const tail=d.slice(-6),entry=last.close;if(signal==='BUY'){const risk=Math.max(atr*.8,entry-Math.min(...tail.map(x=>x.low)));plan={entry,stop:entry-risk,target1:entry+1.5*risk,target2:entry+2*risk,rr:2};}else{const risk=Math.max(atr*.8,Math.max(...tail.map(x=>x.high))-entry);plan={entry,stop:entry+risk,target1:entry-1.5*risk,target2:entry-2*risk,rr:2};}}
  return {signal,quality:v.reason,bars:n,time:last.time,price:last.close,buyScore:buy.score,sellScore:sell.score,buyPassed:buy.passed,buyTotal:buy.total,sellPassed:sell.passed,sellTotal:sell.total,checks,strategies,metrics:{ema9:e9[i],ema20:e20[i],ema50:e50[i],ema100:e100[i],ema200:e200.length?e200[i]:null,sma20:s20,sma50:s50,sma200:s200,rsi,macd:hist,atr,adx:dmi.adx,plusDI:dmi.plus,minusDI:dmi.minus,bollinger:bb,vwap,relativeVolume:relVol},levels:{priorHigh,priorLow,sweepBuy,sweepSell,fvg},plan};
 }
-window.mvIndAnalyze=mvIndAnalyze; // Expose the indicator engine to the separate chart-intelligence module.
+window.mvIndAnalyze=mvIndAnalyze;window.__mvIndicatorsReady=true; // Expose the initialized indicator engine to the chart modules.
 
 function mvIndRenderSignal(r){
  const box=document.getElementById('mvIndActiveSignal'),checks=document.getElementById('mvIndChecks'),metrics=document.getElementById('mvIndMetrics'),strategies=document.getElementById('mvIndStrategies');if(!box)return;
