@@ -244,3 +244,16 @@ test('ADX-gated range expansion requires a strong trend regime', () => {
   assert.ok(x.adx[i] >= 20);
   assert.equal(signalAt(bars,x,i,'range_expansion_adx20'),1);
 });
+
+
+test('high-volume Donchian breakout requires strong aligned trend', () => {
+  const bars=Array.from({length:700},(_,i)=>{
+    const close=50+i*0.25;
+    return {time:i*14400000,open:close-0.05,high:close+0.5,low:close-0.5,close,volume:1200};
+  });
+  const i=650, priorHigh=Math.max(...bars.slice(i-55,i).map(z=>z.high));
+  bars[i]={time:i*14400000,open:priorHigh+0.1,high:priorHigh+2,low:priorHigh,close:priorHigh+1.8,volume:2400};
+  const x=indicators(bars);
+  assert.ok(x.adx[i]>=30);
+  assert.equal(signalAt(bars,x,i,'donchian_adx30_vol'),1);
+});
