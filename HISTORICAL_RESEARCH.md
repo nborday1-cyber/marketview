@@ -4,12 +4,12 @@ This branch adds a reproducible five-year, multi-asset hourly benchmark (BTC, ET
 
 ## Run
 `npm test`
-`MV_YEARS=5 MV_MIN_TRADES=2000 node scripts/historical-benchmark.mjs`
+`MV_YEARS=5 MV_MIN_TRADES=5000 node scripts/historical-benchmark.mjs`
 
-The benchmark writes `artifacts/historical-benchmark.json`. It exits with code 2 if the five strategies produce fewer than 2,000 actual trades. It never pads or fabricates trades.
+The benchmark writes `artifacts/historical-benchmark.json`. It exits with code 2 if the five strategy families across the nine default assets produce fewer than 5,000 actual trades. It never pads or fabricates trades.
 
 ## Interpretation
-The full-period result is descriptive. Strategy selection must use the 60% training + 20% validation portion; the final 20% is an untouched confirmation sample. Do not select strategies based on the untouched test. This is one instrument (BTCUSDT), one timeframe (1h), and a simulated long/short research model. It does not represent live fills, exchange funding, borrow costs, taxes, survivorship effects, or a diversified portfolio.
+The full-period result is descriptive. Strategy selection must use the 60% training + 20% validation portion; the final 20% is an untouched confirmation sample. Do not select strategies based on the untouched test. The default universe is nine crypto assets on 1h candles. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This does not represent live fills, taxes, survivorship effects, or a diversified portfolio.
 
 ## Learning memory
 The app's current journal is browser-local (localStorage), capped at 5,000 records. It can remember resolved paper outcomes in that browser, but it is not cross-device or server-shared memory. A secure shared database requires a configured authenticated database and ownership checks; do not expose service-role keys through public endpoints.
