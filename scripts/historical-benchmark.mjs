@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+/**
+ * MarketView 13 historical research benchmark.
+ * Downloads five years of BTCUSDT 1h candles from Binance, then runs
+ * independent, chronological, no-lookahead strategy simulations.
+ *
+ * This is a research harness, not a live execution engine or a promise of profit.
+ */
+import fs from 'node:fs/promises';
+
+const BASES = ['https://data-api.binance.vision', 'https://api.binance.com'];
+const SYMBOL = process.env.MV_SYMBOL || 'BTCUSDT';
+const INTERVAL = process.env.MV_INTERVAL || '1h';
+const YEARS = Math.min(5, Math.max(1, Number(process.env.MV_YEARS) || 5));
+const MIN_TRADES = Math.max(0, Number(process.env.MV_MIN_TRADES) || 2000);
+const FEE_PER_SIDE = 0.001;       // 0.10% each side
+const SLIPPAGE_PER_SIDE = 0.0002; // 0.02% each side
+const RISK_FRACTION = 0.01;
+const START_EQUITY = 10_000;
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function ema(values, period) {
+  const out = Array(values.length).fill(null), k = 2 / (period + 1);
+  let seed = 0;
+  for (let i = 0; i < values.length; i++) {
+    const v = Number(values[i]);
+    if (!Number.isFinite(v)) continue;
+    if (i < period) { seed += v; if (i === period - 1) out[i] = seed / period; }
+    else out[i] = out[i - 1] + k * (v - out[i - 1]);
+  }
+  return out;
+}
+function rsi(values, period = 14) {
+  const out = Array(values.length).fill(null);
+  let gain = 0, loss = 0;
+  for (let i = 1; i < values.length; i++) {
+    const d = values[i] - values[i - 1], up = Math.max(0, d), dn = Math.max(0, -d);
+    if (i <= period) { gain += up; loss += dn; if (i === period) out[i] = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss); }
+    else {
+      gain = (gain * (period - 1) + up) / period;
+      loss = (loss * (period - 1) + dn) / period;
+      out[i] = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+    }
+  }
+  return out;
+}
+function atr(bars, period = 14) {
+  const tr = bars.map((b, i) => i === 0 ? b.high - b.low : Math.max(b.high - b.low, Math.abs(b.high - bars[i - 1].close), Math.abs(b.low - bars[i - 1].close)));
+  return ema(tr, period);
+}
+function adxProxy(bars, period = 14) {
+  const out = Array(bars.length).fill(null);
+  for (let i = period; i < bars.length; i++) {
+    let plus = 0, minus = 0, range = 0;
+    for (let j = i - period + 1; j <= i; j++) {
+      const up = bars[j].high - bars[j - 1].high, dn = bars[j - 1].low - bars[j].low;
+      plus += up > dn && up > 0 ? up : 0;
+      minus += dn > up && dn > 0 ? dn : 0;
+      range += Math.max(bars[j].high - bars[j].low, Math.abs(bars[j].high - bars[j - 1].close), Math.abs(bars[j].low - bars[j - 1].close));
+    }
+    const p = range ? 100 * plus / range : 0, m = range ? 100 * minus / range : 0;
+    out[i] = p + m ? 100 * Math.abs(p - m) / (p + m) : 0;
+  }
+  return out;
+}
+function indicators(bars) {
+  const c = bars.map(b => b.close);
+  return { e9: ema(c, 9), e20: ema(c, 20), e21: ema(c, 21), e50: ema(c, 50), e200: ema(c, 200), rsi: rsi(c), atr: atr(bars), adx: adxProxy(bars) };
+}
+function signalAt(bars, x, i, id) {
+  const b = bars[i], p = bars[i - 1], {e9,e20,e21,e50,e200,rsi:r,atr:a,adx} = x;
+  if (!b || !p || !a[i] || !e200[i] || r[i] == null) return 0;
+  const dir = e20[i] > e50[i] ? 1 : e20[i] < e50[i] ? -1 : 0;
+  const prevHigh = Math.max(...bars.slice(i - 20, i).map(z => z.high));
+  const prevLow = Math.min(...bars.slice(i - 20, i).map(z => z.low));
+  const volBase = bars.slice(i - 20, i).reduce((s,z) => s + z.volume, 0) / 20;
+  const relVol = volBase > 0 ? b.volume / volBase : 0;
+  const mean = bars.slice(i - 20, i).reduce((s,z) => s + z.close, 0) / 20;
+  const variance = bars.slice(i - 20, i).reduce((s,z) => s + (z.close - mean) ** 2, 0) / 20;
+  const z = variance > 0 ? (b.close - mean) / Math.sqrt(variance) : 0;
+  switch (id) {
+    case 'trend': return dir && adx[i] >= 18 && b.close > e20[i] && r[i] > 50 && r[i] < 72 ? dir : dir === -1 && b.close < e20[i] && r[i] < 50 && r[i] > 28 ? -1 : 0;
+    case 'breakout': return b.close > prevHigh && relVol >= 1.15 ? 1 : b.close < prevLow && relVol >= 1.15 ? -1 : 0;
+    case 'pullback': return dir === 1 && b.low <= e20[i] && b.close > e20[i] && r[i] > 48 ? 1 : dir === -1 && b.high >= e20[i] && b.close < e20[i] && r[i] < 52 ? -1 : 0;
+    case 'momentum': return e9[i] > e21[i] && e21[i] > e50[i] && r[i] >= 52 && r[i] <= 72 ? 1 : e9[i] < e21[i] && e21[i] < e50[i] && r[i] <= 48 && r[i] >= 28 ? -1 : 0;
+    case 'mean_reversion': return adx[i] < 20 && z < -1.8 && r[i] < 35 ? 1 : adx[i] < 20 && z > 1.8 && r[i] > 65 ? -1 : 0;
+    default: return 0;
+  }
+}
+function metric(trades, initial = START_EQUITY) {
+  let equity = initial, peak = initial, maxDD = 0, wins = 0, grossWin = 0, grossLoss = 0;
+  for (const t of trades) {
+    equity += t.pnl;
+    peak = Math.max(peak, equity);
+    maxDD = Math.max(maxDD, peak ? (peak - equity) / peak : 0);
+    if (t.pnl > 0) { wins++; grossWin += t.pnl; } else grossLoss += Math.abs(t.pnl);
+  }
+  const n = trades.length, net = equity - initial;
+  return { trades: n, winRate: n ? wins / n * 100 : 0, profitFactor: grossLoss ? grossWin / grossLoss : grossWin ? 99 : 0, expectancyUsd: n ? net / n : 0, netUsd: net, returnPct: net / initial * 100, maxDrawdownPct: maxDD * 100, endingEquity: equity };
+}
+function simulate(bars, id, from, to) {
+  const x = indicators(bars), trades = [];
+  let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
+  const end = Math.min(to, bars.length - 2);
+  while (i < end) {
+    if (i <= lastExit) { i++; continue; }
+    const side = signalAt(bars, x, i, id);
+    if (!side) { i++; continue; }
+    const entryBar = bars[i + 1], entry = entryBar.open;
+    if (!(entry > 0)) { i++; continue; }
+    const riskDist = Math.max(x.atr[i] * 1.8, entry * 0.002);
+    const stop = entry - side * riskDist, target = entry + side * riskDist * 2.2;
+    const riskUsd = equity * RISK_FRACTION;
+    const qty = Math.min(riskUsd / riskDist, equity / entry); // no leverage; risk capped at 1% equity
+    let exit = entry, exitIndex = Math.min(i + 48, end), reason = 'time';
+    for (let j = i + 1; j <= exitIndex; j++) {
+      const bar = bars[j], stopHit = side === 1 ? bar.low <= stop : bar.high >= stop, targetHit = side === 1 ? bar.high >= target : bar.low <= target;
+      if (stopHit || targetHit) {
+        if (stopHit) { exit = side === 1 ? Math.min(stop, bar.open) : Math.max(stop, bar.open); reason = 'stop'; }
+        else { exit = side === 1 ? Math.max(target, bar.open) : Math.min(target, bar.open); reason = 'target'; }
+        exitIndex = j; break; // conservative: stop wins if both touched in one candle
+      }
+      if (j === exitIndex) exit = bar.close;
+    }
+    const entryFill = entry * (1 + side * SLIPPAGE_PER_SIDE);
+    const exitFill = exit * (1 - side * SLIPPAGE_PER_SIDE);
+    const gross = (exitFill - entryFill) * side * qty;
+    const fees = (entryFill + exitFill) * qty * FEE_PER_SIDE;
+    const pnl = gross - fees;
+    trades.push({ strategy: id, side: side === 1 ? 'LONG' : 'SHORT', entryTime: entryBar.time, exitTime: bars[exitIndex].time, entry: entryFill, exit: exitFill, reason, pnl, returnOnEquityPct: pnl / equity * 100 });
+    equity = Math.max(0, equity + pnl);
+    lastExit = exitIndex;
+    i = exitIndex + 1;
+  }
+  return trades;
+}
+async function fetchHistory() {
+  const end = Date.now(), start = end - YEARS * 365.25 * 86400_000, rows = [];
+  let cursor = start, baseIndex = 0;
+  while (cursor < end) {
+    const params = new URLSearchParams({ symbol: SYMBOL, interval: INTERVAL, startTime: String(Math.floor(cursor)), endTime: String(end), limit: '1000' });
+    let payload, lastError;
+    for (const base of BASES) {
+      try {
+        const response = await fetch(base + '/api/v3/klines?' + params, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
+        if (!response.ok) throw new Error(base + ' HTTP ' + response.status);
+        payload = await response.json(); break;
+      } catch (e) { lastError = e; }
+    }
+    if (!Array.isArray(payload)) throw new Error('Historical data fetch failed: ' + (lastError?.message || 'unknown error'));
+    if (!payload.length) break;
+    for (const k of payload) rows.push({ time: Number(k[0]), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] });
+    const next = Number(payload.at(-1)[0]) + 1;
+    if (next <= cursor) throw new Error('Pagination did not advance; refusing duplicate/infinite data loop.');
+    cursor = next; baseIndex++;
+    if (baseIndex % 10 === 0) console.log('Fetched', rows.length, 'candles…');
+    if (payload.length < 1000) break;
+    await sleep(120);
+  }
+  const unique = [...new Map(rows.map(x => [x.time, x])).values()].sort((a,b) => a.time - b.time);
+  return unique.filter((x,i) => i === 0 || x.time > unique[i-1].time);
+}
+export { ema, rsi, atr, indicators, metric, simulate, signalAt };
+
+async function main() {
+  console.log(`MarketView research · ${SYMBOL} ${INTERVAL} · last ${YEARS} years`);
+  const bars = await fetchHistory();
+  if (bars.length < 1000) throw new Error('Only ' + bars.length + ' candles received; insufficient five-year history.');
+  const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
+  const ids = ['trend','breakout','pullback','momentum','mean_reversion'];
+  const results = ids.map(id => {
+    const all = simulate(bars, id, 220, bars.length - 2);
+    const validation = simulate(bars, id, warm, validationEnd);
+    const test = simulate(bars, id, validationEnd, bars.length - 2);
+    return { strategy:id, all:metric(all), validation:metric(validation), untouchedTest:metric(test), trades:all };
+  });
+  const aggregate = results.reduce((s,x) => s + x.all.trades, 0);
+  const output = {
+    generatedAt: new Date().toISOString(), symbol: SYMBOL, interval: INTERVAL, yearsRequested: YEARS,
+    firstCandle: new Date(bars[0].time).toISOString(), lastCandle: new Date(bars.at(-1).time).toISOString(),
+    candleCount: bars.length, requestedMinimumTrades: MIN_TRADES, aggregateTrades: aggregate,
+    costModel: { feePerSidePct: FEE_PER_SIDE * 100, slippagePerSidePct: SLIPPAGE_PER_SIDE * 100, riskPerTradePct: RISK_FRACTION * 100, leverage: 1, sameBarStopTarget: 'stop-first' },
+    methodology: 'Signals use candle i close; entry is candle i+1 open. 60/20/20 chronological split; untouched final 20% is not used for selection. Each strategy runs independently. This is a single-symbol research benchmark, not a portfolio or live-fill simulation.',
+    strategies: results.map(({trades,...rest}) => rest),
+    tradeCountGatePassed: aggregate >= MIN_TRADES
+  };
+  await fs.mkdir('artifacts', { recursive: true });
+  await fs.writeFile('artifacts/historical-benchmark.json', JSON.stringify(output, null, 2));
+  console.log(JSON.stringify({ candleCount: bars.length, aggregateTrades: aggregate, tradeCountGatePassed: output.tradeCountGatePassed, strategies: output.strategies.map(x => ({ strategy:x.strategy, trades:x.all.trades, netUsd:+x.all.netUsd.toFixed(2), winRate:+x.all.winRate.toFixed(1), pf:+x.all.profitFactor.toFixed(2), maxDD:+x.all.maxDrawdownPct.toFixed(1), testNetUsd:+x.untouchedTest.netUsd.toFixed(2), testTrades:x.untouchedTest.trades })) }, null, 2));
+  if (!output.tradeCountGatePassed) process.exitCode = 2;
+}
+if (import.meta.url === `file://${process.argv[1]}`) main().catch(e => { console.error(e); process.exitCode = 1; });
