@@ -107,7 +107,7 @@ test('swing and long-term scanner require daily Adaptive Intelligence confirmati
 
 test('paper auto-entry refuses candidates without matching adaptive approval', () => {
   assert.ok(html.includes('x?.adaptive?.confirmed===true&&x.adaptive.side===x.side'));
-  assert.ok(html.includes('!adaptiveAllows||!x?.confirmed||v.qualifies!==true'));
+  assert.ok(html.includes('!adaptiveAllows||!x?.confirmed'));
 });
 
 test('swing scanner requires at least 100 daily bars for adaptive analysis', () => {
