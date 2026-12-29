@@ -55,7 +55,6 @@ jobs:
         run: node scripts/funding-carry-benchmark.mjs
         env:
           MV_CARRY_YEARS: '5'
-          MV_CARRY_SYMBOLS: 'BTCUSDT,ETHUSDT,SOLUSDT'
           MV_FEE_PER_SIDE: '0.0015'
           MV_SLIPPAGE_PER_SIDE: '0.0005'
       - uses: actions/upload-artifact@v4
