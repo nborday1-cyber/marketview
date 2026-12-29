@@ -31,3 +31,19 @@ A strategy is marked as a paper candidate only if its shared-account portfolio r
 
 ## Calendar-year consistency
 The output also includes a calendar-year portfolio report for every strategy. Each year is evaluated as a separate $10,000 account with the diversified sizing model (0.10% risk per position, up to nine concurrent positions). This is a consistency diagnostic; it resets equity each year and does not represent one continuous compounded account.
+
+
+## Less-common strategy research expansion
+
+The benchmark now includes four additional hypotheses, all executed with the same next-candle-open entry, fees, slippage, stop-first intrabar handling, chronological splits and shared-account constraints:
+
+- **Volatility squeeze breakout**: looks for unusually compressed ATR over the prior ten bars relative to the preceding 100 bars, then requires a 20-bar channel break and elevated volume. This tests volatility contraction followed by expansion rather than a plain channel breakout.
+- **Liquidity sweep reversal**: looks for a wick through the prior 20-bar high/low followed by a close back inside the range, with a meaningful rejection wick and elevated volume. This is a candle-OHLC proxy for a liquidity sweep; it does not observe order-book stops or actual liquidations.
+- **Failed 55-bar breakout reversal**: looks for a new channel extreme that closes back inside the old channel with a large rejection wick and elevated volume.
+- **Range expansion follow-through**: requires true range to exceed 1.8 times the recent median and volume to exceed 1.5 times its baseline, with the close near the candle extreme and on the correct side of EMA200.
+
+Two other existing less-common ideas are retained: RSI(2) mean reversion and Bollinger-band re-entry. These are hypotheses, not presumed edges. High win rate is reported alongside expectancy, profit factor, drawdown and net P&L.
+
+The diversified shared-account model now explicitly enforces its 0.9x gross exposure cap (previously the report stated this cap but the simulator only enforced 1.0x). Tests cover this constraint and the two rejection-wick signal families.
+
+Important limitations: OHLC candles cannot reveal actual order-book liquidity, stop clusters, liquidation prints or queue position. Funding, borrow, market impact and exchange-specific fill quality are still not included. Do not treat candle-based sweep labels as verified institutional order flow.
