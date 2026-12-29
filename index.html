@@ -4433,7 +4433,21 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,su
   const update=()=>{const rows=window.mvChartContext?.()?.candles||window.candles||[];if(!rows.length){el.className='mv-data-age bad';el.textContent='Data ej tillgänglig';return;}const t=Number(rows[rows.length-1]?.time);if(!Number.isFinite(t)){el.className='mv-data-age bad';el.textContent='Ogiltig datatidsstämpel';return;}const age=Math.max(0,Date.now()/1000-t),mins=Math.floor(age/60);const tf=String(window.mvChartContext?.()?.range||'1h').toLowerCase(),expected=({'1m':120,'5m':600,'15m':1800,'1h':7200,'4h':28800,'1d':345600,'1d ':345600})[tf]||7200;el.className='mv-data-age'+(age>expected*3?' bad':age>expected?' stale':'');el.textContent='Senaste candle: '+(mins<1?'mindre än 1 min':mins<60?mins+' min':mins<1440?Math.floor(mins/60)+' h':Math.floor(mins/1440)+' d')+' sedan · '+tf+' · leverantörens fördröjning kan tillkomma';};
   update();setTimeout(update,1200);setInterval(update,5000);
  }
- function init(){installNavigation();addGlossary();installPaperRiskGuard();installDataFreshness();}
+ function installDynamicIntelligence(){
+  const bind=()=>{
+   const host=$('intelligenceContent');if(host&&!$('mvStrategyGlossary'))addGlossary();
+   const card=document.querySelector('.mv-safety-card');
+   if(card&&!card.dataset.mvSafetyBound){
+    card.dataset.mvSafetyBound='1';
+    const toggle=()=>{if(!window.mvKillSwitchActive){if(confirm('Aktivera Emergency Kill Switch? Nya tradeförslag och orderförberedelser spärras.'))mvActivateKillSwitch();}else alert('Kill Switch är aktiv. Använd separat manuell återställning efter kontroll.');};
+    $('mvKillToggle')?.addEventListener('click',toggle);$('mvKillHeader')?.addEventListener('click',toggle);
+    $('mvKillReset')?.addEventListener('click',mvResetKillSwitch);$('mvRunQuality')?.addEventListener('click',mvRenderSafety);
+    mvRenderSafety();
+   }
+  };
+  const observer=new MutationObserver(bind);observer.observe(document.body,{childList:true,subtree:true});bind();
+ }
+ function init(){installNavigation();addGlossary();installPaperRiskGuard();installDataFreshness();installDynamicIntelligence();}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>
