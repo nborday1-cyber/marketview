@@ -55,7 +55,7 @@ test('portfolio simulator caps concurrent positions and scales risk', () => {
 
 test('portfolio gross exposure cap is enforced in diversified mode', () => {
   const trades = Array.from({length:5},(_,i)=>({
-    entryTime:1, exitTime:2, riskUsd:100, notionalUsd:1000, pnl:200
+    entryTime:1, exitTime:2, riskUsd:100, notionalUsd:2000, pnl:200
   }));
   const result = portfolioMetric(trades,10000,0.001,9,0.9);
   assert.equal(result.trades,4);
