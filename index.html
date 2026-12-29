@@ -3164,6 +3164,52 @@ function mvPaperProcess(){
  }
  if(changed){mvPaperWrite(s);mvPaperRender();}
 }
+
+let mvPaperExitMonitorBusy=false;
+async function mvPaperMonitorOpenPositions(){
+ if(mvPaperExitMonitorBusy)return;
+ const initial=mvPaperRead();
+ const active=initial.trades.filter(t=>t.status==='OPEN'&&t.symbol==='BTCUSD'&&t.source==='DEMO_TEST_ONLY');
+ if(!active.length)return;
+ mvPaperExitMonitorBusy=true;
+ try{
+  const res=await fetch('/api/binance/klines?symbol=BTCUSDT&interval=1m&limit=1000',{cache:'no-store'});
+  if(!res.ok)throw new Error('BTC exit feed HTTP '+res.status);
+  const raw=await res.json();
+  if(!Array.isArray(raw)||!raw.length)throw new Error('BTC exit feed returned no candles');
+  const bars=raw.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),closeTime:Number(k[6])}))
+   .filter(b=>Number.isFinite(b.time)&&Number.isFinite(b.high)&&Number.isFinite(b.low)&&Number.isFinite(b.close))
+   .sort((a,b)=>a.time-b.time);
+  const s=mvPaperRead();let changed=false;
+  for(const t of s.trades){
+   if(t.status!=='OPEN'||t.symbol!=='BTCUSD'||t.source!=='DEMO_TEST_ONLY')continue;
+   const filledAt=Date.parse(t.filledAt||t.createdAt||'');
+   if(!Number.isFinite(filledAt))continue;
+   // Ignore the partially elapsed minute in which the position was opened.
+   const firstFullMinute=Math.ceil(filledAt/60000)*60000;
+   const eligible=bars.filter(b=>b.time*1000>=firstFullMinute);
+   for(const b of eligible){
+    const long=t.side==='LONG';
+    const stopHit=long?b.low<=Number(t.stop):b.high>=Number(t.stop);
+    const targetHit=long?b.high>=Number(t.target):b.low<=Number(t.target);
+    if(!stopHit&&!targetHit)continue;
+    const at=Math.floor(Date.now()/1000);
+    if(stopHit){
+     mvPaperClose(s,t,Number(t.stop),'Stop-loss träffad · Binance 1m · automatisk exit',at);
+    }else{
+     mvPaperClose(s,t,Number(t.target),'Take-profit träffad · Binance 1m · automatisk exit',at);
+    }
+    t.exitSource='Binance Spot 1m';t.exitTriggerCandle=new Date(b.time*1000).toISOString();
+    changed=true;break;
+   }
+   const latest=eligible.at(-1);
+   if(latest){t.lastMarkPrice=latest.close;t.lastMarkAt=new Date().toISOString();}
+  }
+  if(changed){mvPaperWrite(s);mvPaperRender();}
+ }catch(e){console.warn('BTC demo exit monitor:',e);}
+ finally{mvPaperExitMonitorBusy=false;}
+}
+
 function mvPaperConsider(candidates){
  const s=mvPaperRead();if(!s.auto||window.mvKillSwitchActive)return;
  const today=mvPaperLocalDate();
@@ -3598,7 +3644,11 @@ document.getElementById('refreshStockScanner')?.addEventListener('click',runStoc
 
 document.getElementById('refreshScanner').onclick=runScanner;
 runScanner();
+mvPaperMonitorOpenPositions();
 setInterval(()=>{if(!document.hidden)runScanner();},5*60*1000);
+setInterval(()=>{if(!document.hidden)mvPaperMonitorOpenPositions();},5000);
+window.addEventListener('focus',mvPaperMonitorOpenPositions);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)mvPaperMonitorOpenPositions();});
 setInterval(()=>mvAlarmCheck(),60*1000);
 const initial=[['NBIS','Nebius Group','NASDAQ'],['KLAR','Klarna Group','NYSE'],['NVDA','NVIDIA','NASDAQ'],['AAPL','Apple','NASDAQ'],['PLTR','Palantir','NASDAQ'],['CRWV','CoreWeave','NASDAQ'],['VOLV_B','Volvo B','OMXSTO'],['INVE_B','Investor B','OMXSTO'],['BTCUSD','Bitcoin','CRYPTO']];
 watch.innerHTML='';
