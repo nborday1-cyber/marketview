@@ -162,7 +162,8 @@ function signalAt(bars, x, i, id) {
     case 'range_expansion_15x':
     case 'range_expansion_20x':
     case 'range_expansion_15x_v12':
-    case 'range_expansion_20x_v18': {
+    case 'range_expansion_20x_v18':
+    case 'range_expansion_adx20': {
       const ranges = bars.slice(i - 20, i).map((bar, k) => Math.max(bar.high - bar.low, Math.abs(bar.high - bars[i - 21 + k].close), Math.abs(bar.low - bars[i - 21 + k].close))).sort((u,v)=>u-v);
       const medianRange = ranges[Math.floor(ranges.length / 2)] || 0;
       const currentRange = Math.max(b.high - b.low, Math.abs(b.high - p.close), Math.abs(b.low - p.close));
@@ -172,11 +173,13 @@ function signalAt(bars, x, i, id) {
         range_expansion_15x: [1.5,1.5,0.8],
         range_expansion_20x: [2.0,1.5,0.8],
         range_expansion_15x_v12: [1.5,1.2,0.75],
-        range_expansion_20x_v18: [2.0,1.8,0.85]
+        range_expansion_20x_v18: [2.0,1.8,0.85],
+        range_expansion_adx20: [2.0,1.5,0.8]
       }[id];
       const expansion = currentRange >= medianRange * config[0] && relVol >= config[1];
-      return expansion && closeLocation >= config[2] && b.close > e200[i] ? 1
-        : expansion && closeLocation <= 1-config[2] && b.close < e200[i] ? -1 : 0;
+      const trendStrengthOk = id !== 'range_expansion_adx20' || adx[i] >= 20;
+      return trendStrengthOk && expansion && closeLocation >= config[2] && b.close > e200[i] ? 1
+        : trendStrengthOk && expansion && closeLocation <= 1-config[2] && b.close < e200[i] ? -1 : 0;
     }
     case 'ctrend_factor': {
       // Research-inspired CTREND proxy: multi-horizon price trend confirmed by volume.
@@ -278,7 +281,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   const x = indicators(bars), trades = [];
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
-  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','ctrend_factor'].includes(id);
+  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','range_expansion_adx20','ctrend_factor'].includes(id);
   const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','liquidity_sweep_reversal','failed_breakout_reversal','anchor_low_reversal'].includes(id);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
@@ -370,13 +373,13 @@ export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric,
 async function main() {
   console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
   const assetResults = [], researchMemory = [], walkForwardTrades = [];
-  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','ts_mom_30d_adx30','vol_squeeze_q30','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28'];
+  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','range_expansion_adx20','ts_mom_30d_adx30','vol_squeeze_q30','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28'];
   for (const symbol of SYMBOLS) {
     try {
       const bars = await fetchHistory(symbol);
       if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','liquidity_sweep_reversal','failed_breakout_reversal','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','ctrend_factor','anchor_low_reversal'];
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','liquidity_sweep_reversal','failed_breakout_reversal','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','range_expansion_adx20','ctrend_factor','anchor_low_reversal'];
       const wfWindows = walkForwardWindows(bars.length);
       for (const wfStrategy of wfStrategies) {
         for (let fold=0;fold<wfWindows.length;fold++) {
