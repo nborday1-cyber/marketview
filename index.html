@@ -3060,7 +3060,7 @@ const MV_PAPER_KEY='mv_auto_paper_account_v1';
 const MV_PAPER_START=10000;
 const MV_AUTO_RISK_KEY='mv_auto_risk_config_v1';
 function mvAutoRiskConfig(){
- const d={dailyLossPct:2,maxOpen:5,lossStreak:3,portfolioRiskPct:2,maxTradesPerDay:5};
+ const d={dailyLossPct:2,maxOpen:5,lossStreak:3,portfolioRiskPct:2,maxTradesPerDay:5,perTradeRiskPct:.5};
  try{const x=JSON.parse(localStorage.getItem(MV_AUTO_RISK_KEY)||'{}');return {...d,...Object.fromEntries(Object.keys(d).map(k=>[k,Number.isFinite(Number(x[k]))?Number(x[k]):d[k]]))};}catch{return d;}
 }
 function mvAutoRiskSave(patch){const x={...mvAutoRiskConfig(),...patch};localStorage.setItem(MV_AUTO_RISK_KEY,JSON.stringify(x));return x;}
@@ -3070,6 +3070,7 @@ function mvPaperRead(){
  return {balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:true,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};
 }
 function mvPaperWrite(s){try{localStorage.setItem(MV_PAPER_KEY,JSON.stringify(s));}catch(e){console.warn('Paper account could not be saved',e);}}
+function mvPaperLocalDate(value=new Date()){const d=value instanceof Date?value:new Date(value);return Number.isFinite(d.getTime())?[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'';}
 function mvPaperMoney(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)||0);}
 function mvPaperEsc(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 function mvPaperRender(){
@@ -3083,22 +3084,22 @@ function mvPaperRender(){
  '<div><small>Öppna / väntande</small><b>'+open.filter(t=>t.status==='OPEN').length+' / '+open.filter(t=>t.status==='PENDING').length+'</b></div>'+
  '<div><small>Avslutade · träff</small><b>'+closed.length+' · '+(closed.length?(wins/closed.length*100).toFixed(1)+'%':'—')+'</b></div>'+
  '</div>'+
- '<div class="mv-paper-controls"><button id="mvPaperToggle" type="button" class="mv-paper-toggle '+(s.auto?'is-on':'is-off')+'" aria-pressed="'+String(!!s.auto)+'">'+(s.auto?'● AUTO TRADING PÅ':'○ AUTO TRADING AV')+'</button><span>Risk 0,5% / trade · auto-entry vid stark OOS-signal · max 5 positioner · max 2% total risk · max 5 nya/dag · dagsstopp −2%</span><button id="mvPaperReset" type="button">Återställ demo</button></div>'+
+ '<div class="mv-paper-controls"><button id="mvPaperToggle" type="button" class="mv-paper-toggle '+(s.auto?'is-on':'is-off')+'" aria-pressed="'+String(!!s.auto)+'">'+(s.auto?'● AUTO TRADING PÅ':'○ AUTO TRADING AV')+'</button><span>Risk '+riskCfg.perTradeRiskPct+'% / trade · max '+riskCfg.maxOpen+' positioner · max '+riskCfg.portfolioRiskPct+'% total risk · max '+riskCfg.maxTradesPerDay+' nya/dag · dagsstopp −'+riskCfg.dailyLossPct+'%</span><button id="mvPaperReset" type="button">Återställ demo</button></div>'+
  '<div class="mv-paper-foot">Endast simulering. Nya trades öppnas automatiskt till simulerat marknadspris när signalen klarar minst 82/100, minst 58% historisk OOS-träff, PF ≥1,5, expectancy ≥0,25R och minst 35 testade trades. Riskbeloppet är en USD-baserad demo-riskenhet; instrumentets pris visas i sin egen noteringsvaluta. Daytrade hanteras på 5m-candles; swing och long-term hanteras på dagliga candles med separata innehavstider.</div>'+
  '<div class="mv-paper-list">'+(s.trades.length?s.trades.slice(0,12).map(t=>'<div class="mv-paper-row"><div><b>'+mvPaperEsc(t.symbol)+' · '+t.side+' · '+(t.status==='PENDING'?'VÄNTAR PÅ ENTRY':t.status==='OPEN'?'ÖPPEN':'STÄNGD')+'</b><small>'+new Date(t.createdAt).toLocaleString('sv-SE')+' · '+mvPaperEsc(t.strategy||'Trend pullback')+'</small></div><div class="mv-paper-levels"><span>Entry '+mvPaperEsc(Number(t.entry).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>SL '+mvPaperEsc(Number(t.stop).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span><span>TP '+mvPaperEsc(Number(t.target).toLocaleString('sv-SE',{maximumFractionDigits:4}))+'</span></div><div class="mv-paper-result" style="color:'+(t.status==='CLOSED'?(t.pnl>=0?'#75e4bd':'#ff9eaa'):'#a9c5e7')+'">'+(t.status==='CLOSED'?(t.pnl>=0?'+':'')+mvPaperMoney(t.pnl)+' · '+(t.rMultiple>=0?'+':'')+t.rMultiple.toFixed(2)+'R':t.status==='OPEN'?'Risk '+mvPaperMoney(t.riskAmount):'Risk '+mvPaperMoney(t.riskAmount))+'</div></div>').join(''):'<div class="scan-empty">Inga paper trades ännu. När botten hittar en stark, OOS-validerad setup öppnar den automatiskt en simulerad position med demo-saldot.</div>')+'</div>';
  const riskCfg=mvAutoRiskConfig();
  const riskPanel=document.createElement('section');riskPanel.className='mv-risk-guard';riskPanel.id='mvAutoRiskPanel';
  riskPanel.innerHTML='<h4>Auto Trading · riskgränser</h4><p>Skydden gäller endast den lokala paper-simuleringen. Öppna positioner stängs inte automatiskt av en pausad bot.</p><div class="mv-risk-guard-grid">'+
- '<label>Max dagsförlust (%)<input id="mvAutoDailyLoss" type="number" min="0.5" max="10" step="0.5" value="'+riskCfg.dailyLossPct+'"></label>'+
+ '<label>Risk per trade (%)<input id="mvAutoPerTradeRisk" type="number" min="0.1" max="2" step="0.1" value="'+riskCfg.perTradeRiskPct+'"></label>'+ '<label>Max dagsförlust (%)<input id="mvAutoDailyLoss" type="number" min="0.5" max="10" step="0.5" value="'+riskCfg.dailyLossPct+'"></label>'+
  '<label>Max öppna positioner<input id="mvAutoMaxOpen" type="number" min="1" max="20" step="1" value="'+riskCfg.maxOpen+'"></label>'+
  '<label>Förlusttrades i rad<input id="mvAutoLossStreak" type="number" min="2" max="10" step="1" value="'+riskCfg.lossStreak+'"></label>'+
  '<label>Max total risk (%)<input id="mvAutoPortfolioRisk" type="number" min="0.5" max="5" step="0.5" value="'+riskCfg.portfolioRiskPct+'"></label>'+
  '<label>Max nya trades/dag<input id="mvAutoTradesDay" type="number" min="1" max="20" step="1" value="'+riskCfg.maxTradesPerDay+'"></label></div>'+
  '<div id="mvAutoRiskStatus" class="mv-risk-guard-status" role="status">'+(s.autoPauseReason?'Automatiken pausad: '+mvPaperEsc(s.autoPauseReason):'Riskgränser sparas lokalt och kontrolleras före nya paper-trades.')+'</div>';
  host.appendChild(riskPanel);
- const saveRisk=()=>{const fields={dailyLossPct:'mvAutoDailyLoss',maxOpen:'mvAutoMaxOpen',lossStreak:'mvAutoLossStreak',portfolioRiskPct:'mvAutoPortfolioRisk',maxTradesPerDay:'mvAutoTradesDay'},patch={};for(const [k,id] of Object.entries(fields)){const el=document.getElementById(id);if(!el)continue;const limits={dailyLossPct:[.5,10],maxOpen:[1,20],lossStreak:[2,10],portfolioRiskPct:[.5,5],maxTradesPerDay:[1,20]}[k];patch[k]=Math.max(limits[0],Math.min(limits[1],Number(el.value)||limits[0]));el.value=patch[k];}mvAutoRiskSave(patch);const status=document.getElementById('mvAutoRiskStatus');if(status)status.textContent='Sparat · dagsförlust '+patch.dailyLossPct+'% · öppna positioner '+patch.maxOpen+' · förlustsvit '+patch.lossStreak+' · total risk '+patch.portfolioRiskPct+'% · trades/dag '+patch.maxTradesPerDay+'.';};
- ['mvAutoDailyLoss','mvAutoMaxOpen','mvAutoLossStreak','mvAutoPortfolioRisk','mvAutoTradesDay'].forEach(id=>document.getElementById(id)?.addEventListener('change',saveRisk));
- document.getElementById('mvPaperToggle')?.addEventListener('click',()=>{const x=mvPaperRead();x.auto=!x.auto;mvPaperWrite(x);mvPaperRender();});
+ const saveRisk=()=>{const fields={perTradeRiskPct:'mvAutoPerTradeRisk',dailyLossPct:'mvAutoDailyLoss',maxOpen:'mvAutoMaxOpen',lossStreak:'mvAutoLossStreak',portfolioRiskPct:'mvAutoPortfolioRisk',maxTradesPerDay:'mvAutoTradesDay'},patch={};for(const [k,id] of Object.entries(fields)){const el=document.getElementById(id);if(!el)continue;const limits={perTradeRiskPct:[.1,2],dailyLossPct:[.5,10],maxOpen:[1,20],lossStreak:[2,10],portfolioRiskPct:[.5,5],maxTradesPerDay:[1,20]}[k];patch[k]=Math.max(limits[0],Math.min(limits[1],Number(el.value)||limits[0]));el.value=patch[k];}mvAutoRiskSave(patch);const status=document.getElementById('mvAutoRiskStatus');if(status)status.textContent='Sparat · dagsförlust '+patch.dailyLossPct+'% · öppna positioner '+patch.maxOpen+' · förlustsvit '+patch.lossStreak+' · total risk '+patch.portfolioRiskPct+'% · trades/dag '+patch.maxTradesPerDay+'.';};
+ ['mvAutoPerTradeRisk','mvAutoDailyLoss','mvAutoMaxOpen','mvAutoLossStreak','mvAutoPortfolioRisk','mvAutoTradesDay'].forEach(id=>document.getElementById(id)?.addEventListener('change',saveRisk));
+ document.getElementById('mvPaperToggle')?.addEventListener('click',()=>{const x=mvPaperRead();x.auto=!x.auto;if(x.auto){x.autoPauseReason='';}mvPaperWrite(x);mvPaperRender();});
  document.getElementById('mvPaperReset')?.addEventListener('click',()=>{if(!confirm('Återställa demo-balansen till $10 000 och radera paper trading-historiken?'))return;const x={balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:false,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};mvPaperWrite(x);mvPaperRender();});
 }
 function mvPaperCaptureBar(id,bar){
@@ -3139,7 +3140,7 @@ function mvPaperProcess(){
 }
 function mvPaperConsider(candidates){
  const s=mvPaperRead();if(!s.auto||window.mvKillSwitchActive)return;
- const today=new Date().toISOString().slice(0,10);
+ const today=mvPaperLocalDate();
  const open=s.trades.filter(t=>t.status==='OPEN'||t.status==='PENDING');
  const unrealized=s.trades.filter(t=>t.status==='OPEN').reduce((sum,t)=>{
   const bar=mvPaperSnapshots[t.snapshotKey||t.symbol],risk=Math.abs(Number(t.entry)-Number(t.stop));
@@ -3151,8 +3152,8 @@ function mvPaperConsider(candidates){
  const dayStart=Math.max(1,Number(s.dailyStartEquity)||Number(s.startingBalance)||MV_PAPER_START);
  const riskCfg=mvAutoRiskConfig();
  if(equity-dayStart<=-(dayStart*riskCfg.dailyLossPct/100)){
-  s.dailyStopDate=today;
-  for(const t of open)if(t.status==='PENDING'){t.status='CANCELLED';t.exitReason='Dagsstopp −2% aktiverat';}
+  s.dailyStopDate=today;s.auto=false;s.autoPauseReason='Dagsförlustgräns '+riskCfg.dailyLossPct+'% nådd – automatiken pausad till manuell återstart.';
+  for(const t of open)if(t.status==='PENDING'){t.status='CANCELLED';t.exitReason='Dagsstopp −'+riskCfg.dailyLossPct+'% aktiverat';}
   mvPaperWrite(s);mvPaperRender();return;
  }
  if(s.dailyStopDate===today)return;
@@ -3161,7 +3162,7 @@ function mvPaperConsider(candidates){
  const closedForStreak=s.trades.filter(t=>t.status==='CLOSED').slice().sort((a,b)=>new Date(b.closedAt||b.closedAtMs||b.createdAt||0).getTime()-new Date(a.closedAt||a.closedAtMs||a.createdAt||0).getTime());
  let lossStreak=0;for(const trade of closedForStreak){const pnl=Number(trade.pnl??trade.rMultiple??0);if(pnl<0)lossStreak++;else break;}
  if(lossStreak>=riskCfg.lossStreak){s.auto=false;s.autoPauseReason='Förlustsvit '+lossStreak+' – automatiken pausad för manuell granskning.';mvPaperWrite(s);mvPaperRender();return;}
- const todayTrades=s.trades.filter(t=>String(t.createdAt||'').slice(0,10)===today&&t.status!=='CANCELLED');
+ const todayTrades=s.trades.filter(t=>mvPaperLocalDate(t.createdAt)===today&&t.status!=='CANCELLED');
  if(todayTrades.length>=riskCfg.maxTradesPerDay||open.length>=riskCfg.maxOpen)return;
  const openRisk=open.reduce((n,t)=>n+Math.max(0,Number(t.riskAmount)||0),0);
  const maxPortfolioRisk=equity*riskCfg.portfolioRiskPct/100;
@@ -3182,7 +3183,7 @@ function mvPaperConsider(candidates){
   if(open.some(t=>t.symbol===x.id))continue;
   const recent=s.trades.find(t=>t.symbol===x.id&&Date.now()-Date.parse(t.createdAt)<4*3600*1000&&['PENDING','OPEN','CLOSED'].includes(t.status));
   if(recent)continue;
-  const riskAmount=Math.min(equity*.005,maxPortfolioRisk-openRisk);
+  const riskAmount=Math.min(equity*riskCfg.perTradeRiskPct/100,maxPortfolioRisk-openRisk);
   if(riskAmount<1)break;
   const distance=Math.abs(Number(x.entry)-Number(x.stop));if(!(distance>0))continue;
   const horizon=x.horizon||'daytrade',snapshotKey=x.snapshotKey||x.id;
