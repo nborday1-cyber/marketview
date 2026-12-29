@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ema, rsi, metric, simulate } from '../scripts/historical-benchmark.mjs';
+import { ema, rsi, metric, simulate, portfolioMetric } from '../scripts/historical-benchmark.mjs';
 
 test('EMA returns a stable series after warmup', () => {
   const x = ema(Array.from({length:30},(_,i)=>i+1), 10);
@@ -39,4 +39,15 @@ test('EMA trend strategy identifies a sustained upward regime', async () => {
   const x = indicators(bars);
   assert.equal(signalAt(bars,x,300,'ema_trend'),1);
   assert.equal(signalAt(bars,x,300,'trend_ensemble'),1);
+});
+
+test('portfolio simulator caps concurrent positions and scales risk', () => {
+  const trades = Array.from({length:5},(_,i)=>({
+    entryTime:1, exitTime:2, riskUsd:100, notionalUsd:1000, pnl:200
+  }));
+  const result = portfolioMetric(trades,10000,0.0025,4);
+  assert.equal(result.trades,4);
+  assert.equal(result.skippedTrades,1);
+  assert.equal(result.netUsd,200);
+  assert.equal(result.maxConcurrentPositions,4);
 });
