@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt, walkForwardWindows } from '../scripts/historical-benchmark.mjs';
 import { fitSpread, adfTstat, pairSignalAt } from '../scripts/pairs-benchmark.mjs';
-import { carrySignal, carryPnl } from '../scripts/funding-carry-benchmark.mjs';
+import { carrySignal, carryPnl, parseKlineCsv, parseFundingCsv } from '../scripts/funding-carry-benchmark.mjs';
 
 test('EMA returns a stable series after warmup', () => {
   const x = ema(Array.from({length:30},(_,i)=>i+1), 10);
@@ -163,4 +163,18 @@ test('walk-forward windows are sequential and do not overlap', () => {
   assert.equal(windows[0].from,600);
   assert.equal(windows[0].to,windows[1].from);
   assert.equal(windows[3].to,998);
+});
+
+test('Binance Vision kline parser normalizes microsecond timestamps', () => {
+  const bars=parseKlineCsv('open_time,open,high,low,close,volume\\n1735689600000000,100,102,99,101,500');
+  assert.equal(bars.length,1);
+  assert.equal(bars[0].time,1735689600000);
+  assert.equal(bars[0].close,101);
+});
+
+test('Binance Vision funding parser reads settled funding rate', () => {
+  const rows=parseFundingCsv('calc_time,funding_interval_hours,last_funding_rate\\n1735689600000,8,0.0001');
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].time,1735689600000);
+  assert.equal(rows[0].rate,0.0001);
 });
