@@ -12,7 +12,7 @@ const BASES = ['https://data-api.binance.vision', 'https://api.binance.com'];
 const SYMBOLS = (process.env.MV_SYMBOLS || 'BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT,XRPUSDT,ADAUSDT,DOGEUSDT,LINKUSDT,LTCUSDT').split(',').map(x => x.trim().toUpperCase()).filter(Boolean).slice(0,20);
 const INTERVAL = process.env.MV_INTERVAL || '1h';
 const YEARS = Math.min(5, Math.max(1, Number(process.env.MV_YEARS) || 5));
-const MIN_TRADES = Math.max(0, Number(process.env.MV_MIN_TRADES) || 2000);
+const MIN_TRADES = Math.max(0, Number(process.env.MV_MIN_TRADES) || 5000);
 const FEE_PER_SIDE = 0.001;       // 0.10% each side
 const SLIPPAGE_PER_SIDE = 0.0002; // 0.02% each side
 const RISK_FRACTION = 0.01;
@@ -79,7 +79,7 @@ function signalAt(bars, x, i, id) {
   const variance = bars.slice(i - 20, i).reduce((s,z) => s + (z.close - mean) ** 2, 0) / 20;
   const z = variance > 0 ? (b.close - mean) / Math.sqrt(variance) : 0;
   switch (id) {
-    case 'trend': return dir && adx[i] >= 18 && b.close > e20[i] && r[i] > 50 && r[i] < 72 ? dir : dir === -1 && b.close < e20[i] && r[i] < 50 && r[i] > 28 ? -1 : 0;
+    case 'trend': return dir === 1 && adx[i] >= 18 && b.close > e20[i] && r[i] > 50 && r[i] < 72 ? 1 : dir === -1 && adx[i] >= 18 && b.close < e20[i] && r[i] < 50 && r[i] > 28 ? -1 : 0;
     case 'breakout': return b.close > prevHigh && relVol >= 1.15 ? 1 : b.close < prevLow && relVol >= 1.15 ? -1 : 0;
     case 'pullback': return dir === 1 && b.low <= e20[i] && b.close > e20[i] && r[i] > 48 ? 1 : dir === -1 && b.high >= e20[i] && b.close < e20[i] && r[i] < 52 ? -1 : 0;
     case 'momentum': return e9[i] > e21[i] && e21[i] > e50[i] && r[i] >= 52 && r[i] <= 72 ? 1 : e9[i] < e21[i] && e21[i] < e50[i] && r[i] <= 48 && r[i] >= 28 ? -1 : 0;
@@ -192,14 +192,14 @@ async function main() {
     totalCandles: [...new Map(assetResults.map(x => [x.symbol,x.candles])).values()].reduce((a,b)=>a+b,0),
     requestedMinimumTrades: MIN_TRADES, aggregateTrades,
     costModel: { feePerSidePct: FEE_PER_SIDE * 100, slippagePerSidePct: SLIPPAGE_PER_SIDE * 100, riskPerTradePct: RISK_FRACTION * 100, leverage: 1, sameBarStopTarget: 'stop-first' },
-    methodology: 'Signals use candle i close; entry is candle i+1 open. Each asset/strategy has independent 60/20/20 chronological split; untouched final 20% is not used for selection. Each strategy runs independently from $10,000, so asset P&Ls must not be added as one portfolio. This is a research simulation, not live fills.',
+    methodology: 'Signals use candle i close; entry is candle i+1 open. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy starts from an independent $10,000 account, so reported P&Ls must not be summed as a portfolio. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
     results: assetResults,
     researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,20000),
     tradeCountGatePassed: aggregateTrades >= MIN_TRADES
   };
   await fs.mkdir('artifacts', { recursive: true });
   await fs.writeFile('artifacts/historical-benchmark.json', JSON.stringify(output, null, 2));
-  const summary = assetResults.map(x => ({ symbol:x.symbol, strategy:x.strategy, trades:x.all.trades, netUsd:+x.all.netUsd.toFixed(2), winRate:+x.all.winRate.toFixed(1), pf:+x.all.profitFactor.toFixed(2), maxDD:+x.all.maxDrawdownPct.toFixed(1), validationNetUsd:+x.validation.netUsd.toFixed(2), validationPF:+x.validation.profitFactor.toFixed(2), testNetUsd:+x.untouchedTest.netUsd.toFixed(2), testTrades:x.untouchedTest.trades, testPF:+x.untouchedTest.profitFactor.toFixed(2), testDD:+x.untouchedTest.maxDrawdownPct.toFixed(1) }));
+  const summary = assetResults.map(x => ({ symbol:x.symbol, strategy:x.strategy, trades:x.all.trades, netUsd:+x.all.netUsd.toFixed(2), winRate:+x.all.winRate.toFixed(1), pf:+x.all.profitFactor.toFixed(2), maxDD:+x.all.maxDrawdownPct.toFixed(1), trainingNetUsd:+x.training.netUsd.toFixed(2), trainingPF:+x.training.profitFactor.toFixed(2), validationNetUsd:+x.validation.netUsd.toFixed(2), validationPF:+x.validation.profitFactor.toFixed(2), testNetUsd:+x.untouchedTest.netUsd.toFixed(2), testTrades:x.untouchedTest.trades, testPF:+x.untouchedTest.profitFactor.toFixed(2), testDD:+x.untouchedTest.maxDrawdownPct.toFixed(1) }));
   console.log(JSON.stringify({ assetsCompleted:output.assetsCompleted, totalCandles:output.totalCandles, aggregateTrades, tradeCountGatePassed:output.tradeCountGatePassed, summary }, null, 2));
   if (!output.tradeCountGatePassed) process.exitCode = 2;
 }
