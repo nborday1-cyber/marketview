@@ -2,9 +2,9 @@ name: MarketView quality gates
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'marketview-**']
   push:
-    branches: [main, marketview-12.2-quality-gates]
+    branches: [main, 'marketview-**']
   workflow_dispatch:
 
 permissions:
