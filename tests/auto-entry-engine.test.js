@@ -163,3 +163,27 @@ test('company horizon analysis runs after the full analysis button without chang
   assert.ok(html.includes("scanHorizonOne(companyRow,'longterm')"));
   assert.doesNotMatch(html.slice(html.indexOf('<script id="mv-company-horizons-v126">'),html.indexOf('</script>',html.indexOf('<script id="mv-company-horizons-v126">'))),/mvPaperOpen|mvPaperConsider|auto=true/);
 });
+
+test('manual all-horizon scan shares one three-entry cap across every scanner', () => {
+  assert.match(html, /const scanCycle=window\.mvPaperScanCycle\|\|null/);
+  assert.match(html, /Number\(scanCycle\?\.openedCount\|\|0\)>=3/);
+  assert.match(html, /scanCycle\.openedCount=\(Number\(scanCycle\.openedCount\)\|\|0\)\+1/);
+  assert.match(html, /openedHorizons:new Set\(\),opened:\[\],openedCount:0/);
+});
+
+test('manual scan diagnostics report the aggregate number of opened trades', () => {
+  assert.match(html, /opened:scanCycle\?scanCycle\.openedCount:newTodayCount/);
+  assert.match(html, /cycle\.openedCount\+' öppnade totalt/);
+});
+
+test('each horizon risk and position cap can be configured from the UI', () => {
+  for (const id of ['mvAutoDayRisk','mvAutoSwingRisk','mvAutoLongRisk','mvAutoDayMax','mvAutoSwingMax','mvAutoLongMax']) {
+    assert.ok(html.includes(id), 'missing risk control ' + id);
+  }
+  assert.match(html, /daytradeRiskPct:'mvAutoDayRisk'/);
+  assert.match(html, /swingRiskPct:'mvAutoSwingRisk'/);
+  assert.match(html, /longtermRiskPct:'mvAutoLongRisk'/);
+  assert.match(html, /daytradeMaxOpen:'mvAutoDayMax'/);
+  assert.match(html, /swingMaxOpen:'mvAutoSwingMax'/);
+  assert.match(html, /longtermMaxOpen:'mvAutoLongMax'/);
+});
