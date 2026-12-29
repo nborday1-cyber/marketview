@@ -4,10 +4,13 @@ on:
   pull_request:
     paths:
       - 'scripts/historical-benchmark.mjs'
+      - 'scripts/pairs-benchmark.mjs'
+      - 'scripts/funding-carry-benchmark.mjs'
+      - 'scripts/cross-sectional-benchmark.mjs'
       - 'tests/historical-benchmark.test.js'
       - '.github/workflows/historical-benchmark.yml'
   push:
-    branches: [marketview-13-historical-learning]
+    branches: [marketview-13-historical-learning, marketview-14-alternative-strategies, marketview-14-alternative-strategies-rerun]
     paths:
       - 'scripts/historical-benchmark.mjs'
       - 'tests/historical-benchmark.test.js'
@@ -35,4 +38,40 @@ jobs:
         with:
           name: marketview-five-year-benchmark
           path: artifacts/historical-benchmark.json
+          if-no-files-found: warn
+      - name: Run five-year daily cointegration pairs benchmark
+        run: node scripts/pairs-benchmark.mjs
+        env:
+          MV_PAIR_YEARS: '5'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-pairs-base-cost
+          path: artifacts/pairs-benchmark.json
+          if-no-files-found: warn
+      - name: Run five-year funding carry benchmark
+        run: node scripts/funding-carry-benchmark.mjs
+        env:
+          MV_CARRY_YEARS: '5'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-funding-carry-base
+          path: artifacts/funding-carry-benchmark.json
+          if-no-files-found: warn
+      - name: Run five-year daily cross-sectional momentum and reversal benchmark
+        run: node scripts/cross-sectional-benchmark.mjs
+        env:
+          MV_XS_YEARS: '5'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-cross-sectional-base
+          path: artifacts/cross-sectional-benchmark.json
           if-no-files-found: warn

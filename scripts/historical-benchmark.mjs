@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * MarketView 13 historical research benchmark.
- * Downloads five years of BTCUSDT 1h candles from Binance, then runs
+ * MarketView 14.1 expanded alternative-strategy research benchmark.
+ * Downloads five years of multi-asset Binance candles, then runs
  * independent, chronological, no-lookahead strategy simulations.
  *
  * This is a research harness, not a live execution engine or a promise of profit.
@@ -83,6 +83,7 @@ function signalAt(bars, x, i, id) {
   const prevLow = Math.min(...bars.slice(i - 20, i).map(z => z.low));
   const prevHigh55 = Math.max(...bars.slice(i - 55, i).map(z => z.high));
   const prevLow55 = Math.min(...bars.slice(i - 55, i).map(z => z.low));
+  const momentum42 = bars[i - 42]?.close > 0 ? b.close / bars[i - 42].close - 1 : 0;
   const momentum60 = bars[i - 60]?.close > 0 ? b.close / bars[i - 60].close - 1 : 0;
   const momentum180 = bars[i - 180]?.close > 0 ? b.close / bars[i - 180].close - 1 : 0;
   const momentum540 = bars[i - 540]?.close > 0 ? b.close / bars[i - 540].close - 1 : 0;
@@ -113,6 +114,9 @@ function signalAt(bars, x, i, id) {
     case 'ts_mom_30d': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 18 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 18 ? -1 : 0;
     case 'ts_mom_30d_adx22': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 22 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 22 ? -1 : 0;
     case 'ts_mom_30d_adx25': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 25 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 25 ? -1 : 0;
+    case 'ts_mom_30d_adx26': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 26 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 26 ? -1 : 0;
+    case 'ts_mom_30d_adx27': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 27 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 27 ? -1 : 0;
+    case 'ts_mom_30d_adx28': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 28 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 28 ? -1 : 0;
     case 'ts_mom_30d_adx30': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 30 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 30 ? -1 : 0;
     case 'ts_mom_30d_adx35': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 35 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 35 ? -1 : 0;
     case 'ts_mom_30d_adx40': return momentum180 > 0.08 && b.close > e200[i] && adx[i] >= 40 ? 1 : momentum180 < -0.08 && b.close < e200[i] && adx[i] >= 40 ? -1 : 0;
@@ -125,6 +129,85 @@ function signalAt(bars, x, i, id) {
     case 'macd_pullback': return b.close > e200[i] && e50[i] > e200[i] && macd[i] > macdSignal[i] && macd[i - 1] <= macdSignal[i - 1] && r[i] < 68 ? 1 : b.close < e200[i] && e50[i] < e200[i] && macd[i] < macdSignal[i] && macd[i - 1] >= macdSignal[i - 1] && r[i] > 32 ? -1 : 0;
     case 'cci_pullback': return b.close > e200[i] && e50[i] > e200[i] && cci[i - 1] < -100 && cci[i] >= -100 ? 1 : b.close < e200[i] && e50[i] < e200[i] && cci[i - 1] > 100 && cci[i] <= 100 ? -1 : 0;
     case 'keltner_reentry': return b.close > e200[i] && e50[i] > e200[i] && p.close < e20[i - 1] - 1.5 * a[i - 1] && b.close > e20[i] - 1.5 * a[i] ? 1 : b.close < e200[i] && e50[i] < e200[i] && p.close > e20[i - 1] + 1.5 * a[i - 1] && b.close < e20[i] + 1.5 * a[i] ? -1 : 0;
+    case 'vol_squeeze_breakout':
+    case 'vol_squeeze_q15':
+    case 'vol_squeeze_q20':
+    case 'vol_squeeze_q30': {
+      if (i < 320) return 0;
+      const recentAtr = bars.slice(i - 10, i).reduce((sum, _, k) => sum + (x.atr[i - 10 + k] || 0), 0) / 10;
+      const history = bars.slice(i - 110, i - 10).map((_, k) => x.atr[i - 110 + k]).filter(Number.isFinite).sort((u,v)=>u-v);
+      if (!history.length) return 0;
+      const quantile = id === 'vol_squeeze_q15' ? 0.15 : id === 'vol_squeeze_q20' ? 0.20 : id === 'vol_squeeze_q30' ? 0.30 : 0.25;
+      const volumeThreshold = id === 'vol_squeeze_q30' ? 1.5 : 1.3;
+      const q = history[Math.floor((history.length - 1) * quantile)];
+      const compressed = recentAtr <= q;
+      return compressed && b.close > prevHigh && relVol >= volumeThreshold && b.close > e200[i] ? 1
+        : compressed && b.close < prevLow && relVol >= volumeThreshold && b.close < e200[i] ? -1 : 0;
+    }
+    case 'liquidity_sweep_reversal': {
+      const range = Math.max(1e-12, b.high - b.low);
+      const lowerWick = Math.min(b.open, b.close) - b.low;
+      const upperWick = b.high - Math.max(b.open, b.close);
+      const sweptLow = b.low < prevLow && b.close > prevLow && lowerWick / range >= 0.35;
+      const sweptHigh = b.high > prevHigh && b.close < prevHigh && upperWick / range >= 0.35;
+      return sweptLow && relVol >= 1.2 ? 1 : sweptHigh && relVol >= 1.2 ? -1 : 0;
+    }
+    case 'failed_breakout_reversal': {
+      const range = Math.max(1e-12, b.high - b.low);
+      const failedHigh = b.high > prevHigh55 && b.close < prevHigh55 && (b.high - b.close) / range >= 0.5;
+      const failedLow = b.low < prevLow55 && b.close > prevLow55 && (b.close - b.low) / range >= 0.5;
+      return failedLow && relVol >= 1.15 ? 1 : failedHigh && relVol >= 1.15 ? -1 : 0;
+    }
+    case 'range_expansion_followthrough':
+    case 'range_expansion_15x':
+    case 'range_expansion_20x':
+    case 'range_expansion_15x_v12':
+    case 'range_expansion_20x_v18':
+    case 'range_expansion_adx20': {
+      const ranges = bars.slice(i - 20, i).map((bar, k) => Math.max(bar.high - bar.low, Math.abs(bar.high - bars[i - 21 + k].close), Math.abs(bar.low - bars[i - 21 + k].close))).sort((u,v)=>u-v);
+      const medianRange = ranges[Math.floor(ranges.length / 2)] || 0;
+      const currentRange = Math.max(b.high - b.low, Math.abs(b.high - p.close), Math.abs(b.low - p.close));
+      const closeLocation = (b.close - b.low) / Math.max(1e-12, b.high - b.low);
+      const config = {
+        range_expansion_followthrough: [1.8,1.5,0.8],
+        range_expansion_15x: [1.5,1.5,0.8],
+        range_expansion_20x: [2.0,1.5,0.8],
+        range_expansion_15x_v12: [1.5,1.2,0.75],
+        range_expansion_20x_v18: [2.0,1.8,0.85],
+        range_expansion_adx20: [2.0,1.5,0.8]
+      }[id];
+      const expansion = currentRange >= medianRange * config[0] && relVol >= config[1];
+      const trendStrengthOk = id !== 'range_expansion_adx20' || adx[i] >= 20;
+      return trendStrengthOk && expansion && closeLocation >= config[2] && b.close > e200[i] ? 1
+        : trendStrengthOk && expansion && closeLocation <= 1-config[2] && b.close < e200[i] ? -1 : 0;
+    }
+    case 'ctrend_factor': {
+      // Research-inspired CTREND proxy: multi-horizon price trend confirmed by volume.
+      // This is a transparent rules-based proxy, not a replication of the paper's ML factor.
+      const aligned = momentum42 > 0 && momentum180 > 0 && momentum540 > 0 && b.close > e200[i];
+      const alignedDown = momentum42 < 0 && momentum180 < 0 && momentum540 < 0 && b.close < e200[i];
+      return aligned && relVol >= 0.8 ? 1 : alignedDown && relVol >= 0.8 ? -1 : 0;
+    }
+    case 'anchor_low_reversal': {
+      // Behavioral-anchor proxy: rebound from a rolling 90-day low after a sustained drawdown.
+      if (i < 540) return 0;
+      const anchorLow = Math.min(...bars.slice(i - 540, i).map(bar => bar.low));
+      const priorHigh10 = Math.max(...bars.slice(i - 10, i).map(bar => bar.high));
+      const reclaimed = b.close > anchorLow + 2 * a[i] && b.close > priorHigh10;
+      return momentum180 < -0.08 && reclaimed && relVol >= 0.8 ? 1 : 0;
+    }
+    case 'donchian_adx30_vol': {
+      const strongTrend = adx[i] >= 30 && e50[i] > e200[i] && e50[i] > e50[i - 10];
+      const strongDowntrend = adx[i] >= 30 && e50[i] < e200[i] && e50[i] < e50[i - 10];
+      return strongTrend && b.close > prevHigh55 && relVol >= 1.5 ? 1
+        : strongDowntrend && b.close < prevLow55 && relVol >= 1.5 ? -1 : 0;
+    }
+    case 'donchian_adx35_vol20': {
+      const strongTrend = adx[i] >= 35 && e50[i] > e200[i] && e50[i] > e50[i - 10];
+      const strongDowntrend = adx[i] >= 35 && e50[i] < e200[i] && e50[i] < e50[i - 10];
+      return strongTrend && b.close > prevHigh55 && relVol >= 2.0 ? 1
+        : strongDowntrend && b.close < prevLow55 && relVol >= 2.0 ? -1 : 0;
+    }
     case 'trend_ensemble': {
       const emaSignal = signalAt(bars, x, i, 'ema_trend');
       const momentumSignal = signalAt(bars, x, i, 'ts_mom_30d');
@@ -133,7 +216,16 @@ function signalAt(bars, x, i, id) {
     default: return 0;
   }
 }
-function portfolioMetric(trades, initial = START_EQUITY, riskFraction = 0.0025, maxPositions = 4) {
+function walkForwardWindows(length, initialFraction = 0.60, folds = 4) {
+  const start = Math.max(220, Math.floor(length * initialFraction));
+  const end = length - 2;
+  const size = (end - start) / folds;
+  return Array.from({length:folds},(_,i)=>({
+    from:Math.floor(start+i*size),
+    to:Math.floor(start+(i+1)*size)
+  })).filter(w=>w.to>w.from+20);
+}
+function portfolioMetric(trades, initial = START_EQUITY, riskFraction = 0.0025, maxPositions = 4, maxGrossExposure = 1) {
   const ordered = [...trades].sort((a,b) => a.entryTime - b.entryTime || a.exitTime - b.exitTime);
   let equity = initial, peak = initial, maxDD = 0, wins = 0, grossWin = 0, grossLoss = 0, executed = 0, skipped = 0;
   const active = [];
@@ -154,7 +246,7 @@ function portfolioMetric(trades, initial = START_EQUITY, riskFraction = 0.0025, 
     const scale = riskUsd / t.riskUsd;
     const notionalUsd = t.notionalUsd * scale;
     const openNotional = active.reduce((sum,p) => sum + p.notionalUsd, 0);
-    if (openNotional + notionalUsd > equity || equity <= 0) { skipped++; continue; }
+    if (openNotional + notionalUsd > equity * maxGrossExposure || equity <= 0) { skipped++; continue; }
     const pnl = (t.pnl / t.riskUsd) * riskUsd;
     active.push({ exitTime: t.exitTime, pnl, notionalUsd });
     executed++;
@@ -166,7 +258,7 @@ function portfolioMetric(trades, initial = START_EQUITY, riskFraction = 0.0025, 
     netUsd: equity - initial, returnPct: (equity - initial) / initial * 100,
     realizedMaxDrawdownPct: maxDD * 100, endingEquity: equity,
     riskPerPositionPct: riskFraction * 100, maxConcurrentPositions: maxPositions,
-    maxGrossExposure: '1x'
+    maxGrossExposure: String(maxGrossExposure) + 'x'
   };
 }
 function buyHoldMetric(bars, from, to) {
@@ -201,8 +293,8 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   const x = indicators(bars), trades = [];
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
-  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble'].includes(id);
-  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry'].includes(id);
+  const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','range_expansion_adx20','donchian_adx30_vol','donchian_adx35_vol20','ctrend_factor'].includes(id);
+  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','liquidity_sweep_reversal','failed_breakout_reversal','anchor_low_reversal'].includes(id);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
     const side = signalAt(bars, x, i, id);
@@ -288,17 +380,26 @@ async function fetchHistory(symbol) {
   const unique = [...new Map(rows.map(x => [x.time, x])).values()].sort((a,b) => a.time - b.time);
   return unique.filter((x,i) => i === 0 || x.time > unique[i-1].time);
 }
-export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric };
+export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric, walkForwardWindows };
 
 async function main() {
   console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
-  const assetResults = [], researchMemory = [];
+  const assetResults = [], researchMemory = [], walkForwardTrades = [];
+  const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','range_expansion_adx20','donchian_adx30_vol','donchian_adx35_vol20','ts_mom_30d_adx30','vol_squeeze_q30','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28'];
   for (const symbol of SYMBOLS) {
     try {
       const bars = await fetchHistory(symbol);
       if (bars.length < 1000) { console.warn(symbol, 'skipped: only', bars.length, 'candles'); continue; }
       const warm = Math.max(220, Math.floor(bars.length * 0.60)), validationEnd = Math.floor(bars.length * 0.80);
-      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry'];
+      const ids = ['trend','breakout','pullback','momentum','mean_reversion','donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','liquidity_sweep_reversal','failed_breakout_reversal','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','range_expansion_adx20','donchian_adx30_vol','donchian_adx35_vol20','ctrend_factor','anchor_low_reversal'];
+      const wfWindows = walkForwardWindows(bars.length);
+      for (const wfStrategy of wfStrategies) {
+        for (let fold=0;fold<wfWindows.length;fold++) {
+          const window=wfWindows[fold];
+          const wfTrades=simulate(bars,wfStrategy,window.from,window.to,symbol);
+          walkForwardTrades.push(...wfTrades.map(t=>({...t,walkForwardStrategy:wfStrategy,walkForwardFold:fold+1})));
+        }
+      }
       for (const id of ids) {
         const all = simulate(bars, id, 220, bars.length - 2, symbol);
         const training = simulate(bars, id, 220, warm, symbol);
@@ -322,7 +423,7 @@ async function main() {
   for (const strategy of [...new Set(researchMemory.map(t => t.strategy))]) {
     const strategyTrades = researchMemory.filter(t => t.strategy === strategy);
     for (const split of ['training','validation','untouchedTest']) {
-      diversifiedPortfolioResults.push({ strategy, split, ...portfolioMetric(strategyTrades.filter(t => t.split === split), START_EQUITY, 0.001, 9) });
+      diversifiedPortfolioResults.push({ strategy, split, ...portfolioMetric(strategyTrades.filter(t => t.split === split), START_EQUITY, 0.001, 9, 0.9) });
     }
   }
   const yearlyPortfolioResults = [];
@@ -331,7 +432,7 @@ async function main() {
     const strategyTrades = researchMemory.filter(t => t.strategy === strategy);
     for (const year of years) {
       const yearTrades = strategyTrades.filter(t => new Date(t.entryTime).getUTCFullYear() === year);
-      if (yearTrades.length) yearlyPortfolioResults.push({ strategy, year, ...portfolioMetric(yearTrades, START_EQUITY, 0.001, 9) });
+      if (yearTrades.length) yearlyPortfolioResults.push({ strategy, year, ...portfolioMetric(yearTrades, START_EQUITY, 0.001, 9, 0.9) });
     }
   }
   const strategyAssessment = [];
@@ -353,11 +454,29 @@ async function main() {
     const diversifiedFailures = failuresFor(diversified);
     strategyAssessment.push({
       strategy,
-      status: !conservativeFailures.length && !diversifiedFailures.length ? 'paper_candidate' : 'not_qualified',
-      conservative: { status: conservativeFailures.length ? 'not_qualified' : 'paper_candidate', failures: conservativeFailures, trainingPF: conservative.training?.profitFactor ?? null, validationPF: conservative.validation?.profitFactor ?? null, testTrades: conservative.untouchedTest?.trades ?? 0, testPF: conservative.untouchedTest?.profitFactor ?? null, testNetUsd: conservative.untouchedTest?.netUsd ?? null, testDrawdownPct: conservative.untouchedTest?.realizedMaxDrawdownPct ?? null },
-      diversified: { status: diversifiedFailures.length ? 'not_qualified' : 'paper_candidate', failures: diversifiedFailures, trainingPF: diversified.training?.profitFactor ?? null, validationPF: diversified.validation?.profitFactor ?? null, testTrades: diversified.untouchedTest?.trades ?? 0, testPF: diversified.untouchedTest?.profitFactor ?? null, testNetUsd: diversified.untouchedTest?.netUsd ?? null, testDrawdownPct: diversified.untouchedTest?.realizedMaxDrawdownPct ?? null }
+      status: !conservativeFailures.length && !diversifiedFailures.length ? 'historical_candidate_only' : 'not_qualified',
+      conservative: { status: conservativeFailures.length ? 'not_qualified' : 'historical_candidate_only', failures: conservativeFailures, trainingPF: conservative.training?.profitFactor ?? null, validationPF: conservative.validation?.profitFactor ?? null, testTrades: conservative.untouchedTest?.trades ?? 0, testPF: conservative.untouchedTest?.profitFactor ?? null, testNetUsd: conservative.untouchedTest?.netUsd ?? null, testDrawdownPct: conservative.untouchedTest?.realizedMaxDrawdownPct ?? null },
+      diversified: { status: diversifiedFailures.length ? 'not_qualified' : 'historical_candidate_only', failures: diversifiedFailures, trainingPF: diversified.training?.profitFactor ?? null, validationPF: diversified.validation?.profitFactor ?? null, testTrades: diversified.untouchedTest?.trades ?? 0, testPF: diversified.untouchedTest?.profitFactor ?? null, testNetUsd: diversified.untouchedTest?.netUsd ?? null, testDrawdownPct: diversified.untouchedTest?.realizedMaxDrawdownPct ?? null }
     });
   }
+  const walkForwardWindowsUsed = walkForwardWindows(Math.min(...assetResults.map(x=>x.candles)));
+  const walkForwardCandidates = wfStrategies.map(strategy=>{
+    const folds=walkForwardWindowsUsed.map((window,fold)=> {
+      const trades=walkForwardTrades.filter(t=>t.walkForwardStrategy===strategy&&t.walkForwardFold===fold+1);
+      return {
+        fold:fold+1,fromIndex:window.from,toIndex:window.to,
+        diversified:portfolioMetric(trades,START_EQUITY,0.001,9,0.9),
+        conservative:portfolioMetric(trades,START_EQUITY,0.0025,4,1)
+      };
+    });
+    const failures=[];
+    if(folds.length!==4)failures.push('four complete walk-forward folds not available');
+    if(folds.some(f=>f.diversified.trades<25))failures.push('fewer than 25 diversified trades in a fold');
+    if(folds.some(f=>f.diversified.profitFactor<1.05))failures.push('diversified fold PF below 1.05');
+    if(folds.some(f=>f.diversified.netUsd<=0))failures.push('negative diversified fold net P&L');
+    if(folds.some(f=>f.diversified.realizedMaxDrawdownPct>10))failures.push('diversified fold drawdown above 10%');
+    return {strategy,fixedParameters:true,status:failures.length?'not_qualified':'historical_walk_forward_candidate_only',failures,folds};
+  });
   const aggregateTrades = researchMemory.length;
   const output = {
     generatedAt: new Date().toISOString(), symbolsRequested: SYMBOLS, interval: INTERVAL, yearsRequested: YEARS,
@@ -365,11 +484,14 @@ async function main() {
     totalCandles: [...new Map(assetResults.map(x => [x.symbol,x.candles])).values()].reduce((a,b)=>a+b,0),
     requestedMinimumTrades: MIN_TRADES, aggregateTrades,
     costModel: { feePerSidePct: FEE_PER_SIDE * 100, slippagePerSidePct: SLIPPAGE_PER_SIDE * 100, riskPerTradePct: RISK_FRACTION * 100, leverage: 1, sameBarStopTarget: 'stop-first' },
-    methodology: 'Signals use candle i close; entry is candle i+1 open. Eight high-win-rate mean-reversion/pullback candidates (RSI-2, RSI pullback, Bollinger re-entry, stochastic pullback, EMA-RSI reclaim, MACD pullback, CCI pullback, Keltner re-entry) use 1.5 ATR initial stops, 1R targets and a 36-bar time stop; their win rate is reported alongside net expectancy and profit factor so a 60% hit rate cannot hide negative economics. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills.',
+    methodology: 'Signals use candle i close; entry is candle i+1 open. Eight high-win-rate mean-reversion/pullback candidates (RSI-2, RSI pullback, Bollinger re-entry, stochastic pullback, EMA-RSI reclaim, MACD pullback, CCI pullback, Keltner re-entry) use 1.5 ATR initial stops, 1R targets and a 36-bar time stop; their win rate is reported alongside net expectancy and profit factor so a 60% hit rate cannot hide negative economics. Each asset/strategy has independent chronological 60/20/20 training/validation/untouched-test split. Use training and validation only for selection; never choose using untouched test. Each asset/strategy is first simulated independently for diagnostics; separate portfolioResults then rescale the trades into one shared $10,000 account per strategy and split with 0.25% risk per position, at most four concurrent positions, and 1x gross exposure. Shorts are synthetic directional exposure; historical perpetual funding, borrow, liquidation and market impact are not modelled. This is a research simulation, not live fills. Any historical_candidate_only label is not a live approval; liveApproval remains false until independent forward paper trading and execution-risk validation are complete.',
     results: assetResults,
     portfolioModel: { startingEquityUsd: START_EQUITY, variants: [{name:'conservative',riskPerPositionPct:0.25,maxConcurrentPositions:4,maxGrossExposure:'1x'},{name:'diversified',riskPerPositionPct:0.10,maxConcurrentPositions:9,maxGrossExposure:'0.9x'}], note: 'One shared account per strategy and per chronological split. Trade P&L is rescaled from each isolated asset backtest by its net R multiple. Conservative model: at most four concurrent positions; diversified model: at most nine concurrent positions at 0.10% risk each. Both enforce a gross notional cap no greater than 1x. Drawdown is realized-only, not intratrade mark-to-market.' },
     portfolioResults, diversifiedPortfolioResults, yearlyPortfolioResults, strategyAssessment,
+    walkForwardCandidates: { candidates:walkForwardCandidates, note:'Four sequential out-of-sample windows after an initial 60% warmup, with parameters fixed. These historical windows are diagnostic, not a future live paper period.' },
     researchMemory: researchMemory.sort((a,b)=>b.exitTime-a.exitTime).slice(0,50000),
+    testSetStatus: 'exploratory_not_pristine_due_to_repeated_strategy_search; future forward data required for independent confirmation',
+    liveApproval: { approved: false, reason: 'Historical OHLCV backtests alone cannot approve live execution. Forward paper trading, mark-to-market risk, funding/borrow, executable spread and slippage, venue reconciliation, kill-switch and operational validation are mandatory.' },
     tradeCountGatePassed: aggregateTrades >= MIN_TRADES
   };
   await fs.mkdir('artifacts', { recursive: true });

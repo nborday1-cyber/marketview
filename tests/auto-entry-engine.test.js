@@ -16,7 +16,7 @@ test('schema migration preserves the existing explicit auto-trading choice', () 
 
 test('daily loss and loss-streak protections block entries without switching auto off', () => {
   assert.match(html, /s\.dailyStopDate=today;s\.autoPauseReason='Nya entries blockerade resten av dagen/);
-  assert.match(html, /if\(lossStreak>=riskCfg\.lossStreak\)\{const latestLoss=/);
+  assert.match(html, /if\(mode==='quality'&&lossStreak>=riskCfg\.lossStreak\)\{const latestLoss=/);
   assert.match(html, /Nya entries blockerade i en 4-timmars återhämtningsperiod/);
   assert.doesNotMatch(html, /s\.dailyStopDate=today;s\.auto=false/);
   assert.doesNotMatch(html, /if\(lossStreak>=riskCfg\.lossStreak\)\{s\.auto=false/);
@@ -107,7 +107,7 @@ test('swing and long-term scanner require daily Adaptive Intelligence confirmati
 
 test('paper auto-entry refuses candidates without matching adaptive approval', () => {
   assert.ok(html.includes('x?.adaptive?.confirmed===true&&x.adaptive.side===x.side'));
-  assert.ok(html.includes('!adaptiveAllows||!x?.confirmed||v.qualifies!==true'));
+  assert.ok(html.includes('!adaptiveAllows||!x?.confirmed'));
 });
 
 test('swing scanner requires at least 100 daily bars for adaptive analysis', () => {
@@ -190,4 +190,26 @@ test('each horizon risk and position cap can be configured from the UI', () => {
   assert.match(html, /daytradeMaxOpen:'mvAutoDayMax'/);
   assert.match(html, /swingMaxOpen:'mvAutoSwingMax'/);
   assert.match(html, /longtermMaxOpen:'mvAutoLongMax'/);
+});
+
+test('demo exposes separate experiment and quality modes with persisted selection', () => {
+  assert.match(html, /const MV_PAPER_MODE_KEY='mv_paper_training_mode_v1'/);
+  assert.match(html, /function mvPaperModeRead\(\)/);
+  assert.match(html, /function mvPaperModeSet\(mode\)/);
+  assert.match(html, /id="mvPaperMode"/);
+  assert.match(html, /mvPaperModeSet\(mvPaperModeRead\(\)==='experiment'\?'quality':'experiment'\)/);
+});
+
+test('experiment mode permits exploratory candidates while retaining live data and risk-level checks', () => {
+  assert.match(html, /const experimentAllows=Number\(x\?\.score\)>=55&&Number\(x\?\.adaptive\?\.quality\)>=58/);
+  assert.match(html, /mode==='experiment'\?experimentAllows:qualityAllows/);
+  assert.match(html, /adaptiveAllows&&x\.confirmed===true&&x\.liquidityVerified!==false/);
+  assert.match(html, /age<=\(x\.horizon==='daytrade'\?600:3\*86400\)/);
+  assert.match(html, /entry>0&&stop>0&&target>0&&Math\.abs\(entry-stop\)>0&&rr>=1\.4/);
+});
+
+test('experiment mode uses smaller demo risk and quality mode retains stricter qualification', () => {
+  assert.match(html, /daytradeRiskPct:\.2,swingRiskPct:\.15,longtermRiskPct:\.1/);
+  assert.match(html, /mode==='quality'&&lossStreak>=riskCfg\.lossStreak/);
+  assert.match(html, /n>=30&&Number\.isFinite\(wr\)&&wr>=52&&Number\.isFinite\(pf\)&&pf>=1\.2/);
 });
