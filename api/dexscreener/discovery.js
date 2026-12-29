@@ -117,7 +117,13 @@ export default async function handler(req, res) {
     const key = item.chainId + ":" + item.tokenAddress.toLowerCase();
     const pairs = (pairsByToken.get(key) || []).filter(pair => pair && pair.priceUsd && Number.isFinite(Number(pair.priceUsd)));
     if (!pairs.length) continue;
-    const pair = pairs.sort((a, b) => Number(b?.liquidity?.usd || 0) - Number(a?.liquidity?.usd || 0))[0];
+    const now = Date.now();
+    const recentPairs = pairs.filter(p => {
+      const created = Number(p?.pairCreatedAt || 0);
+      return created > 0 && created <= now + 5 * 60 * 1000 && now - created <= 7 * 86400000;
+    });
+    const pairPool = recentPairs.length ? recentPairs : pairs;
+    const pair = pairPool.sort((a, b) => Number(b?.liquidity?.usd || 0) - Number(a?.liquidity?.usd || 0))[0];
     const tokenIsBase = String(pair.baseToken?.address || "").toLowerCase() === item.tokenAddress.toLowerCase();
     const token = tokenIsBase ? pair.baseToken : pair.quoteToken;
     const txns = pair.txns || {};
