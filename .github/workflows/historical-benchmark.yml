@@ -5,6 +5,7 @@ on:
     paths:
       - 'scripts/historical-benchmark.mjs'
       - 'scripts/pairs-benchmark.mjs'
+      - 'scripts/funding-carry-benchmark.mjs'
       - 'tests/historical-benchmark.test.js'
       - '.github/workflows/historical-benchmark.yml'
   push:
@@ -48,4 +49,16 @@ jobs:
         with:
           name: marketview-pairs-base-cost
           path: artifacts/pairs-benchmark.json
+          if-no-files-found: warn
+      - name: Run five-year funding carry benchmark
+        run: node scripts/funding-carry-benchmark.mjs
+        env:
+          MV_CARRY_YEARS: '5'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-funding-carry-base
+          path: artifacts/funding-carry-benchmark.json
           if-no-files-found: warn
