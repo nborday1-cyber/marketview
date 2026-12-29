@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt, walkForwardWindows } from '../scripts/historical-benchmark.mjs';
 import { fitSpread, adfTstat, pairSignalAt } from '../scripts/pairs-benchmark.mjs';
-import { carrySignal, carryPnl, parseKlineCsv, parseFundingCsv } from '../scripts/funding-carry-benchmark.mjs';
+import { carrySignal, carryPnl, parseKlineCsv, parseFundingCsv, unzipCsv } from '../scripts/funding-carry-benchmark.mjs';
+import { deflateRawSync } from 'node:zlib';
 
 test('EMA returns a stable series after warmup', () => {
   const x = ema(Array.from({length:30},(_,i)=>i+1), 10);
@@ -177,4 +178,20 @@ test('Binance Vision funding parser reads settled funding rate', () => {
   assert.equal(rows.length,1);
   assert.equal(rows[0].time,1735689600000);
   assert.equal(rows[0].rate,0.0001);
+  assert.equal(rows[0].intervalHours,8);
+});
+
+test('Binance Vision ZIP parser extracts the CSV payload', () => {
+  const name=Buffer.from('sample.csv'),csv=Buffer.from('time,value\\n1,ok\\n'),compressed=deflateRawSync(csv);
+  const local=Buffer.alloc(30+name.length+compressed.length);
+  local.writeUInt32LE(0x04034b50,0);local.writeUInt16LE(20,4);local.writeUInt16LE(8,8);
+  local.writeUInt32LE(compressed.length,18);local.writeUInt32LE(csv.length,22);
+  local.writeUInt16LE(name.length,26);name.copy(local,30);compressed.copy(local,30+name.length);
+  const central=Buffer.alloc(46+name.length);
+  central.writeUInt32LE(0x02014b50,0);central.writeUInt16LE(20,4);central.writeUInt16LE(20,6);central.writeUInt16LE(8,10);
+  central.writeUInt32LE(compressed.length,20);central.writeUInt32LE(csv.length,24);central.writeUInt16LE(name.length,28);
+  name.copy(central,46);
+  const eocd=Buffer.alloc(22);eocd.writeUInt32LE(0x06054b50,0);eocd.writeUInt16LE(1,8);eocd.writeUInt16LE(1,10);
+  eocd.writeUInt32LE(central.length,12);eocd.writeUInt32LE(local.length,16);
+  assert.equal(unzipCsv(Buffer.concat([local,central,eocd])),csv.toString());
 });
