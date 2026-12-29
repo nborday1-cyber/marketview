@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt } from '../scripts/historical-benchmark.mjs';
+import { fitSpread, adfTstat, pairSignalAt } from '../scripts/pairs-benchmark.mjs';
 
 test('EMA returns a stable series after warmup', () => {
   const x = ema(Array.from({length:30},(_,i)=>i+1), 10);
@@ -106,4 +107,25 @@ test('behavioral anchored-low reversal waits for drawdown and reclaim', () => {
   bars[i]={time:i*14400000,open:close-1,high:close+1,low:close-1.5,close,volume:1500};
   const x=indicators(bars);
   assert.equal(signalAt(bars,x,i,'anchor_low_reversal'),1);
+});
+
+test('pair regression recovers a known hedge ratio', () => {
+  const b=Array.from({length:100},(_,i)=>Math.log(50+i*0.2));
+  const a=b.map(v=>1.2+1.4*v);
+  const fit=fitSpread(a,b);
+  assert.ok(Math.abs(fit.beta-1.4)<1e-8);
+  assert.ok(Math.abs(fit.alpha-1.2)<1e-8);
+});
+
+test('pair residual ADF proxy detects a stationary AR process', () => {
+  let value=0;const residuals=[];
+  for(let i=0;i<300;i++){value=0.5*value+Math.sin(i*12.9898)*0.1+Math.cos(i*78.233)*0.07;residuals.push(value);}
+  const result=adfTstat(residuals);
+  assert.ok(result.tStat < -3);
+  assert.ok(result.halfLife >= 2 && result.halfLife <= 30);
+});
+
+test('pair signal refuses insufficient history', () => {
+  const bars=Array.from({length:100},(_,i)=>({time:i,open:100,high:101,low:99,close:100,volume:1000}));
+  assert.equal(pairSignalAt(bars,bars,50),null);
 });
