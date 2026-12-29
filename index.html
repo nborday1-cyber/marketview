@@ -2575,9 +2575,11 @@ if(horizonSortControl){
 }
 document.getElementById('refreshHorizons')?.addEventListener('click',runHorizonScans);
 setTimeout(()=>{if(!document.hidden)runHorizonScans();},1800);
-// Continuous multi-horizon coverage: daytrade scanner runs every 5m; swing/long-term and equities refresh every 15m while visible.
-setInterval(()=>{if(!document.hidden&&!horizonBusy)runHorizonScans();},15*60*1000);
-setInterval(()=>{if(!document.hidden&&!stockScannerBusy)runStockScanner();},15*60*1000);
+// Keep US equities warm at the open: refresh every minute during the cash session, every 15m otherwise.
+function mvUsCashSessionOpen(){try{const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()),v=Object.fromEntries(p.map(x=>[x.type,x.value])),m=Number(v.hour)*60+Number(v.minute);return ['Mon','Tue','Wed','Thu','Fri'].includes(v.weekday)&&m>=570&&m<960;}catch{return false;}}
+let mvLastStockScan=0;
+setInterval(()=>{if(document.hidden||stockScannerBusy)return;const now=Date.now(),due=mvUsCashSessionOpen()?60*1000:15*60*1000;if(now-mvLastStockScan>=due){mvLastStockScan=now;runStockScanner();}},15000);
+setInterval(()=>{if(!document.hidden&&!horizonBusy)runHorizonScans();},5*60*1000);
 
 function renderDynamicIdeas(){
  const box=document.getElementById('stockRecommendations');if(!box)return;
@@ -3274,7 +3276,7 @@ function mvDirectionBuildPanel(){
 }
 
 const MV_PAPER_KEY='mv_auto_paper_account_v1';
-const MV_PAPER_SCHEMA_VERSION=2;
+const MV_PAPER_SCHEMA_VERSION=3;
 const MV_PAPER_START=10000;
 const MV_AUTO_RISK_KEY='mv_auto_risk_config_v1';
 function mvAutoRiskConfig(){
@@ -3285,8 +3287,8 @@ function mvAutoRiskConfig(){
 function mvAutoRiskSave(patch){const x={...mvAutoRiskConfig(),...patch};localStorage.setItem(MV_AUTO_RISK_KEY,JSON.stringify(x));return x;}
 let mvPaperSnapshots=Object.create(null),mvPaperLastCandidates=[];
 function mvPaperRead(){
- try{const x=JSON.parse(localStorage.getItem(MV_PAPER_KEY)||'null');if(x&&Number.isFinite(x.balance)&&Array.isArray(x.trades)){if(Number(x.schemaVersion||1)<MV_PAPER_SCHEMA_VERSION){x.auto=false;x.autoPauseReason='Säkerhetsuppdatering installerad – kontrollera öppna positioner och återaktivera paper-auto manuellt.';}x.schemaVersion=MV_PAPER_SCHEMA_VERSION;x.trades=x.trades.filter(t=>t&&typeof t==='object'&&['OPEN','PENDING','CLOSED','CANCELLED'].includes(t.status)).slice(0,2000);if(!x.lastProcessed||typeof x.lastProcessed!=='object')x.lastProcessed={};return x;}}catch(e){}
- return {schemaVersion:MV_PAPER_SCHEMA_VERSION,balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:false,trades:[],lastProcessed:{},createdAt:new Date().toISOString()};
+ try{const x=JSON.parse(localStorage.getItem(MV_PAPER_KEY)||'null');if(x&&Number.isFinite(x.balance)&&Array.isArray(x.trades)){if(Number(x.schemaVersion||1)<MV_PAPER_SCHEMA_VERSION){x.auto=x.auto!==false;x.autoPauseReason=x.autoPauseReason||'';}x.schemaVersion=MV_PAPER_SCHEMA_VERSION;x.trades=x.trades.filter(t=>t&&typeof t==='object'&&['OPEN','PENDING','CLOSED','CANCELLED'].includes(t.status)).slice(0,2000);if(!x.lastProcessed||typeof x.lastProcessed!=='object')x.lastProcessed={};return x;}}catch(e){}
+ return {schemaVersion:MV_PAPER_SCHEMA_VERSION,balance:MV_PAPER_START,startingBalance:MV_PAPER_START,auto:true,autoPauseReason:'',trades:[],lastProcessed:{},createdAt:new Date().toISOString()};
 }
 function mvPaperWrite(s){try{s.schemaVersion=MV_PAPER_SCHEMA_VERSION;if(Array.isArray(s.trades)&&s.trades.length>2000)s.trades=s.trades.slice(0,2000);localStorage.setItem(MV_PAPER_KEY,JSON.stringify(s));}catch(e){console.warn('Paper account could not be saved',e);}}
 function mvPaperLocalDate(value=new Date()){const d=value instanceof Date?value:new Date(value);return Number.isFinite(d.getTime())?[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'';}
@@ -3314,7 +3316,7 @@ function mvPaperRender(){
  '<label>Förlusttrades i rad<input id="mvAutoLossStreak" type="number" min="2" max="10" step="1" value="'+riskCfg.lossStreak+'"></label>'+
  '<label>Max total risk (%)<input id="mvAutoPortfolioRisk" type="number" min="0.5" max="5" step="0.5" value="'+riskCfg.portfolioRiskPct+'"></label>'+
  '<label>Max nya trades/dag<input id="mvAutoTradesDay" type="number" min="1" max="20" step="1" value="'+riskCfg.maxTradesPerDay+'"></label></div>'+
- '<div id="mvAutoRiskStatus" class="mv-risk-guard-status" role="status">'+(s.autoPauseReason?'Automatiken pausad: '+mvPaperEsc(s.autoPauseReason):'Riskgränser sparas lokalt och kontrolleras före nya paper-trades.')+'</div>';
+ '<div id="mvAutoRiskStatus" class="mv-risk-guard-status" role="status">'+(s.autoPauseReason?(s.auto?'Autotrading aktiv · '+mvPaperEsc(s.autoPauseReason):'Automatiken av: '+mvPaperEsc(s.autoPauseReason)):'Autotrading aktiv · riskgränser kontrolleras före varje ny paper-trade.')+'</div>';
  host.appendChild(riskPanel);
  const copyPanel=document.createElement('section');copyPanel.className='mv-risk-guard';copyPanel.id='mvSmartCopyPanel';copyPanel.innerHTML='<h4>Phantom Smart Money · Solana meme coin copy-trading</h4><p>Gratisläge: hitta traders via trendande Solana-token och Token Top Traders. Walletarnas totala PnL kan inte verifieras med gratisplanen. Kandidater som förekommer bland topptraders för minst två tokens kan följas i DEMO. Ingen Phantom-signering eller riktiga order.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" id="mvSmartDiscover">Hitta trader-kandidater</button><button type="button" id="mvSmartCopyToggle" class="mv-paper-toggle is-off" aria-pressed="false">Starta demo-bevakning</button><span id="mvSmartStatus" class="mv-paper-foot">Birdeye Standard API krävs. Gratisläge – PnL-verifiering avstängd.</span></div><div class="mv-paper-metrics" id="mvSmartMetrics"></div><div id="mvSmartWalletRows" style="display:grid;gap:7px;margin-top:10px"><div class="mv-paper-foot">Ingen wallet-lista hämtad ännu.</div></div><div class="mv-paper-foot" style="margin-top:10px">Demo: max 10 följda wallets och 10 öppna positioner, $25 per köp, 1,5% negativ slippage per sida, stop-loss −25%, take-profit +50%. Bevakning kräver att MarketView-fliken är öppen. Gratisläge använder trendande tokens + Token Top Traders. Kandidater är inte verifierade som lönsamma traders. Wallet PnL och historisk wallet-analys kräver betalplan.</div>';host.appendChild(copyPanel);document.getElementById('mvSmartDiscover')?.addEventListener('click',mvSmartDiscover);document.getElementById('mvSmartCopyToggle')?.addEventListener('click',mvSmartToggle);mvSmartCopyRender();
  const saveRisk=()=>{const fields={perTradeRiskPct:'mvAutoPerTradeRisk',dailyLossPct:'mvAutoDailyLoss',maxOpen:'mvAutoMaxOpen',lossStreak:'mvAutoLossStreak',portfolioRiskPct:'mvAutoPortfolioRisk',maxTradesPerDay:'mvAutoTradesDay'},patch={};for(const [k,id] of Object.entries(fields)){const el=document.getElementById(id);if(!el)continue;const limits={perTradeRiskPct:[.1,2],dailyLossPct:[.5,10],maxOpen:[1,20],lossStreak:[2,10],portfolioRiskPct:[.5,5],maxTradesPerDay:[1,20]}[k];patch[k]=Math.max(limits[0],Math.min(limits[1],Number(el.value)||limits[0]));el.value=patch[k];}mvAutoRiskSave(patch);const status=document.getElementById('mvAutoRiskStatus');if(status)status.textContent='Sparat · dagsförlust '+patch.dailyLossPct+'% · öppna positioner '+patch.maxOpen+' · förlustsvit '+patch.lossStreak+' · total risk '+patch.portfolioRiskPct+'% · trades/dag '+patch.maxTradesPerDay+'.';};
@@ -3562,7 +3564,7 @@ async function mvPaperConsiderUnlocked(candidates){
  const dayStart=Math.max(1,Number(s.dailyStartEquity)||Number(s.startingBalance)||MV_PAPER_START);
  const riskCfg=mvAutoRiskConfig();
  if(equity-dayStart<=-(dayStart*riskCfg.dailyLossPct/100)){
-  s.dailyStopDate=today;s.auto=false;s.autoPauseReason='Dagsförlustgräns '+riskCfg.dailyLossPct+'% nådd – automatiken pausad till manuell återstart.';
+  s.dailyStopDate=today;s.autoPauseReason='Nya entries blockerade resten av dagen: dagsförlustgräns '+riskCfg.dailyLossPct+'% nådd. Autotrading är fortsatt aktiverad och återupptar bevakningen nästa handelsdag.';
   for(const t of open)if(t.status==='PENDING'){t.status='CANCELLED';t.exitReason='Dagsstopp −'+riskCfg.dailyLossPct+'% aktiverat';}
   mvPaperWrite(s);mvPaperRender();return;
  }
@@ -3571,27 +3573,29 @@ async function mvPaperConsiderUnlocked(candidates){
  // auto-entry for the session; it does not pretend to liquidate open positions.
  const closedForStreak=s.trades.filter(t=>t.status==='CLOSED').slice().sort((a,b)=>new Date(b.closedAt||b.closedAtMs||b.createdAt||0).getTime()-new Date(a.closedAt||a.closedAtMs||a.createdAt||0).getTime());
  let lossStreak=0;for(const trade of closedForStreak){const pnl=Number(trade.pnl??trade.rMultiple??0);if(pnl<0)lossStreak++;else break;}
- if(lossStreak>=riskCfg.lossStreak){s.auto=false;s.autoPauseReason='Förlustsvit '+lossStreak+' – automatiken pausad för manuell granskning.';mvPaperWrite(s);mvPaperRender();return;}
+ if(lossStreak>=riskCfg.lossStreak){const latestLoss=closedForStreak[0]?.id||closedForStreak[0]?.closedAt||'loss-streak';if(s.lossStreakBlockFor!==latestLoss){s.lossStreakBlockFor=latestLoss;s.lossStreakCooldownUntil=Date.now()+4*3600000;}if(Date.now()<Number(s.lossStreakCooldownUntil||0)){s.autoPauseReason='Nya entries blockerade i en 4-timmars återhämtningsperiod efter '+lossStreak+' förlusttrades i rad. Autotrading förblir aktiverad och återupptar sedan bevakningen.';mvPaperWrite(s);mvPaperRender();return;}}
  const todayTrades=s.trades.filter(t=>mvPaperLocalDate(t.createdAt)===today&&t.status!=='CANCELLED');
  if(todayTrades.length>=riskCfg.maxTradesPerDay||open.length>=riskCfg.maxOpen)return;
  let openRisk=open.reduce((n,t)=>n+Math.max(0,Number(t.riskAmount)||0),0);
  const maxPortfolioRisk=equity*riskCfg.portfolioRiskPct/100;
  // Auto-entry requires genuinely strong out-of-sample evidence, not just a high indicator score.
+ const rejected={unconfirmed:0,validation:0,stale:0,levels:0,memory:0};
  const sorted=(candidates||[]).filter(x=>{
   const v=x?.validation||{},n=Number(v.n)||0,wr=Number(v.winRate),pf=Number(v.profitFactor),exp=Number(v.expectancyR),dd=Number(v.maxDrawdownR);
   const entry=Number(x?.entry),stop=Number(x?.stop),target=Number(x?.target),rr=Number(x?.rr)||Math.abs(target-entry)/Math.abs(entry-stop);
-  const memory=mvBrainRecall(x);
-  const memoryAllows=!memory.usable||(memory.winRate>=48&&Number(memory.avg)>0);
-  return !!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&
-   Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&
-   Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&
-   Number(x.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x.dataTimestamp||0)))<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&
-   memoryAllows&&(x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
- }).sort((a,b)=>(Number(b.priorityScore??b.score)||0)-(Number(a.priorityScore??a.score)||0));
+  const age=Number(x?.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x?.dataTimestamp||0))),memory=mvBrainRecall(x),memoryAllows=!memory.usable||(memory.winRate>=48&&Number(memory.avg)>0);
+  const valid=!!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&age<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&memoryAllows&&(x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
+  if(!valid){if(!x?.confirmed||v.qualifies!==true)rejected.unconfirmed++;else if(!memoryAllows)rejected.memory++;else if(age>(x.horizon==='daytrade'?600:3*86400))rejected.stale++;else if(!(entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6))rejected.levels++;else rejected.validation++;}return valid;
+ }).sort((a,b)=>{
+  const rank=x=>{const v=x.validation||{};return Number(x.priorityScore??x.score)*.35+Number(v.winRate||0)*.25+Math.min(3,Number(v.profitFactor)||0)*8+Math.min(1,Number(v.expectancyR)||0)*12-Math.max(0,Number(v.maxDrawdownR)||0)*1.5-Math.max(0,Number(x.dataAgeSec)||0)/120;};
+  return rank(b)-rank(a);
+ });
+ window.mvPaperEntryDiagnostics={at:Date.now(),candidates:(candidates||[]).length,qualified:sorted.length,rejected};
  const newsChecks=await mvPaperNewsScreen(sorted);
  const newsById=new Map(newsChecks.map(({candidate,risk})=>[candidate.id+'|'+(candidate.horizon||'daytrade'),risk]));
  let changed=false,newTodayCount=0;
  for(const x of sorted){
+  if(newTodayCount>=1)break; // At most the single best new setup per full scan cycle.
   const newsRisk=newsById.get(x.id+'|'+(x.horizon||'daytrade'));
   if(!newsRisk||!newsRisk.ok||newsRisk.blocked)continue;
   if(open.length>=riskCfg.maxOpen||todayTrades.length+newTodayCount>=riskCfg.maxTradesPerDay)break;
@@ -3873,12 +3877,16 @@ function mvBotRun(){
   try{
    let frames=mvDirectionLastItems;
    if(!frames.length||frames.every(x=>!x.data))frames=await mvDirectionRefresh(selected);
-   const current=selected?.[0]===rowSymbol,rawBars=range==='4h'?aggregateCandles(candles,14400):candles,seconds=({'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400})[range]||3600,chartBars=mvDirectionTrimOpenBar(rawBars,seconds);
+   const liveContext=window.mvChartContext?.()||{};const current=liveContext.selected?.[0]===rowSymbol,rawBars=range==='4h'?aggregateCandles(candles,14400):candles,seconds=({'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400})[range]||3600,chartBars=mvDirectionTrimOpenBar(rawBars,seconds);
    if(!current)return;
    const technical=mvIndAnalyze(chartBars,range==='4h'?'1h':range),engine=runTradingIntelligence(chartBars,window.marketViewIntelNews||[]);
    if(!technical||technical.signal==='NO_DATA'){mvBotRenderResult({wait:true,title:'Datakontrollen stoppade analysen',reason:technical?.quality||'Tekniska data saknas eller är för gamla.'});return;}
+   const adaptive=window.mvGetAdaptiveTradeAnalysis?.();
+   if(!adaptive||adaptive.error||!adaptive.validation?.ok||!adaptive.plan?.confirmed){mvBotRenderResult({wait:true,title:'Adaptive Intelligence har inte godkänt en trade',reason:adaptive?.error||'Analysfliken visar ingen fullt multi-timeframe-bekräftad setup. Preliminära idéer och bevakningsnivåer får inte bli robotpositioner.'});return;}
    const chosenStrategy=engine.strategy||engine.bestAvailable;if(!engine.ready||!chosenStrategy){mvBotRenderResult({wait:true,title:'Inga historiska kandidater',reason:engine.message+' Välj mer historik eller ett annat instrument.'});return;}
    const strategySide=mvBotCurrentStrategySide(chartBars,chosenStrategy.id),technicalSide=(Number(technical.buyScore)||0)>=(Number(technical.sellScore)||0)?'BUY':'SELL',wantedSide=technicalSide==='BUY'?1:-1;
+   const adaptiveSide=technicalSide==='BUY'?'LONG':'SHORT';
+   if(adaptive.symbol!==rowSymbol||adaptive.plan.side!==adaptiveSide){mvBotRenderResult({wait:true,title:'Analysmotorerna är inte överens',reason:'Adaptive Intelligence och robotens tekniska strategi pekar inte åt samma håll för samma instrument. Ingen position föreslås.'});return;}
    if(!strategySide){mvBotRenderResult({wait:true,title:'Ingen aktiv strategitrigger',reason:'Den historiskt bäst rankade strategin har ingen ny EMA-korsning, RSI-återgång eller bekräftad breakout på den senaste stängda candlen. Botten väntar i stället för att skapa en trade enbart från indikatorpoäng.'});return;}
     if(strategySide!==wantedSide){mvBotRenderResult({wait:true,title:'Strategisignalen går emot marknaden',reason:'Den högst rankade strategin gav en motsatt trigger. Botten blockerar förslaget i stället för att tvinga fram en trade.'});return;}
    const score=technicalSide==='BUY'?Number(technical.buyScore)||0:Number(technical.sellScore)||0;
@@ -4722,6 +4730,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   return {bars,current,base,regime,mtf,aligned,opposed,quality,plan,watch,decision,reasons,test,validation,price:last.close,time:last.time,
    symbol:ctx().selected?.[0]||'Instrument',name:ctx().selected?.[1]||'',timeframe:ctx().range};
  }
+ window.mvGetAdaptiveTradeAnalysis=()=>analyze();
  function renderEngine(r){
   const host=$('mvAdaptiveEngine');if(!host)return;
   if(r.error){host.innerHTML='<div class="mv-ai-empty">'+esc(r.error)+'</div>';return;}
@@ -4730,10 +4739,10 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
   const mtf=r.mtf.length?r.mtf.map(x=>'<span class="mv-ai-tf '+(x.side===side&&side!=='WAIT'?'good':x.side==='WAIT'?'neutral':'bad')+'">'+x.tf+' · '+x.side+'</span>').join(''):'<span class="mv-ai-tf neutral">Högre TF · otillräcklig historik</span>';
   const fam=r.base.groups.map(g=>'<div class="mv-ai-row"><span>'+esc(g.name)+'</span><b class="'+(g.net>.15?'good':g.net<-.15?'bad':'neutral')+'">'+(g.net>.15?'LONG':g.net<-.15?'SHORT':'NEUTRAL')+'</b><small>'+Math.round(g.weight*100)+'% vikt</small></div>').join('');
   const p=r.plan;
-  const test=r.test.available&&r.test.n?'<div class="mv-ai-stats"><div><small>Testade trades</small><b>'+r.test.n+'</b></div><div><small>Win rate</small><b>'+(r.test.winRate==null?'—':r.test.winRate.toFixed(1)+'%')+'</b></div><div><small>Profit factor</small><b>'+(r.test.pf==null?'—':r.test.pf.toFixed(2))+'</b></div><div><small>Expectancy</small><b>'+(r.test.expectancy==null?'—':r.test.expectancy.toFixed(2)+'R')+'</b></div><div><small>Max drawdown</small><b>'+r.test.maxDrawdown.toFixed(2)+'R</b></div><div><small>Max förlustsvit</small><b>'+r.test.maxLosingStreak+'</b></div><div><small>Snittvinst</small><b>'+r.test.avgWin.toFixed(2)+'R</b></div><div><small>Snittförlust</small><b>'+r.test.avgLoss.toFixed(2)+'R</b></div></div>':'<div class="mv-ai-muted">'+esc(r.test.reason)+'</div>';
+  const test=r.test.available&&r.test.n>=30?'<div class="mv-ai-stats"><div><small>Testade trades</small><b>'+r.test.n+'</b></div><div><small>Win rate</small><b>'+(r.test.winRate==null?'—':r.test.winRate.toFixed(1)+'%')+'</b></div><div><small>Profit factor</small><b>'+(r.test.pf==null?'—':r.test.pf.toFixed(2))+'</b></div><div><small>Expectancy</small><b>'+(r.test.expectancy==null?'—':r.test.expectancy.toFixed(2)+'R')+'</b></div><div><small>Max drawdown</small><b>'+r.test.maxDrawdown.toFixed(2)+'R</b></div><div><small>Max förlustsvit</small><b>'+r.test.maxLosingStreak+'</b></div><div><small>Snittvinst</small><b>'+r.test.avgWin.toFixed(2)+'R</b></div><div><small>Snittförlust</small><b>'+r.test.avgLoss.toFixed(2)+'R</b></div></div>':'<div class="mv-ai-muted">'+esc(r.test.available?'Otillräckligt statistiskt underlag: endast '+r.test.n+' historiska trades. Minst 30 krävs för att visa win rate, profit factor och expectancy.':r.test.reason)+'</div>';
   host.innerHTML='<div class="mv-ai-top"><div><div class="mv-ai-kicker">ADAPTIVE INTELLIGENCE · '+esc(r.symbol)+' · '+esc(r.timeframe)+'</div><div class="mv-ai-decision '+tone+'">'+sideLabel+'</div><div class="mv-ai-muted">'+esc(r.regime.trend)+' · '+esc(r.regime.strength)+' · '+esc(r.regime.volatility)+'</div></div><div class="mv-ai-quality"><b>'+r.quality+'</b><small>TRADE QUALITY / 100<br>inte vinstsannolikhet</small></div></div>'+
   '<div class="mv-ai-meter"><i style="width:'+r.quality+'%"></i></div>'+
-  '<div class="mv-ai-muted">Datakontroll: '+(r.validation.ok?'OK':'BLOCKERAD')+' · '+r.validation.count+' candles · '+(r.validation.warnings?.length||0)+' varningar</div>'+
+  '<div class="mv-ai-muted">Datakontroll: '+(r.validation.ok?(r.validation.warnings?.length?'OK MED VARNINGAR':'OK'):'BLOCKERAD')+' · '+r.validation.count+' candles · '+(r.validation.warnings?.length||0)+' varningar'+(r.validation.warnings?.length?' · varningarna begränsar tillförlitligheten':'')+'</div>'+
   '<div class="mv-ai-grid"><section><h4>Strategikonsensus</h4>'+fam+'</section><section><h4>Multi-timeframe</h4><div class="mv-ai-tfs">'+mtf+'</div><div class="mv-ai-muted">Baserat på aktuella candles och endast tidsramar som kan aggregeras med tillräckligt underlag.</div></section></div>'+
   (p?'<div class="mv-ai-plan"><b>'+(p.confirmed?'MTF-BEKRÄFTAD TRADEPLAN · ':'PRELIMINÄR TRADEIDÉ · EJ MTF-BEKRÄFTAD · ')+p.side+'</b><div class="mv-ai-levels"><span>Entry <strong>'+fmt(p.entry)+'</strong></span><span>Stop <strong>'+fmt(p.stop)+'</strong></span><span>Target <strong>'+fmt(p.target)+'</strong></span><span>R:R <strong>1 : 3</strong></span></div></div>':(r.watch?'<div class="mv-ai-plan"><b>NÄRMASTE BEVAKADE SETUP · '+r.watch.nearest.side+' · 1:4 R:R</b><div class="mv-ai-levels"><span>LONG Entry <strong>'+fmt(r.watch.long.entry)+'</strong></span><span>Long SL <strong>'+fmt(r.watch.long.stop)+'</strong></span><span>Long TP <strong>'+fmt(r.watch.long.target)+'</strong></span><span>SHORT Entry <strong>'+fmt(r.watch.short.entry)+'</strong></span><span>Short SL <strong>'+fmt(r.watch.short.stop)+'</strong></span><span>Short TP <strong>'+fmt(r.watch.short.target)+'</strong></span></div><small>Systemet väljer den närmaste strukturella breakoutnivån. Målet är 4 gånger risken, vilket ger utrymme för större rörelser. Vänta på utbrott och helst återtest; ingen order skickas automatiskt.</small></div>':'<div class="mv-ai-reasons"><b>Varför ingen trade?</b><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>'))+
   '<h4>Historisk kontroll · EMA20/50 separat test</h4>'+test+
