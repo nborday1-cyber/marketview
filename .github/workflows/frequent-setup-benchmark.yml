@@ -1,4 +1,4 @@
-name: MarketView frequent-setup 1h benchmark
+name: MarketView dedicated crypto 1h reversal benchmark
 on:
   workflow_dispatch:
   push:
@@ -19,14 +19,6 @@ jobs:
         with:
           node-version: 22
       - run: npm test
-      - name: Download five years of 1h candles and benchmark frequent setups
-        run: node scripts/historical-benchmark.mjs
-        env:
-          MV_YEARS: '5'
-          MV_INTERVAL: '1h'
-          MV_MIN_TRADES: '5000'
-          MV_FEE_PER_SIDE: '0.001'
-          MV_SLIPPAGE_PER_SIDE: '0.0002'
       - name: Run dedicated crypto hourly reversal benchmark
         run: node scripts/crypto-1h-reversal-benchmark.mjs
         env:
@@ -38,6 +30,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: marketview-five-year-1h-frequent-setups
-          path: artifacts/
+          name: marketview-crypto-1h-reversal-results
+          path: artifacts/crypto-1h-reversal-benchmark.json
           if-no-files-found: warn
