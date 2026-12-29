@@ -24,11 +24,11 @@ jobs:
         with:
           node-version: 22
       - run: npm test
-      - name: Download five years of hourly candles and run 2,000-trade gate
+      - name: Download five years of hourly candles and run 5,000-trade gate
         run: node scripts/historical-benchmark.mjs
         env:
           MV_YEARS: '5'
-          MV_MIN_TRADES: '2000'
+          MV_MIN_TRADES: '5000'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
