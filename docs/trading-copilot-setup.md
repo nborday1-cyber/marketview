@@ -16,7 +16,8 @@ Add the variables for the required deployment environments and redeploy. Never p
 
 ## Behaviour and safety
 
-- The browser sends the recent conversation and currently loaded chart snapshot to `/api/trading-copilot`.
+- The browser sends the recent conversation and the last 12 loaded chart candles to `/api/marketview-ai` with `action: chat`.
+- The Strategy Research Lab sends user-provided transcripts to the same endpoint with `action: strategy-research`; output is saved as a hypothesis, never activated automatically.
 - The endpoint keeps the provider key server-side and limits message count and input length.
 - The Copilot is advisory only. It cannot place, amend, or close orders.
 - If the key is missing, the endpoint returns HTTP 503 with a setup explanation.
@@ -24,7 +25,7 @@ Add the variables for the required deployment environments and redeploy. Never p
 
 ## Validation checklist
 
-1. Confirm `/api/trading-copilot` is deployed as a serverless function.
+1. Confirm `/api/marketview-ai` is deployed as a serverless function.
 2. Confirm `OPENAI_API_KEY` is set in the production and preview environments as needed.
 3. Open MarketView and use **Talk to Trading AI**.
 4. Ask a general question and then ask it to analyse the current chart.
