@@ -5425,6 +5425,74 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
 })();
 </script>
 
+<style id="mv-trading-copilot-styles">
+#mvCopilotLauncher{position:fixed;right:22px;bottom:22px;z-index:9998;border:1px solid #347a68;background:linear-gradient(135deg,#123c36,#15283b);color:#eafff8;border-radius:999px;padding:13px 18px;font-weight:750;box-shadow:0 12px 34px #0008;display:flex;align-items:center;gap:9px}
+#mvCopilotLauncher .mv-copilot-dot{width:8px;height:8px;background:#25d6a0;border-radius:50%;box-shadow:0 0 12px #25d6a0}
+#mvCopilot{position:fixed;right:22px;bottom:82px;width:min(420px,calc(100vw - 24px));height:min(640px,calc(100dvh - 110px));z-index:9999;background:#0d1520;border:1px solid #2a4057;border-radius:17px;box-shadow:0 24px 80px #000b;display:none;overflow:hidden;flex-direction:column;color:#edf4fc}
+#mvCopilot.open{display:flex}
+#mvCopilotHead{padding:15px 16px;background:linear-gradient(120deg,#132b34,#172438);border-bottom:1px solid #2a4057;display:flex;justify-content:space-between;align-items:center}
+#mvCopilotHead strong{font-size:14px}#mvCopilotHead small{display:block;color:#9eb1c5;font-size:11px;margin-top:3px}
+#mvCopilotClose{padding:5px 9px;background:#1a2939}
+#mvCopilotMessages{padding:14px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:10px}
+.mv-copilot-msg{max-width:92%;padding:11px 12px;border:1px solid #26384b;border-radius:12px;background:#142131;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-size:13px}
+.mv-copilot-msg.user{align-self:flex-end;background:#17392f;border-color:#27634f}
+.mv-copilot-msg.assistant{align-self:flex-start}
+.mv-copilot-msg.error{border-color:#87444b;background:#321c25}
+#mvCopilotQuick{padding:0 12px 10px;display:flex;gap:6px;overflow:auto}
+#mvCopilotQuick button{white-space:nowrap;font-size:11px;padding:7px 9px}
+#mvCopilotForm{padding:11px;border-top:1px solid #26384b;display:flex;gap:8px;background:#101b28}
+#mvCopilotInput{flex:1;min-width:0;resize:none;max-height:100px;background:#0b121c;color:#edf4fc;border:1px solid #33475e;border-radius:9px;padding:10px;font:inherit}
+#mvCopilotSend{background:#17634f;border-color:#278568;font-weight:700}
+#mvCopilotFoot{padding:0 13px 10px;color:#8ea1b6;font-size:10px;line-height:1.4;background:#101b28}
+@media(max-width:600px){#mvCopilot{right:8px;bottom:72px;width:calc(100vw - 16px);height:calc(100dvh - 92px)}#mvCopilotLauncher{right:12px;bottom:12px;padding:12px 15px}}
+</style>
+<button id="mvCopilotLauncher" type="button" aria-controls="mvCopilot" aria-expanded="false"><span class="mv-copilot-dot"></span> Prata med Trading AI</button>
+<section id="mvCopilot" role="dialog" aria-label="MarketView Trading AI" aria-modal="false">
+ <header id="mvCopilotHead"><div><strong>MarketView Trading Copilot</strong><small>Fråga om marknader, strategier, risk och trades</small></div><button id="mvCopilotClose" type="button" aria-label="Close chat">✕</button></header>
+ <div id="mvCopilotMessages" aria-live="polite"><div class="mv-copilot-msg assistant">Hej! Jag är MarketViews Trading AI. Jag använder appens strategier, marknadsanalys och paper trading-historik när jag svarar. Fråga mig om en strategi, en trade eller den aktuella grafen. Jag säger tydligt när underlaget inte räcker.</div></div>
+ <div id="mvCopilotQuick"><button type="button" data-prompt="Analysera den aktuella grafen och ge ett tydligt LONG, SHORT eller WAIT med motivering.">Analysera grafen</button><button type="button" data-prompt="Vad skulle ogiltigförklara den aktuella trading-setuppen?">Vad ogiltigförklarar den?</button><button type="button" data-prompt="Vilka är de viktigaste riskerna innan en trade?">Traderisker</button></div>
+ <form id="mvCopilotForm"><textarea id="mvCopilotInput" rows="2" maxlength="2500" placeholder="Ställ din tradingfråga..." aria-label="Meddelande till Trading AI"></textarea><button id="mvCopilotSend" type="submit">Send</button></form>
+ <div id="mvCopilotFoot">AI-analys med MarketViews strategier och historik. Chatten kan inte lägga eller stänga order. Marknadsdata kan vara fördröjd eller ofullständig.</div>
+</section>
+<script id="mv-trading-copilot-client">
+(()=>{const panel=document.getElementById('mvCopilot'),launcher=document.getElementById('mvCopilotLauncher'),close=document.getElementById('mvCopilotClose'),form=document.getElementById('mvCopilotForm'),input=document.getElementById('mvCopilotInput'),messagesEl=document.getElementById('mvCopilotMessages'),send=document.getElementById('mvCopilotSend');if(!panel||panel.dataset.ready)return;panel.dataset.ready='1';let history=[],busy=false;
+function toggle(open){panel.classList.toggle('open',open);launcher.setAttribute('aria-expanded',String(open));if(open)setTimeout(()=>input.focus(),40)}
+launcher.addEventListener('click',()=>toggle(!panel.classList.contains('open')));close.addEventListener('click',()=>toggle(false));
+function add(text,role,cls){const node=document.createElement('div');node.className='mv-copilot-msg '+role+(cls?' '+cls:'');node.textContent=text;messagesEl.appendChild(node);messagesEl.scrollTop=messagesEl.scrollHeight;return node}
+function context(){
+ try{
+  const c=window.mvChartContext?.()||{},bars=Array.isArray(c.candles)?c.candles:[];
+  const sym=c.selected?.[0]||c.selected?.symbol||'Unknown instrument',label=c.selected?.[1]||c.selected?.name||'';
+  const last=bars[bars.length-1],first=bars[0],age=last&&Number.isFinite(Number(last.time))?Math.max(0,Math.round(Date.now()/1000-Number(last.time))):null;
+  const recent=bars.slice(-16).map(b=>({time:b.time,open:b.open,high:b.high,low:b.low,close:b.close,volume:b.volume}));
+  let technical=null,regime=null,strategyLibrary=[],paperSummary=null,researchNotes=[],news=[];
+  try{if(typeof technicalAnalysis==='function')technical=technicalAnalysis();}catch(e){}
+  try{if(typeof getMarketRegime==='function')regime=getMarketRegime(bars);}catch(e){}
+  try{if(typeof MV_STRATEGIES!=='undefined'&&Array.isArray(MV_STRATEGIES))strategyLibrary=MV_STRATEGIES.map(s=>({id:s.id,name:s.name,category:s.cat,entry:s.entry,exit:s.exit,risk:s.risk,invalidation:s.invalid,implementationKind:s.kind}));}catch(e){}
+  try{
+   const paper=JSON.parse(localStorage.getItem('mv_auto_paper_account_v1')||'null');
+   if(paper&&Array.isArray(paper.trades)){
+    const closed=paper.trades.filter(t=>t&&t.status==='CLOSED'),open=paper.trades.filter(t=>t&&(t.status==='OPEN'||t.status==='PENDING'));
+    const rOf=t=>Number.isFinite(Number(t.rMultiple))?Number(t.rMultiple):null;
+    const valid=closed.map(t=>({trade:t,r:rOf(t)})).filter(x=>x.r!==null);
+    const wins=valid.filter(x=>x.r>0),losses=valid.filter(x=>x.r<=0),grossWin=wins.reduce((a,x)=>a+x.r,0),grossLoss=Math.abs(losses.reduce((a,x)=>a+x.r,0));
+    const by={};valid.forEach(x=>{const key=String(x.trade.strategy||'Unspecified');(by[key]||(by[key]=[])).push(x.r);});
+    paperSummary={demoOnly:true,autoEnabled:!!paper.auto,closedTrades:closed.length,openOrPending:open.length,trackedRTrades:valid.length,winRatePct:valid.length?Math.round(wins.length/valid.length*1000)/10:null,averageNetR:valid.length?Math.round(valid.reduce((a,x)=>a+x.r,0)/valid.length*100)/100:null,profitFactor:grossLoss?Math.round(grossWin/grossLoss*100)/100:null,byStrategy:Object.entries(by).map(([strategy,rs])=>({strategy,trades:rs.length,winRatePct:Math.round(rs.filter(x=>x>0).length/rs.length*1000)/10,averageR:Math.round(rs.reduce((a,b)=>a+b,0)/rs.length*100)/100})).sort((a,b)=>b.trades-a.trades).slice(0,12),openPositions:open.slice(-12).map(t=>({symbol:t.symbol,side:t.side,status:t.status,strategy:t.strategy,timeframe:t.horizon||t.timeframe||null,entry:t.entry,stop:t.stop,target:t.target,createdAt:t.createdAt})) ,recentClosed:closed.slice(-15).map(t=>({symbol:t.symbol,side:t.side,strategy:t.strategy,status:t.status,rMultiple:t.rMultiple,pnl:t.pnl,createdAt:t.createdAt}))};
+   }
+  }catch(e){}
+  try{const saved=JSON.parse(localStorage.getItem('mv_strategy_research_v1')||'[]');if(Array.isArray(saved))researchNotes=saved.slice(0,8).map(x=>({source:x.source,status:x.status,summary:x.summary,rules:x.research?.rules||[],risks:x.research?.risks||[],testPlan:x.research?.testPlan||[]}));}catch(e){}
+  try{news=(Array.isArray(window.marketViewIntelNews)?window.marketViewIntelNews:[]).slice(0,8).map(n=>({title:n.title,source:n.publisher||n.source||null,publishedAt:n.providerPublishTime||n.publishedAt||null}));}catch(e){}
+  let candidates=[];try{if(typeof mvPaperLastCandidates!=='undefined'&&Array.isArray(mvPaperLastCandidates))candidates=mvPaperLastCandidates.slice(0,10).map(x=>({symbol:x.symbol||x.id,side:x.side,score:x.score,strategy:x.strategy||x.strategyName,reason:x.reason||x.why}));}catch(e){}
+  return JSON.stringify({
+   appRole:'MarketView trading assistant context',instrument:sym,name:label,timeframe:c.range||'unknown',chartMode:c.chartFallbackMode?'fallback':'chart',candleCount:bars.length,lastCandleAgeSeconds:age,firstCandleTime:first?.time||null,recentCandles:recent,
+   technicalAnalysis:technical,marketRegime:regime,strategyLibrary,scannerCandidates:candidates,newsHeadlines:news,paperTradingHistory:paperSummary,savedStrategyResearch:researchNotes,
+   dataWarnings:['Chart data may be delayed or the final candle may be incomplete.','Strategy definitions are not proof of profitability. Only supplied validation and out-of-sample results count as evidence.','Paper trade history is local to this browser and may be incomplete or unavailable on another device.','Do not invent missing prices, news, fundamentals, sentiment, fills or test results.']
+  });
+ }catch(e){return JSON.stringify({error:'MarketView context could not be read.',detail:String(e?.message||e)});}
+}
+async function ask(text){if(busy||!text.trim())return;busy=true;send.disabled=true;add(text,'user');history.push({role:'user',content:text});const pending=add('Thinking through your question…','assistant');try{const response=await fetch('/api/marketview-ai',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({action:'chat',messages:history.slice(-12),marketContext:context()})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('Request failed ('+response.status+')'));const answer=String(data.answer||'No answer was returned.');pending.textContent=answer;history.push({role:'assistant',content:answer});if(history.length>12)history=history.slice(-12)}catch(error){pending.classList.add('error');pending.textContent=error.message||'Trading Copilot is unavailable.'}finally{busy=false;send.disabled=false;input.focus()}}
+form.addEventListener('submit',e=>{e.preventDefault();const value=input.value.trim();if(!value||busy)return;input.value='';ask(value)});panel.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>ask(b.dataset.prompt)));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.contains('open'))toggle(false)})})();
+</script>
 </body></html>
 <style>
 /* Mobile chart sizing: keep the chart useful without pushing the position tool far below the fold. */
