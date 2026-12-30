@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - marketview-12.9-multi-account-swing-portfolio
+      - marketview-13-ai-trading-intelligence
 
 permissions:
   contents: read
