@@ -42,3 +42,15 @@ test('mobile navigation remains horizontally scrollable and chart fits viewport'
   assert.match(html, /\.workspace-tabs\{display:flex!important;overflow-x:auto!important/);
   assert.match(html, /height:clamp\(380px,58svh,560px\)!important/);
 });
+
+test('historical chart exposes 1Y, 5Y, 10Y and MAX ranges with daily, weekly and monthly candles', () => {
+  for (const range of ['1y','5y','10y','max']) assert.match(html, new RegExp('data-history="'+range+'"'));
+  for (const interval of ['1d','1wk','1mo']) assert.match(html, new RegExp('value="'+interval+'"'));
+  assert.match(html, /var mvHistoryPreset='max'/);
+  assert.match(html, /if\(r==='1d'\)return mvHistoryPreset/);
+  assert.match(html, /candles=raw\.slice\(newRange==='1d'\?-12000:-500\)/);
+});
+test('historical chart keeps full history while limiting expensive overlays to a recent window', () => {
+  assert.match(html, /renderStart=Math\.max\(0,d\.length-1800\)/);
+  assert.match(html, /mvHistoryGranularity/);
+});
