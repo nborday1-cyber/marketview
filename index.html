@@ -4149,6 +4149,9 @@ function mvChartOrderPanel(){
  #mvChartOrder .mvo-buy{background:#104b3e;border-color:#239d7b;color:#b8ffe6}
  #mvChartOrder .mvo-sell{background:#512532;border-color:#b44d63;color:#ffd2d9}
  #mvChartOrder .mvo-status{font-size:11px;color:#9eb2c8;margin-top:10px}
+ #mvChartOrder .mvo-position{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #2a405a;color:#c5d5e8;font-size:11px}
+ #mvChartOrder .mvo-position button{background:#26364a;border-color:#536b88;padding:7px 10px;font-size:11px}
+ @media(max-width:520px){#mvChartOrder .mvo-position{align-items:flex-start;flex-direction:column}}
  @media(max-width:700px){#mvChartOrder .mvo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
  </style>
  <div class="mvo-head"><div><h3>⚡ Snabborder · Paper Trading</h3><div class="mvo-sub">Demoorder direkt från valt diagram · inga riktiga pengar eller brokerorder</div></div><span class="intel-pill">DEMO ONLY</span></div>
@@ -4169,7 +4172,8 @@ function mvChartOrderPanel(){
   if(status&&price>0)status.textContent=symbol+' · Senaste tillgängliga candle-close: '+price.toLocaleString('sv-SE',{maximumFractionDigits:8})+'. Kontrollera priset innan demoordern öppnas.';
   const host=el.querySelector('#mvoOpenPositions'),book=mvPaperRead();
   const open=book.trades.filter(t=>t.status==='OPEN'&&t.source==='chart-quick');
-  if(host)host.innerHTML=open.length?'<div class="mvo-status"><b>Öppna snabborder:</b> '+open.map(t=>mvPaperEsc(t.symbol)+' '+t.side+' · '+mvPaperMoney(t.notional)+' · entry '+t.entry).join(' | ')+'</div>':'';
+  if(host)host.innerHTML=open.length?'<div class="mvo-status"><b>Öppna snabborder</b></div>'+open.map(t=>'<div class="mvo-position"><span>'+mvPaperEsc(t.symbol)+' · '+t.side+' · '+mvPaperMoney(t.notional)+' · entry '+Number(t.entry).toLocaleString('sv-SE',{maximumFractionDigits:8})+'</span><button type="button" data-mvo-close="'+t.id+'">Stäng position</button></div>').join(''):'';
+  host?.querySelectorAll('[data-mvo-close]').forEach(button=>button.addEventListener('click',()=>{const book=mvPaperRead(),trade=book.trades.find(t=>t.id===button.dataset.mvoClose&&t.status==='OPEN');if(!trade)return;const last=Array.isArray(candles)&&candles.length?Number(candles[candles.length-1].close):NaN;if(!(last>0)){el.querySelector('#mvoStatus').textContent='Kan inte stänga: aktuellt pris saknas. Försök igen när grafdata finns.';return;}trade.pnl=mvPaperMark(trade,last);trade.exit=last;trade.closedAt=Date.now();trade.status='CLOSED';mvPaperWrite(book);el.querySelector('#mvoStatus').textContent='Demo-position stängd: '+trade.symbol+' · resultat '+mvPaperMoney(trade.pnl)+'.';refresh();}));
  };
  const place=side=>{
   const price=Array.isArray(candles)&&candles.length?Number(candles[candles.length-1].close):NaN;
