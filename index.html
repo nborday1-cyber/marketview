@@ -783,7 +783,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
  <div class="toolbar" style="display:flex;gap:6px;align-items:center;padding:10px 14px;flex-wrap:wrap">
   <button class="chartTf" data-range="1m">1m</button><button class="chartTf" data-range="5m">5m</button><button class="chartTf" data-range="15m">15m</button><button class="chartTf active" data-range="1h">1h</button><button class="chartTf" data-range="4h">4h</button><button class="chartTf" data-range="1d">1D</button>
   <span class="mv-history-divider" aria-hidden="true"></span>
-  <div class="mv-history-controls" role="group" aria-label="Historisk period">
+  <div id="mvHistoryControls" class="mv-history-controls" role="group" aria-label="Historisk period">
    <span class="mv-history-label">HISTORIK</span>
    <button type="button" class="mv-history-range" data-history="1y">1Y</button>
    <button type="button" class="mv-history-range" data-history="5y">5Y</button>
@@ -1080,6 +1080,8 @@ async function fetchBinanceKlines(pair,interval){
 }
 async function loadCrypto(row,newRange=range){
  const token=++loadToken;disconnect();selected=row;range=newRange;
+ const historyControls=document.getElementById('mvHistoryControls');if(historyControls)historyControls.style.display='none';
+ const historyControls=document.getElementById('mvHistoryControls');if(historyControls)historyControls.style.display=(symbolFor(row)||marketKind(row)==='future')?'none':'flex';
  const tvNas100=document.getElementById('mvTradingViewNas100');if(tvNas100)tvNas100.style.display=(row[0]==='NDX'||row[0]==='^NDX')?'block':'none';
  document.getElementById('chartTitle').textContent=row[0]+' · '+row[1];
  document.getElementById('chartSubtitle').textContent='Binance Spot · hämtar historik och ansluter liveflöde';
