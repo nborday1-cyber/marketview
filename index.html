@@ -5493,6 +5493,53 @@ function context(){
 async function ask(text){if(busy||!text.trim())return;busy=true;send.disabled=true;add(text,'user');history.push({role:'user',content:text});const pending=add('Thinking through your question…','assistant');try{const response=await fetch('/api/marketview-ai',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({action:'chat',messages:history.slice(-12),marketContext:context()})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('Request failed ('+response.status+')'));const answer=String(data.answer||'No answer was returned.');pending.textContent=answer;history.push({role:'assistant',content:answer});if(history.length>12)history=history.slice(-12)}catch(error){pending.classList.add('error');pending.textContent=error.message||'Trading Copilot is unavailable.'}finally{busy=false;send.disabled=false;input.focus()}}
 form.addEventListener('submit',e=>{e.preventDefault();const value=input.value.trim();if(!value||busy)return;input.value='';ask(value)});panel.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>ask(b.dataset.prompt)));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.contains('open'))toggle(false)})})();
 </script>
+
+<style id="mv-strategy-research-v130">
+#mvStrategyResearchCard{margin-top:14px;padding:16px;border:1px solid #31516c;border-radius:13px;background:linear-gradient(145deg,#14283d,#0c1929)}
+#mvStrategyResearchCard h3{margin:0 0 7px;font-size:15px}
+#mvStrategyResearchCard p,#mvStrategyResearchCard label{font-size:12px;line-height:1.55;color:#aebfd2}
+#mvStrategyResearchCard input,#mvStrategyResearchCard textarea{display:block;width:100%;margin:6px 0 12px;padding:10px;border:1px solid #354d67;border-radius:8px;background:#081421;color:#edf4fc;font:inherit;box-sizing:border-box}
+#mvStrategyResearchCard textarea{resize:vertical}
+#mvStrategyResearchCard button{background:#17634f;border-color:#278568;font-weight:700}
+#mvStrategyResearchCard #mvStrategyResearchOutput{font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+</style>
+<script id="mv-strategy-research-v130">
+(()=> {
+ function mount(){
+  const host=document.querySelector('[data-intel-page="strategies"] .intel-grid')||document.getElementById('intelligenceContent');
+  if(!host||document.getElementById('mvStrategyResearchCard'))return;
+  const card=document.createElement('article');card.id='mvStrategyResearchCard';card.className='intel-card intel-full';
+  card.innerHTML='<h3>Strategy Research · lär av tradingutbildning</h3><p>Klistra in transkription eller anteckningar från TradingLabOfficial eller annan utbildningskälla. En Instagram-länk ensam kan inte analyseras. Resultatet blir en obekräftad hypotes – aldrig en aktiv strategi automatiskt.</p><label for="mvStrategySource">Källa / videolänk (valfritt)</label><input id="mvStrategySource" maxlength="500" placeholder="Källa eller videonamn"><label for="mvStrategyTranscript">Transkription eller anteckningar</label><textarea id="mvStrategyTranscript" rows="6" maxlength="18000" placeholder="Klistra in texten här…"></textarea><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button id="mvStrategyResearchRun" type="button">Analysera strategi</button><span id="mvStrategyResearchStatus" aria-live="polite">Hypotesläge · ingen automatisk aktivering</span></div><div id="mvStrategyResearchOutput"></div>';
+  host.appendChild(card);
+  const run=card.querySelector('#mvStrategyResearchRun'),status=card.querySelector('#mvStrategyResearchStatus'),output=card.querySelector('#mvStrategyResearchOutput');
+  run.addEventListener('click',async()=>{
+   const transcript=card.querySelector('#mvStrategyTranscript').value.trim(),source=card.querySelector('#mvStrategySource').value.trim()||'User-provided educational transcript';
+   if(transcript.length<120){status.textContent='Lägg till minst 120 tecken transkription eller anteckningar.';return;}
+   if(run.disabled)return;run.disabled=true;status.textContent='Analyserar…';output.replaceChildren();
+   try{
+    const response=await fetch('/api/marketview-ai',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({action:'strategy-research',source,transcript})});
+    const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Research request failed ('+response.status+')');
+    const research=data.research||{},title=document.createElement('h4');title.textContent='Forskningsresultat · HYPOTES ENDAST';output.appendChild(title);
+    const summary=document.createElement('p');summary.textContent=research.summary||'Ingen sammanfattning returnerades.';output.appendChild(summary);
+    for(const [key,label] of [['concepts','Identifierade koncept'],['rules','Föreslagna regler'],['requiredData','Data som krävs'],['marketRegimes','Marknadslägen'],['risks','Risker och bias'],['ambiguities','Otydligheter'],['testPlan','Testplan'],['baselineComparisons','Jämför med']]){
+     const values=Array.isArray(research[key])?research[key]:[];if(!values.length)continue;
+     const heading=document.createElement('b');heading.textContent=label;output.appendChild(heading);
+     const list=document.createElement('ul');values.forEach(value=>{const li=document.createElement('li');li.textContent=value;list.appendChild(li)});output.appendChild(list);
+    }
+    const gate=document.createElement('p');gate.textContent='Promotion-grind: '+(research.promotionGate||'Oberoende out-of-sample-test, kostnader och paper trading.');output.appendChild(gate);
+    let history=[];try{const saved=JSON.parse(localStorage.getItem('mv_strategy_research_v1')||'[]');if(Array.isArray(saved))history=saved}catch{}
+    history.unshift({id:Date.now(),createdAt:new Date().toISOString(),source,summary:research.summary||'',research,status:'HYPOTHESIS_ONLY'});
+    try{localStorage.setItem('mv_strategy_research_v1',JSON.stringify(history.slice(0,30)))}catch{}
+    status.textContent='Analys klar · sparad som obekräftad hypotes. Ingen strategi aktiverades.';
+   }catch(error){status.textContent=error.message||'Strategy Research är inte tillgänglig.';}
+   finally{run.disabled=false;}
+  });
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(mount,0),{once:true});else setTimeout(mount,0);
+ const observer=new MutationObserver(()=>{if(!document.getElementById('mvStrategyResearchCard'))mount()});
+ if(document.body)observer.observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body></html>
 <style>
 /* Mobile chart sizing: keep the chart useful without pushing the position tool far below the fold. */
