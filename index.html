@@ -3174,7 +3174,7 @@ function renderIntelligence(){
 
 
 /* MarketView 10.21 · Indicator Lab and confirmation engine. Analysis only. */
-let mvIndState=(()=>{const defaults={ema9:false,ema20:true,ema50:true,ema100:false,ema200:false,sma20:false,sma50:false,sma200:false,bb:false,vwap:false,fvg:false,sweeps:false};try{const saved=JSON.parse(localStorage.getItem('mv_chart_indicators_v1')||'{}');Object.keys(defaults).forEach(k=>{if(typeof saved[k]==='boolean')defaults[k]=saved[k];});}catch(e){}return defaults;})();
+var mvIndState=(()=>{const defaults={ema9:false,ema20:true,ema50:true,ema100:false,ema200:false,sma20:false,sma50:false,sma200:false,bb:false,vwap:false,fvg:false,sweeps:false};try{const saved=JSON.parse(localStorage.getItem('mv_chart_indicators_v1')||'{}');Object.keys(defaults).forEach(k=>{if(typeof saved[k]==='boolean')defaults[k]=saved[k];});}catch(e){}return defaults;})();
 let mvIndScanBusy=false,mvIndResults=[];
 function mvIndEsc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function mvIndFmt(v){return Number.isFinite(Number(v))?Number(v).toLocaleString('sv-SE',{maximumFractionDigits:Math.abs(v)<1?6:Math.abs(v)<100?4:2}):'—';}
