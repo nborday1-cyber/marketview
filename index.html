@@ -3495,7 +3495,10 @@ async function mvPaperConsiderUnlocked(candidates){
  const sorted=(candidates||[]).filter(x=>{
   const v=x?.validation||{},n=Number(v.n)||0,wr=Number(v.winRate),pf=Number(v.profitFactor),exp=Number(v.expectancyR),dd=Number(v.maxDrawdownR);
   const entry=Number(x?.entry),stop=Number(x?.stop),target=Number(x?.target),rr=Number(x?.rr)||Math.abs(target-entry)/Math.abs(entry-stop);
-  return !!x&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&
+  // Learning memory is a secondary veto only: it never upgrades a weak candidate or overrides the OOS gate.
+  // Outcomes are paper-journal observations (some may be manually recorded), so require a meaningful sample.
+  const memory=mvBrainRecall(x),memoryVeto=memory.usable&&memory.n>=20&&memory.avg!==null&&memory.avg<=0&&memory.winRate!==null&&memory.winRate<50;
+  return !!x&&!memoryVeto&&x.confirmed===true&&v.qualifies===true&&x.liquidityVerified!==false&&
    Number(x.score)>=72&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&
    Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&
    Number(x.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x.dataTimestamp||0)))<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.6&&
