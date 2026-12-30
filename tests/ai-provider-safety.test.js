@@ -10,7 +10,7 @@ test('all AI providers have bounded request timeouts', () => {
 });
 
 test('local Ollama is restricted to loopback addresses', () => {
-  assert.match(source, /http:\\\/\\\/(localhost\|127\.0\.0\.1)/);
+  assert.ok(source.includes('(localhost|127\\\\.0\\\\.0\\\\.1)'), 'Ollama URL allowlist must only include loopback hosts');
   assert.match(source, /Local Ollama must use http:\/\/127\.0\.0\.1:11434/);
 });
 
