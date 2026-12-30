@@ -4468,7 +4468,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    }
    return {ok:errors.length===0,errors,warnings:q.warnings||[],quality:q,size,version:VERSION,decision:errors.length?'NO TRADE':'RISK CHECK PASSED'};
  }
- function escapeHtml(value){return String(value??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}
+  function escapeHtml(value){return String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;');}
   function render(){
    const host=document.getElementById('analysisOutput');
    if(!host||document.getElementById('mvUnifiedRiskGate'))return;
