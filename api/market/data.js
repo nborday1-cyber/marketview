@@ -14,7 +14,7 @@ function yahooInterval(timeframe) {
 async function fetchYahooFallback(symbol, timeframe, assetType = "equity", yahooSymbol = symbol) {
   const interval = yahooInterval(timeframe);
   const range = timeframe === "1m" ? "7d" : timeframe === "1d" ? "1y" : "1mo";
-  const path = "/v8/finance/chart/" + encodeURIComponent(yahooSymbol) + "?range=" + range + "&interval=" + interval + "&includePrePost=false";
+  const path = "/v8/finance/chart/" + encodeURIComponent(yahooSymbol) + "?range=" + range + "&interval=" + interval + "&includePrePost=true";
   let lastError = "";
   for (const host of ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]) {
     try {
@@ -45,7 +45,7 @@ async function fetchYahooFallback(symbol, timeframe, assetType = "equity", yahoo
       const latest = bars[bars.length - 1];
       const ageSeconds = Math.max(0, Math.floor(Date.now()/1000) - latest.time);
       return { symbol, assetType, provider:"Yahoo Finance", feed:"Yahoo chart fallback · ej garanterad realtid", timeframe,
-        bars:bars.slice(-1000), latestPrice:Number(result.meta?.regularMarketPrice) || latest.close,
+        bars:bars.slice(-1000), latestPrice:latest.close, regularMarketPrice:Number(result.meta?.regularMarketPrice) || null,
         latestTradeAt:latest.time, ageSeconds, marketOpen:null,
         stale:ageSeconds > (timeframe==="1m"?180:timeframe==="5m"?600:timeframe==="15m"?1800:timeframe==="1h"?7200:timeframe==="4h"?28800:345600),
         quote:null, warning:"Fallback-data från Yahoo Finance. Fördröjning och täckning styrs av Yahoo; detta är inte garanterad realtidsdata." };
