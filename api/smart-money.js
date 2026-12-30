@@ -10,7 +10,7 @@ async function leaderboard(req,res,key){
  // Standard plan is rate-limited; serialize calls and keep the request count low.
  for(let i=0;i<tokens.length;i++){
   const t=tokens[i],address=t.address||t.token;
-  if(i>0||true)await new Promise(resolve=>setTimeout(resolve,1100));
+  if(i>0)await new Promise(resolve=>setTimeout(resolve,1100));
   try{const q=new URLSearchParams({address,time_frame:"7d",sort_by:"realized_pnl",sort_type:"desc",limit:"10"});results[i]={token:t,traders:arr(await getJson("/defi/v2/tokens/top_traders?"+q,key))};}
   catch(e){results[i]={error:String(e.message||e)};}
  }
@@ -56,7 +56,8 @@ async function callOllama({ baseUrl, model, system, contents, maxOutputTokens, t
   const upstream = await fetch(base + '/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(90000)
   });
   const data = await upstream.json().catch(() => ({}));
   if (!upstream.ok) {
@@ -80,7 +81,8 @@ async function callGemini({ key, model, system, contents, maxOutputTokens, tempe
       systemInstruction: { parts: [{ text: system }] },
       contents,
       generationConfig
-    })
+    }),
+    signal: AbortSignal.timeout(90000)
   });
   const data = await upstream.json().catch(() => ({}));
   if (!upstream.ok) {
