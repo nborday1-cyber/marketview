@@ -174,7 +174,8 @@ ${context}
       const upstream = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + openaiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: process.env.MARKETVIEW_CHAT_MODEL || 'gpt-4.1-mini', temperature, max_tokens: maxOutputTokens, ...(jsonMode ? { response_format: { type: 'json_object' } } : {}), messages: [{ role: 'system', content: system }, ...messages] })
+        body: JSON.stringify({ model: process.env.MARKETVIEW_CHAT_MODEL || 'gpt-4.1-mini', temperature, max_tokens: maxOutputTokens, ...(jsonMode ? { response_format: { type: 'json_object' } } : {}), messages: [{ role: 'system', content: system }, ...messages] }),
+        signal: AbortSignal.timeout(90000)
       });
       const data = await upstream.json().catch(() => ({}));
       if (!upstream.ok) return json(res, 502, { error: 'AI provider could not complete the request. Check the server-side API key and model access.' });
