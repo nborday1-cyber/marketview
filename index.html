@@ -726,7 +726,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 </style>
 
 <body>
-<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">12.9</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
+<header><div class="brand">Market<span>View</span><small style="font-size:10px;color:#91a8c4;margin-left:8px;font-weight:700">13.0</small></div><div class="topright"><button id="mvKillHeader" class="mv-kill-header" type="button">⛔ KILL SWITCH</button><span class="live"><i class="dot"></i> Multi-market data</span><button id="openSettings" type="button">⚙ Datakällor</button><span class="hide">Privat tradingverktyg</span></div></header>
 <div id="settingsOverlay" style="display:none;position:fixed;inset:0;background:#000a;z-index:20;padding:18px;overflow:auto">
  <section class="panel" style="max-width:620px;margin:6vh auto;padding:20px">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><div class="sectiontitle">Anslut marknadsdata</div><div class="sectiondesc">API-nycklar sparas lokalt i webbläsaren – detta är inte ett säkert nyckelvalv. Använd aldrig mäklarlösenord eller nycklar med orderbehörighet.</div></div><button id="closeSettings" type="button">Stäng</button></div>
@@ -4468,7 +4468,8 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
    }
    return {ok:errors.length===0,errors,warnings:q.warnings||[],quality:q,size,version:VERSION,decision:errors.length?'NO TRADE':'RISK CHECK PASSED'};
  }
- function render(){
+ function escapeHtml(value){return String(value??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}
+  function render(){
    const host=document.getElementById('analysisOutput');
    if(!host||document.getElementById('mvUnifiedRiskGate'))return;
    const box=document.createElement('section');box.id='mvUnifiedRiskGate';box.className='regime-section';
@@ -4487,7 +4488,7 @@ window.MarketViewPaper={sizing:mvPaperSizing,walkForward:mvWalkForward,atr:mvAtr
      const config={equity:box.querySelector('#mvRiskEquity').value,riskPct:box.querySelector('#mvRiskPct').value,dailyLimit:box.querySelector('#mvRiskGateDailyLimit').value,dailyLoss:box.querySelector('#mvRiskDailyLoss').value,maxExposurePct:box.querySelector('#mvRiskExposure').value};
      const result=assess({bars:typeof candles!=='undefined'?candles:[],setup:typeof currentTradeSetup!=='undefined'?currentTradeSetup:null,config,killSwitch:!!window.mvKillSwitchActive});
      const out=box.querySelector('#mvUnifiedRiskResult');
-     out.innerHTML=`<b>${result.decision}</b>${result.errors.length?'<ul>'+result.errors.map(x=>'<li>'+intelEsc(x)+'</li>').join('')+'</ul>':''}${result.size?`<div class="regime-metrics"><div class="learning-metric"><span>Föreslagen kvantitet</span><b>${result.size.qty.toFixed(6)}</b></div><div class="learning-metric"><span>Nominell exponering</span><b>${result.size.notional.toFixed(2)}</b></div><div class="learning-metric"><span>Beräknad risk</span><b>${result.size.actualRisk.toFixed(2)}</b></div><div class="learning-metric"><span>Risk/reward</span><b>${result.size.rr===null?'—':'1:'+result.size.rr.toFixed(2)}</b></div><div class="learning-metric"><span>Exponering</span><b>${result.size.exposurePct.toFixed(2)}%</b></div></div>`:''}<div class="intel-muted">Datakvalitet: ${result.quality.ok?'godkänd':'underkänd'} · ${result.warnings.length} varningar. Detta är en analyskontroll, inte en order eller garanti för fill/risk.</div>`;
+     out.innerHTML=`<b>${result.decision}</b>${result.errors.length?'<ul>'+result.errors.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')+'</ul>':''}${result.size?`<div class="regime-metrics"><div class="learning-metric"><span>Föreslagen kvantitet</span><b>${result.size.qty.toFixed(6)}</b></div><div class="learning-metric"><span>Nominell exponering</span><b>${result.size.notional.toFixed(2)}</b></div><div class="learning-metric"><span>Beräknad risk</span><b>${result.size.actualRisk.toFixed(2)}</b></div><div class="learning-metric"><span>Risk/reward</span><b>${result.size.rr===null?'—':'1:'+result.size.rr.toFixed(2)}</b></div><div class="learning-metric"><span>Exponering</span><b>${result.size.exposurePct.toFixed(2)}%</b></div></div>`:''}<div class="intel-muted">Datakvalitet: ${result.quality.ok?'godkänd':'underkänd'} · ${result.warnings.length} varningar. Detta är en analyskontroll, inte en order eller garanti för fill/risk.</div>`;
    });
  }
  const original=window.renderAnalysis||window.mvRenderAnalysis;
