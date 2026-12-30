@@ -1283,7 +1283,7 @@ async function loadYahoo(row,newRange,token){
  if(!res.ok)throw new Error(body.error||('Dataproxyn svarade HTTP '+res.status+'.'));
  const raw=normalizeYahoo(body);if(token!==loadToken)return;
  if(!raw.length)throw new Error('Ingen candledata tillgänglig för '+ticker+' på valt tidsintervall.');
- candles=raw.slice(-500);
+ candles=raw.slice(newRange==='1d'?-12000:-500);
  if(newRange==='4h')candles=aggregateCandles(candles,14400);
  if(candles.length<2)throw new Error('För få giltiga candles för att rita grafen ('+candles.length+').');
  drawCandles(candles);
@@ -1434,6 +1434,7 @@ async function loadInstrument(row,newRange=range){
    status('Senaste candle '+new Date(candles.at(-1).time*1000).toLocaleString('sv-SE')+' · datalagg '+payload.ageMinutes.toFixed(1)+' min · kontrakt '+payload.contract+'.');
    document.getElementById('analysisBadge').textContent='REDO';/* teknisk analys visas först när användaren begär den */return;
   }
+  if(newRange==='1d'&&marketKind(row)!=='future'){await loadYahoo(row,newRange,token);return;}
   if(marketKind(row)==='us'){
    try{
     const payload=await fetchServerMarketData(row[0],newRange,'equity');
@@ -3329,13 +3330,13 @@ async function mvIndScanAll(){
 }
 function mvIndRemoveSeries(){if(chart)mvIndSeries.forEach(s=>{try{chart.removeSeries(s);}catch(e){}});mvIndSeries=[];}
 function mvIndDraw(){
- if(!chart||chartFallbackMode||!candles.length)return;mvIndRemoveSeries();const d=candles;
- const add=(arr,color,title,width=2,style)=>{const pts=arr.map((v,i)=>v==null||!Number.isFinite(v)?null:{time:d[i].time,value:v}).filter(Boolean);if(pts.length<2)return;const s=chart.addLineSeries({color,lineWidth:width,title,priceLineVisible:false,lastValueVisible:true,lineStyle:style||0});s.setData(pts);mvIndSeries.push(s);};
+ if(!chart||chartFallbackMode||!candles.length)return;mvIndRemoveSeries();const d=candles,renderStart=Math.max(0,d.length-1800);
+ const add=(arr,color,title,width=2,style)=>{const pts=arr.slice(renderStart).map((v,j)=>v==null||!Number.isFinite(v)?null:{time:d[renderStart+j].time,value:v}).filter(Boolean);if(pts.length<2)return;const s=chart.addLineSeries({color,lineWidth:width,title,priceLineVisible:false,lastValueVisible:true,lineStyle:style||0});s.setData(pts);mvIndSeries.push(s);};
  [['ema9',9,'#52d6ff'],['ema20',20,'#f3c76b'],['ema50',50,'#bf91ff'],['ema100',100,'#ff9b72'],['ema200',200,'#54dfaa']].forEach(([k,p,c])=>{if(mvIndState[k])add(emaArray(d,p),c,'EMA '+p);});
  [['sma20',20,'#f59bd2'],['sma50',50,'#80a8ff'],['sma200',200,'#b5c3d6']].forEach(([k,p,c])=>{if(mvIndState[k])add(d.map((_,i)=>smaAt(d,p,i)),c,'SMA '+p);});
- if(mvIndState.bb){const upper=[],mid=[],lower=[];for(let i=0;i<d.length;i++){const b=mvIndBands(d.slice(0,i+1));upper.push(b?.upper??null);mid.push(b?.mid??null);lower.push(b?.lower??null);}add(upper,'#7899ba','BB upper',1);add(mid,'#6c86a5','BB mid',1,2);add(lower,'#7899ba','BB lower',1);}
+ if(mvIndState.bb){const upper=[],mid=[],lower=[];for(let i=0;i<d.length;i++){const b=mvIndBands(d.slice(Math.max(0,i-19),i+1));upper.push(b?.upper??null);mid.push(b?.mid??null);lower.push(b?.lower??null);}add(upper,'#7899ba','BB upper',1);add(mid,'#6c86a5','BB mid',1,2);add(lower,'#7899ba','BB lower',1);}
  if(mvIndState.vwap)add(d.map((_,i)=>mvIndVwap(d.slice(Math.max(0,i-19),i+1))),'#f0a7ff','VWAP · 20 bars',2);
- if(mvIndState.fvg){mvIndFvgs(d,24).slice(-4).forEach(z=>{const c=z.side==='bull'?'rgba(53,220,165,.8)':'rgba(255,111,137,.8)';add(d.map((_,j)=>j>=z.index-2?z.low:null),c,(z.side==='bull'?'Bull':'Bear')+' FVG lower',1,2);add(d.map((_,j)=>j>=z.index-2?z.high:null),c,(z.side==='bull'?'Bull':'Bear')+' FVG upper',1,2);});}
+ if(mvIndState.fvg){mvIndFvgs(d,24).slice(-4).forEach(z=>{const color=z.side==='bull'?'rgba(53,220,165,.8)':'rgba(255,111,137,.8)';add(d.map((_,j)=>j>=z.index-2?z.low:null),color,(z.side==='bull'?'Bull':'Bear')+' FVG lower',1,2);add(d.map((_,j)=>j>=z.index-2?z.high:null),color,(z.side==='bull'?'Bull':'Bear')+' FVG upper',1,2);});}
  if(mvIndState.sweeps){const w=d.slice(-21,-1),hi=Math.max(...w.map(x=>x.high)),lo=Math.min(...w.map(x=>x.low));add(d.map((_,i)=>i>=d.length-21?hi:null),'#ff8195','Buy-side liquidity',1,2);add(d.map((_,i)=>i>=d.length-21?lo:null),'#4de0b0','Sell-side liquidity',1,2);}
 }
 function mvIndSyncOverlayInputs(){document.querySelectorAll('[data-mv-ind-overlay]').forEach(x=>x.checked=!!mvIndState[x.dataset.mvIndOverlay]);}
