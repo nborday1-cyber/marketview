@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../api/smart-money.js', import.meta.url), 'utf8');
 
 test('AI providers have bounded request times so a stalled model cannot hang the API forever', () => {
-  assert.equal((source.match(/AbortSignal\.timeout\(90000\)/g) || []).length, 2);
+  assert.equal((source.match(/AbortSignal\.timeout\(90000\)/g) || []).length, 3);
 });
 
 test('smart-money free-plan calls are serialized without delaying the first provider request', () => {
