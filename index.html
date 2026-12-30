@@ -4134,7 +4134,63 @@ function buildWorkspaceTabs(){
  document.body.append(dexChartModal);
 
 
- panes.overview.append(searchPanel,mvDirectionBuildPanel(),chartPanel,mvAlarmBuildPanel());
+ 
+function mvChartOrderPanel(){
+ const el=document.createElement('section');el.className='panel mv-chart-order';el.id='mvChartOrder';
+ el.innerHTML=`<style>
+ #mvChartOrder{padding:18px;margin-top:12px;border-color:#31516c;background:linear-gradient(135deg,#102338,#0d1929)}
+ #mvChartOrder .mvo-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+ #mvChartOrder h3{margin:0;font-size:17px}#mvChartOrder .mvo-sub{font-size:11px;color:#9eb2c8;margin-top:4px}
+ #mvChartOrder .mvo-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+ #mvChartOrder label{display:grid;gap:6px;color:#a9bad0;font-size:11px}
+ #mvChartOrder input{width:100%;min-width:0;padding:11px;border:1px solid #304762;border-radius:8px;background:#0a1422;color:#f1f6ff;font:inherit}
+ #mvChartOrder .mvo-actions{display:flex;gap:9px;margin-top:13px}
+ #mvChartOrder .mvo-actions button{flex:1;font-weight:800;padding:13px}
+ #mvChartOrder .mvo-buy{background:#104b3e;border-color:#239d7b;color:#b8ffe6}
+ #mvChartOrder .mvo-sell{background:#512532;border-color:#b44d63;color:#ffd2d9}
+ #mvChartOrder .mvo-status{font-size:11px;color:#9eb2c8;margin-top:10px}
+ @media(max-width:700px){#mvChartOrder .mvo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ </style>
+ <div class="mvo-head"><div><h3>⚡ Snabborder · Paper Trading</h3><div class="mvo-sub">Demoorder direkt från valt diagram · inga riktiga pengar eller brokerorder</div></div><span class="intel-pill">DEMO ONLY</span></div>
+ <div class="mvo-grid">
+  <label>Investera belopp (SEK)<input id="mvoAmount" type="number" min="100" step="100" value="5000"></label>
+  <label>Stop loss (%)<input id="mvoStopPct" type="number" min="0.1" max="25" step="0.1" value="2"></label>
+  <label>Take profit (%)<input id="mvoTargetPct" type="number" min="0.1" max="100" step="0.1" value="4"></label>
+  <label>Aktuellt pris<input id="mvoEntry" type="text" readonly></label>
+ </div>
+ <div class="mvo-actions"><button type="button" class="mvo-buy" id="mvoBuy">KÖP / LONG</button><button type="button" class="mvo-sell" id="mvoSell">SÄLJ / SHORT</button></div>
+ <div class="mvo-status" id="mvoStatus" aria-live="polite">Välj instrument i grafen. Orderstorleken beräknas från investeringsbeloppet.</div>
+ <div id="mvoOpenPositions"></div>`;
+ const refresh=()=>{
+  const price=Array.isArray(candles)&&candles.length?Number(candles[candles.length-1].close):NaN;
+  const entry=el.querySelector('#mvoEntry'),status=el.querySelector('#mvoStatus');
+  if(entry)entry.value=price>0?price.toLocaleString('sv-SE',{maximumFractionDigits:8}):'Pris saknas';
+  const symbol=Array.isArray(selected)?String(selected[0]||'').toUpperCase():'';
+  if(status&&price>0)status.textContent=symbol+' · Senaste tillgängliga candle-close: '+price.toLocaleString('sv-SE',{maximumFractionDigits:8})+'. Kontrollera priset innan demoordern öppnas.';
+  const host=el.querySelector('#mvoOpenPositions'),book=mvPaperRead();
+  const open=book.trades.filter(t=>t.status==='OPEN'&&t.source==='chart-quick');
+  if(host)host.innerHTML=open.length?'<div class="mvo-status"><b>Öppna snabborder:</b> '+open.map(t=>mvPaperEsc(t.symbol)+' '+t.side+' · '+mvPaperMoney(t.notional)+' · entry '+t.entry).join(' | ')+'</div>':'';
+ };
+ const place=side=>{
+  const price=Array.isArray(candles)&&candles.length?Number(candles[candles.length-1].close):NaN;
+  const symbol=Array.isArray(selected)?String(selected[0]||'').trim().toUpperCase():'';
+  const amount=Number(el.querySelector('#mvoAmount').value),sp=Number(el.querySelector('#mvoStopPct').value),tp=Number(el.querySelector('#mvoTargetPct').value);
+  const status=el.querySelector('#mvoStatus');
+  if(window.mvKillSwitchActive){status.textContent='Spärrad: Emergency Kill Switch är aktiv.';return;}
+  if(!symbol||!(price>0)||!(amount>=100)||!(sp>0&&sp<=25)||!(tp>0&&tp<=100)){status.textContent='Order spärrad: kontrollera instrument, pris och belopp/procent.';return;}
+  const book=mvPaperRead(),used=book.trades.filter(t=>t.status==='OPEN').reduce((n,t)=>n+Number(t.notional||t.qty*t.entry||0),0);
+  const available=Math.max(0,Number(book.balance||MV_PAPER_START)-used);
+  if(amount>available){status.textContent='Order spärrad: '+mvPaperMoney(available)+' återstår i tillgängligt demokapital.';return;}
+  const stop=side==='LONG'?price*(1-sp/100):price*(1+sp/100),target=side==='LONG'?price*(1+tp/100):price*(1-tp/100),qty=amount/price;
+  const trade={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),symbol,side,entry:price,stop,target,qty,notional:amount,riskCash:Math.abs(price-stop)*qty,costPct:.05,openedAt:Date.now(),status:'OPEN',note:'Snabborder från grafen',manual:true,source:'chart-quick'};
+  book.trades.push(trade);mvPaperWrite(book);status.textContent='Demoorder öppnad: '+symbol+' '+side+' · '+mvPaperMoney(amount)+'.';refresh();
+ };
+ el.querySelector('#mvoBuy').addEventListener('click',()=>place('LONG'));
+ el.querySelector('#mvoSell').addEventListener('click',()=>place('SHORT'));
+ refresh();return el;
+}
+
+panes.overview.append(searchPanel,mvDirectionBuildPanel(),chartPanel,mvChartOrderPanel(),mvAlarmBuildPanel());
  panes.auto.append(mvAutoBuildPanel(),mvBotBuildPanel());
  const signalIntro=document.createElement('section');signalIntro.className='panel mv-signal-workspace-intro';signalIntro.innerHTML='<div class="mv-ind-kicker">MARKETVIEW · EN SAMLAD SIGNALCENTRAL</div><h2>Alla köp-, sälj- och bevakningsidéer</h2><p>Här samlas marknadsskannern, daytrades, swingtrades, långsiktiga aktieidéer och råvaror. Samma signal visas inte i flera separata huvudflikar.</p>';
  const signalSections=[['Marknadsskanner','Index, råvaror, ETF:er och krypto.'],['Daytrade · Swing · Långsiktigt','Signaler med entry, stop, mål och historisk validering.'],['Aktieidéer','Bolag som skannas för konkreta köp- och säljupplägg.']];
