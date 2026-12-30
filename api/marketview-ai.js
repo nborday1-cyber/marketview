@@ -160,7 +160,7 @@ ${context}
       research[field] = research[field].filter(x => typeof x === 'string').slice(0, 12).map(x => x.slice(0, 700));
     }
     for (const field of ['summary', 'promotionGate']) research[field] = typeof research[field] === 'string' ? research[field].slice(0, 1800) : '';
-    return json(res, 200, { research, source: typeof body.source === 'string' ? body.source.slice(0, 500) : 'User-provided educational transcript', model: result.model, provider: geminiKey ? 'gemini' : 'openai', status: 'HYPOTHESIS_ONLY' });
+    return json(res, 200, { research, source: typeof body.source === 'string' ? body.source.slice(0, 500) : 'User-provided educational transcript', model: result.model, provider, status: 'HYPOTHESIS_ONLY' });
   } catch (error) {
     console.error('MarketView AI request failed:', error?.message || 'unknown');
     return json(res, error?.status === 429 ? 429 : 500, { error: error?.message || 'MarketView AI encountered a server error.' });
