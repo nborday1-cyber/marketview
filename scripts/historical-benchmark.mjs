@@ -17,6 +17,13 @@ const FEE_PER_SIDE = Math.max(0, Number(process.env.MV_FEE_PER_SIDE ?? 0.001)); 
 const SLIPPAGE_PER_SIDE = Math.max(0, Number(process.env.MV_SLIPPAGE_PER_SIDE ?? 0.0002)); // default 0.02% each side
 const RISK_FRACTION = 0.01;
 const START_EQUITY = 10_000;
+function intervalMilliseconds(value=INTERVAL) {
+  const match=String(value).match(/^(\\d+)([mhdw])$/i);
+  if(!match) throw new Error('Unsupported candle interval: '+value);
+  const units={m:60_000,h:3_600_000,d:86_400_000,w:604_800_000};
+  return Number(match[1])*units[match[2].toLowerCase()];
+}
+function completedCandleEnd(now=Date.now(), interval=INTERVAL) { return Math.floor(now/intervalMilliseconds(interval))*intervalMilliseconds(interval)-1; }
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 function ema(values, period) {
@@ -355,7 +362,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
 }
 function rsiDistance(value, side) { return Number.isFinite(value) ? Math.max(0, 100 - Math.abs(value - (side === 1 ? 60 : 40))) : 0; }
 async function fetchHistory(symbol) {
-  const end = Date.now(), start = end - YEARS * 365.25 * 86400_000, rows = [];
+  const end = completedCandleEnd(), start = end - YEARS * 365.25 * 86400_000, rows = [];
   let cursor = start, baseIndex = 0;
   while (cursor < end) {
     const params = new URLSearchParams({ symbol, interval: INTERVAL, startTime: String(Math.floor(cursor)), endTime: String(end), limit: '1000' });
@@ -380,7 +387,7 @@ async function fetchHistory(symbol) {
   const unique = [...new Map(rows.map(x => [x.time, x])).values()].sort((a,b) => a.time - b.time);
   return unique.filter((x,i) => i === 0 || x.time > unique[i-1].time);
 }
-export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric, walkForwardWindows };
+export { ema, rsi, atr, indicators, metric, simulate, signalAt, portfolioMetric, walkForwardWindows, intervalMilliseconds, completedCandleEnd };
 
 async function main() {
   console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
