@@ -66,7 +66,7 @@ test('benchmark includes multiple reversal thresholds and holding windows',()=>{
 
 test('benchmark excludes the currently forming hourly candle',()=>{
  const now=Date.UTC(2027,0,2,12,34,56);
- assert.equal(completedHourEnd(now),Date.UTC(2027,0,2,11,59,59));
+ assert.equal(completedHourEnd(now),Date.UTC(2027,0,2,12,0,0)-1);
 });
 
 test('benchmark rejects malformed or non-positive signal candles',()=>{
