@@ -304,7 +304,7 @@ function simulate(bars, id, from, to, symbol = SYMBOLS[0] || 'BTCUSDT') {
   let i = Math.max(from, 220), equity = START_EQUITY, lastExit = i;
   const end = Math.min(to, bars.length - 2);
   const trendMode = ['donchian','ema_trend','ts_momentum','ts_mom_30d','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28','ts_mom_30d_adx30','ts_mom_30d_adx35','ts_mom_30d_adx40','ts_mom_90d','trend_ensemble','vol_squeeze_breakout','vol_squeeze_q15','vol_squeeze_q20','vol_squeeze_q30','range_expansion_followthrough','range_expansion_15x','range_expansion_20x','range_expansion_15x_v12','range_expansion_20x_v18','range_expansion_adx20','donchian_adx30_vol','donchian_adx35_vol20','ctrend_factor'].includes(signalId);
-  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','liquidity_sweep_reversal','failed_breakout_reversal','anchor_low_reversal'].includes(id);
+  const highWinMode = ['rsi2_meanrev','rsi_pullback','bb_reentry','stoch_pullback','ema_rsi_reclaim','macd_pullback','cci_pullback','keltner_reentry','liquidity_sweep_reversal','failed_breakout_reversal','anchor_low_reversal'].includes(signalId);
   while (i < end) {
     if (i <= lastExit) { i++; continue; }
     const side = signalAt(bars, x, i, signalId);
