@@ -396,6 +396,7 @@ async function main() {
   console.log(`MarketView research · ${SYMBOLS.join(', ')} · ${INTERVAL} · last ${YEARS} years`);
   const assetResults = [], researchMemory = [], walkForwardTrades = [];
   const wfStrategies = ['range_expansion_20x','range_expansion_20x_v18','range_expansion_adx20','donchian_adx30_vol','donchian_adx35_vol20','ts_mom_30d_adx30','vol_squeeze_q30','ts_mom_30d_adx22','ts_mom_30d_adx25','ts_mom_30d_adx26','ts_mom_30d_adx27','ts_mom_30d_adx28'];
+  if (process.env.MV_TARGET_SEARCH === '1') for (const id of ['keltner_reentry','rsi_pullback','cci_pullback']) for (const target of [35,50,65,80]) wfStrategies.push(id+'__tp'+target);
   for (const symbol of SYMBOLS) {
     try {
       const bars = await fetchHistory(symbol);
