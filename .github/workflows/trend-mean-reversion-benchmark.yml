@@ -26,6 +26,7 @@ jobs:
           MV_YEARS: '5'
           MV_INTERVAL: '4h'
           MV_MIN_TRADES: '5000'
+          MV_TARGET_SEARCH: '1'
           MV_FEE_PER_SIDE: '0.001'
           MV_SLIPPAGE_PER_SIDE: '0.0002'
       - uses: actions/upload-artifact@v4
