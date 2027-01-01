@@ -15,6 +15,7 @@ const SLIPPAGE=Number(process.env.MV_SLIPPAGE_PER_SIDE??0.0002);
 const START=10000;
 const WINDOW=180;
 const MAX_HOLD=30;
+function completedDayEnd(now=Date.now()){const day=86400000;return Math.floor(now/day)*day-1;}
 
 function fitSpread(logA,logB){
   if(logA.length!==logB.length||logA.length<30)return null;
@@ -98,7 +99,7 @@ function portfolioMetric(trades,riskFraction=0.001,maxPositions=9,maxGross=0.9){
   return {trades:executed,skippedTrades:skipped,winRate:executed?wins/executed*100:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?99:0,netUsd:equity-START,returnPct:(equity/START-1)*100,realizedMaxDrawdownPct:maxDD*100,maxGrossExposure:maxGross+'x'};
 }
 async function fetchHistory(symbol){
-  const end=Date.now(),start=end-YEARS*365.25*86400000,rows=[];let cursor=start;
+  const end=completedDayEnd(),start=end-YEARS*365.25*86400000,rows=[];let cursor=start;
   while(cursor<end){
     const params=new URLSearchParams({symbol,interval:'1d',startTime:String(Math.floor(cursor)),endTime:String(end),limit:'1000'});let payload,last;
     for(const base of BASES){try{const res=await fetch(base+'/api/v3/klines?'+params,{headers:{accept:'application/json'},signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error(base+' HTTP '+res.status);payload=await res.json();break;}catch(e){last=e;}}
@@ -109,7 +110,7 @@ async function fetchHistory(symbol){
   }
   return [...new Map(rows.map(x=>[x.time,x])).values()].sort((a,b)=>a.time-b.time);
 }
-export {fitSpread,adfTstat,pairSignalAt,simulatePair,metric,portfolioMetric};
+export {fitSpread,adfTstat,pairSignalAt,simulatePair,metric,portfolioMetric,completedDayEnd};
 async function main(){
   const data=new Map();
   for(const symbol of SYMBOLS){try{data.set(symbol,await fetchHistory(symbol));console.log('loaded',symbol,data.get(symbol).length);}catch(e){console.warn('skip',symbol,e.message);}}
