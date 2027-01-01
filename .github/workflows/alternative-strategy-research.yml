@@ -1,0 +1,64 @@
+name: MarketView alternative strategy research
+on:
+  workflow_dispatch:
+  push:
+    branches: [marketview-13-ai-trading-intelligence]
+    paths:
+      - 'scripts/cross-sectional-benchmark.mjs'
+      - 'scripts/pairs-benchmark.mjs'
+      - 'scripts/funding-carry-benchmark.mjs'
+      - 'scripts/crypto-1h-reversal-benchmark.mjs'
+      - 'tests/**'
+      - '.github/workflows/alternative-strategy-research.yml'
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run regression and syntax checks
+        run: npm run check
+      - name: Five-year cross-sectional momentum and reversal
+        continue-on-error: true
+        run: node scripts/cross-sectional-benchmark.mjs
+        env:
+          MV_XS_YEARS: '5'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-cross-sectional-five-year
+          path: artifacts/cross-sectional-benchmark.json
+          if-no-files-found: warn
+      - name: Five-year daily cointegration pairs
+        continue-on-error: true
+        run: node scripts/pairs-benchmark.mjs
+        env:
+          MV_PAIR_YEARS: '5'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-pairs-five-year
+          path: artifacts/pairs-benchmark.json
+          if-no-files-found: warn
+      - name: Five-year spot perpetual funding carry
+        continue-on-error: true
+        run: node scripts/funding-carry-benchmark.mjs
+        env:
+          MV_CARRY_YEARS: '5'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-funding-carry-five-year
+          path: artifacts/funding-carry-benchmark.json
+          if-no-files-found: warn
