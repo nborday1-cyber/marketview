@@ -96,8 +96,10 @@ test('manual bot trade plan uses Adaptive Intelligence entry, stop and target', 
 test('intraday scanner requires per-symbol Adaptive Intelligence confirmation', () => {
   assert.ok(html.includes('window.mvAnalyzeAdaptiveBars?.(data,\'5m\',id)'));
   assert.ok(html.includes('adaptive.plan.side===signal.side'));
-  assert.ok(html.includes('if(!signal.candidate)return null'));
+  assert.ok(html.includes("if(!strictCandidate&&!experimentCandidate)return null"));
+  assert.ok(html.includes("mvPaperModeRead()==='experiment'&&Number(signal.score)>=70"));
   assert.ok(html.includes('const strictConfirmed=!!(adaptiveConfirmed&&Number(adaptive.quality)>=68&&validation.qualifies)'));
+  assert.ok(html.includes('candidate,strictCandidate,rawConfirmed:candidate,confirmed,adaptive:'));
 });
 
 test('swing and long-term scanner require daily Adaptive Intelligence confirmation', () => {
@@ -220,4 +222,19 @@ test('experiment mode uses smaller demo risk and quality mode retains stricter q
   assert.match(html, /daytradeRiskPct:\.2,swingRiskPct:\.15,longtermRiskPct:\.1/);
   assert.match(html, /mode==='quality'&&lossStreak>=riskCfg\.lossStreak/);
   assert.match(html, /n>=30&&Number\.isFinite\(wr\)&&wr>=52&&Number\.isFinite\(pf\)&&pf>=1\.2/);
+});
+
+
+test('experiment mode broadens candidate discovery without weakening quality mode', () => {
+  assert.match(html, /experimentCandidate=mvPaperModeRead\(\)==='experiment'&&Number\(signal\.score\)>=70/);
+  assert.match(html, /Number\(signal\.edge\)>=18/);
+  assert.match(html, /Number\(signal\.adx\)>=16/);
+  assert.match(html, /signal\.multiTimeframe\?\.m15\|\|signal\.multiTimeframe\?\.m60/);
+  assert.match(html, /signal\.strategyTags\?\.includes\('pullback'\)\|\|signal\.strategyTags\?\.includes\('breakout'\)/);
+  assert.match(html, /strictCandidate&&validation\.qualifies&&liquidityVerified&&strictConfirmed/);
+});
+
+test('entry diagnostics show completed scans and accumulate news rejections', () => {
+  assert.match(html, /checkedAt:Date\.now\(\),candidates:/);
+  assert.match(html, /news:\(Number\(previousEntryDiagnostics\.rejected\?\.news\)\|\|0\)\+\(Number\(rejected\.news\)\|\|0\)/);
 });
