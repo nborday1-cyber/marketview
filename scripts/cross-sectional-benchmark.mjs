@@ -10,6 +10,7 @@ const BASES=['https://data-api.binance.vision','https://api.binance.com'];
 const SYMBOLS=(process.env.MV_XS_SYMBOLS||'BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT,XRPUSDT,ADAUSDT,DOGEUSDT,LINKUSDT,LTCUSDT').split(',').map(x=>x.trim().toUpperCase()).filter(Boolean).slice(0,20);
 const YEARS=Math.min(5,Math.max(1,Number(process.env.MV_XS_YEARS)||5));
 const FEE=Number(process.env.MV_FEE_PER_SIDE??0.001),SLIPPAGE=Number(process.env.MV_SLIPPAGE_PER_SIDE??0.0002),START=10000,GROSS=0.9,TOP_N=3;
+function completedDayEnd(now=Date.now()){const day=86400000;return Math.floor(now/day)*day-1;}
 function volatility(bars,index,lookback){
   const returns=[];for(let i=index-lookback+1;i<=index;i++){const prev=bars[i-1]?.close,now=bars[i]?.close;if(prev>0&&now>0)returns.push(Math.log(now/prev));}
   if(returns.length<Math.max(3,lookback*0.8))return null;
