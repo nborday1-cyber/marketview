@@ -6,7 +6,14 @@ import { carrySignal, carryPnl, parseKlineCsv, parseFundingCsv, unzipCsv } from 
 import { crossSectionalScores, selectLongShort, calculateBasketPnl } from '../scripts/cross-sectional-benchmark.mjs';
 import { deflateRawSync } from 'node:zlib';
 
-test('benchmark data ends at the last fully completed candle',()=>{\n  const now=Date.UTC(2027,0,2,12,34,56);\n  assert.equal(completedCandleEnd(now,'4h'),Date.UTC(2027,0,2,12)-1);\n  assert.equal(completedCandleEnd(now,'1d'),Date.UTC(2027,0,2)-1);\n  assert.equal(intervalMilliseconds('4h'),14400000);\n});\n\ntest('EMA returns a stable series after warmup', () => {
+test('benchmark data ends at the last fully completed candle',()=>{
+  const now=Date.UTC(2027,0,2,12,34,56);
+  assert.equal(completedCandleEnd(now,'4h'),Date.UTC(2027,0,2,12)-1);
+  assert.equal(completedCandleEnd(now,'1d'),Date.UTC(2027,0,2)-1);
+  assert.equal(intervalMilliseconds('4h'),14400000);
+});
+
+test('EMA returns a stable series after warmup', () => {
   const x = ema(Array.from({length:30},(_,i)=>i+1), 10);
   assert.equal(x.length,30);
   assert.ok(Number.isFinite(x.at(-1)));
