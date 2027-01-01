@@ -96,7 +96,8 @@ test('manual bot trade plan uses Adaptive Intelligence entry, stop and target', 
 test('intraday scanner requires per-symbol Adaptive Intelligence confirmation', () => {
   assert.ok(html.includes('window.mvAnalyzeAdaptiveBars?.(data,\'5m\',id)'));
   assert.ok(html.includes('adaptive.plan.side===signal.side'));
-  assert.ok(html.includes('!adaptiveConfirmed)return null'));
+  assert.ok(html.includes('if(!signal.candidate)return null'));
+  assert.ok(html.includes('const strictConfirmed=!!(adaptiveConfirmed&&Number(adaptive.quality)>=68&&validation.qualifies)'));
 });
 
 test('swing and long-term scanner require daily Adaptive Intelligence confirmation', () => {
@@ -107,7 +108,8 @@ test('swing and long-term scanner require daily Adaptive Intelligence confirmati
 
 test('paper auto-entry refuses candidates without matching adaptive approval', () => {
   assert.ok(html.includes('x?.adaptive?.confirmed===true&&x.adaptive.side===x.side'));
-  assert.ok(html.includes('!adaptiveAllows||!x?.confirmed'));
+  assert.ok(html.includes('!adaptiveAllows||!signalAllows'));
+  assert.ok(html.includes("mode==='experiment'?x?.candidate===true:x?.confirmed===true"));
 });
 
 test('swing scanner requires at least 100 daily bars for adaptive analysis', () => {
@@ -203,7 +205,7 @@ test('demo exposes separate experiment and quality modes with persisted selectio
 test('experiment mode permits exploratory candidates while retaining live data and risk-level checks', () => {
   assert.match(html, /const experimentAllows=Number\(x\?\.score\)>=55&&Number\(x\?\.adaptive\?\.quality\)>=58/);
   assert.match(html, /mode==='experiment'\?experimentAllows:qualityAllows/);
-  assert.match(html, /adaptiveAllows&&x\.confirmed===true&&x\.liquidityVerified!==false/);
+  assert.match(html, /adaptiveAllows&&signalAllows&&x\.liquidityVerified!==false/);
   assert.match(html, /age<=\(x\.horizon==='daytrade'\?600:3\*86400\)/);
   assert.match(html, /entry>0&&stop>0&&target>0&&Math\.abs\(entry-stop\)>0&&rr>=1\.4/);
 });
