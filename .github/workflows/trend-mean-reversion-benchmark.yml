@@ -1,0 +1,36 @@
+name: MarketView five-year trend and high-win-rate strategy research
+on:
+  workflow_dispatch:
+  push:
+    branches: [marketview-13-ai-trading-intelligence]
+    paths:
+      - 'scripts/historical-benchmark.mjs'
+      - 'tests/historical-benchmark.test.js'
+      - '.github/workflows/trend-mean-reversion-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run full regression and syntax checks
+        run: npm run check
+      - name: Five-year multi-asset 4h strategy search
+        run: node scripts/historical-benchmark.mjs
+        env:
+          MV_YEARS: '5'
+          MV_INTERVAL: '4h'
+          MV_MIN_TRADES: '5000'
+          MV_FEE_PER_SIDE: '0.001'
+          MV_SLIPPAGE_PER_SIDE: '0.0002'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketview-five-year-trend-mean-reversion-results
+          path: artifacts/historical-benchmark.json
+          if-no-files-found: warn
