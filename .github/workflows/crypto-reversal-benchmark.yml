@@ -2,7 +2,7 @@ name: MarketView dedicated crypto 1h reversal benchmark
 on:
   workflow_dispatch:
   push:
-    branches: [marketview-14-alternative-strategies-rerun]
+    branches: [marketview-13-ai-trading-intelligence]
     paths:
       - 'scripts/crypto-1h-reversal-benchmark.mjs'
       - 'tests/crypto-1h-reversal-benchmark.test.js'
