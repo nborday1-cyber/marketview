@@ -26,6 +26,9 @@ const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
 function std(a){const m=avg(a);return Math.sqrt(avg(a.map(x=>(x-m)**2)));}
 function atr(bars,i,n=14){let sum=0;for(let j=i-n+1;j<=i;j++){const p=bars[j-1];sum+=Math.max(bars[j].high-bars[j].low,Math.abs(bars[j].high-p.close),Math.abs(bars[j].low-p.close));}return sum/n;}
 function signalAt(bars,i,v){
+ if(!Array.isArray(bars)||!Number.isInteger(i)||i<220||i>=bars.length)return null;
+ const current=bars[i],previous=bars[i-1];
+ if(!current||!previous||![current.open,current.high,current.low,current.close,previous.close].every(Number.isFinite)||current.low<=0||current.high<current.low||current.close<=0||previous.close<=0)return null;
  if(i<220)return null;
  const returns=[];for(let j=i-24;j<i;j++){const a=bars[j-1].close,b=bars[j].close;if(a<=0||b<=0)return null;returns.push(Math.log(b/a));}
  const sd=std(returns);if(!(sd>0))return null;
@@ -33,7 +36,7 @@ function signalAt(bars,i,v){
  if(Math.abs(z)<v.z)return null;
  const side=z>0?'SHORT':'LONG';
  if(v.regime){
-  // Lagged 4h trend filter: use only completed hourly candles before the signal.
+  // Lagged four-hour return proxy: compare completed hourly closes only.
   const c=bars[i-1].close,old=bars[i-1-4].close;
   if(side==='LONG'&&c<old)return null;
   if(side==='SHORT'&&c>old)return null;
@@ -78,8 +81,9 @@ function portfolio(trades,riskPct=0.001,maxOpen=6,maxGross=0.9){
  settle(Infinity);
  return {trades:executed,skipped,winRatePct:executed?wins/executed*100:0,profitFactor:gl?gw/gl:(gw?99:0),netUsd:equity-START,maxDrawdownPct:maxDD*100};
 }
+function completedHourEnd(now=Date.now()){return Math.floor(now/HOUR)*HOUR-1;}
 async function fetchBars(symbol){
- const end=Date.now(),start=end-YEARS*365.25*24*HOUR,rows=[];let cursor=start;
+ const end=completedHourEnd(),start=end-YEARS*365.25*24*HOUR,rows=[];let cursor=start;
  while(cursor<end){
   const q=new URLSearchParams({symbol,interval:'1h',startTime:String(Math.floor(cursor)),endTime:String(end),limit:'1000'});let payload,last;
   for(const base of BASES){try{const r=await fetch(base+'/api/v3/klines?'+q,{signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);payload=await r.json();break;}catch(e){last=e;}}
@@ -88,9 +92,9 @@ async function fetchBars(symbol){
   for(const k of payload)rows.push({time:+k[0],open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]});
   const next=+payload.at(-1)[0]+HOUR;if(next<=cursor)break;cursor=next;await new Promise(r=>setTimeout(r,90));
  }
- return [...new Map(rows.map(x=>[x.time,x])).values()].sort((a,b)=>a.time-b.time);
+ return [...new Map(rows.map(x=>[x.time,x])).values()].sort((a,b)=>a.time-b.time).filter(x=>[x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)&&x.open>0&&x.close>0&&x.high>=Math.max(x.open,x.close)&&x.low<=Math.min(x.open,x.close)&&x.volume>=0);
 }
-export {signalAt,simulate,metrics,portfolio,variants};
+export {signalAt,simulate,metrics,portfolio,variants,completedHourEnd};
 async function main(){
  const data=new Map();for(const s of SYMBOLS){try{const b=await fetchBars(s);if(b.length>1000)data.set(s,b);console.log('loaded',s,b.length);}catch(e){console.warn('skip',s,e.message);}}
  if(data.size<2)throw Error('Insufficient symbol history');
