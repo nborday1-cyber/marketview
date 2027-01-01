@@ -2150,13 +2150,16 @@ async function scanOne(item){
   // Every automatic candidate must also pass the same Adaptive Intelligence
   // consensus used by the analysis tab, on this instrument's own closed candles.
   const adaptive=window.mvAnalyzeAdaptiveBars?.(data,'5m',id);
-  const adaptiveConfirmed=!!(adaptive&&!adaptive.error&&adaptive.validation?.ok&&!adaptive.criticalWarnings?.length&&adaptive.plan?.confirmed&&adaptive.plan.side===signal.side&&Number(adaptive.quality)>=68);
-  const confirmed=!!(signal.candidate&&validation.qualifies&&liquidityVerified&&adaptiveConfirmed);
-  if(!signal.candidate||!validation.qualifies||!liquidityVerified||!adaptiveConfirmed)return null;
+  // Keep valid raw setups visible to the evaluator even when strict OOS validation
+  // has not yet qualified them. Experiment mode applies its own smaller-risk gate.
+  const adaptiveConfirmed=!!(adaptive&&!adaptive.error&&adaptive.validation?.ok&&!adaptive.criticalWarnings?.length&&adaptive.plan?.confirmed&&adaptive.plan.side===signal.side&&Number(adaptive.quality)>=58);
+  const strictConfirmed=!!(adaptiveConfirmed&&Number(adaptive.quality)>=68&&validation.qualifies);
+  const confirmed=!!(signal.candidate&&validation.qualifies&&liquidityVerified&&strictConfirmed);
+  if(!signal.candidate)return null;
   const validationText=validation.n?(' · OOS '+validation.n+' trades, win '+validation.winRate.toFixed(0)+'%, PF '+validation.profitFactor.toFixed(2)):(' · OOS '+validation.note);
   const liquidityText=region==='future'?(liquidityVerified?' · kontraktsvolym verifierad':' · kontraktslikviditet ej verifierad'):'';
   const fallbackText=sourceErrors.length?' · Reservkälla använd efter: '+sourceErrors.join(' | '):'';
-  return {id,name,domain,region,product,provider,providerMeta,sourceMeta,dataAgeSec,dataTimestamp:analysisBar.time,regime:window.mvGetMarketRegime(data),...signal,rawConfirmed:signal.candidate,confirmed,adaptive:{confirmed:adaptiveConfirmed,side:adaptive.plan.side,quality:adaptive.quality,time:adaptive.time,reason:adaptive.reasons?.join(' · ')||'Adaptive Intelligence MTF consensus godkänd'},validation,liquidityVerified,reason:signal.reason+validationText+liquidityText+' · Adaptive '+adaptive.quality+'/100'+fallbackText};
+  return {id,name,domain,region,product,provider,providerMeta,sourceMeta,dataAgeSec,dataTimestamp:analysisBar.time,regime:window.mvGetMarketRegime(data),...signal,candidate:signal.candidate===true,rawConfirmed:signal.candidate,confirmed,adaptive:{confirmed:adaptiveConfirmed,side:adaptive?.plan?.side||null,quality:Number(adaptive?.quality)||0,time:adaptive?.time,reason:adaptive?.reasons?.join(' · ')||(adaptiveConfirmed?'Adaptive consensus godkänd':'Adaptive consensus ej bekräftad')},validation,liquidityVerified,reason:signal.reason+validationText+liquidityText+' · Adaptive '+(Number(adaptive?.quality)||0)+'/100'+fallbackText};
  }catch(e){scannerErrorSamples.push(id+': '+String(e.message||e).slice(0,220));return {scanError:true};}
 }
 function mvCompareScanner(a,b,mode='priority'){
@@ -3749,11 +3752,12 @@ async function mvPaperConsiderUnlocked(candidates){
   const v=x?.validation||{},n=Number(v.n)||0,wr=Number(v.winRate),pf=Number(v.profitFactor),exp=Number(v.expectancyR),dd=Number(v.maxDrawdownR);
   const entry=Number(x?.entry),stop=Number(x?.stop),target=Number(x?.target),rr=Number(x?.rr)||Math.abs(target-entry)/Math.abs(entry-stop);
   const age=Number(x?.dataAgeSec??(Math.floor(Date.now()/1000)-Number(x?.dataTimestamp||0))),memory=mvBrainRecall(x),memoryAllows=!memory.usable||(memory.winRate>=48&&Number(memory.avg)>0);
-  const adaptiveAllows=x?.adaptive?.confirmed===true&&x.adaptive.side===x.side&&Number(x.adaptive.quality)>=68;
+  const adaptiveAllows=x?.adaptive?.confirmed===true&&x.adaptive.side===x.side&&Number(x.adaptive.quality)>=(mode==='experiment'?58:68);
   const qualityAllows=v.qualifies===true&&n>=30&&Number.isFinite(wr)&&wr>=52&&Number.isFinite(pf)&&pf>=1.2&&Number.isFinite(exp)&&exp>=.10&&Number.isFinite(dd)&&dd<=8&&Number(x.score)>=72&&memoryAllows&&(x.horizon!=='swing'&&x.horizon!=='longterm'||Number(x.score)>=75);
-  const experimentAllows=Number(x?.score)>=55&&Number(x?.adaptive?.quality)>=58;
-  const valid=!!x&&adaptiveAllows&&x.confirmed===true&&x.liquidityVerified!==false&&(mode==='experiment'?experimentAllows:qualityAllows)&&age<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.4;
-  if(!valid){if(!adaptiveAllows||!x?.confirmed)rejected.unconfirmed++;else if(age>(x.horizon==='daytrade'?600:3*86400))rejected.stale++;else if(!(entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.4))rejected.levels++;else if(mode==='quality'&&!memoryAllows)rejected.memory++;else rejected.validation++;}return valid;
+  const experimentAllows=x?.candidate===true&&Number(x?.score)>=55&&Number(x?.adaptive?.quality)>=58;
+  const signalAllows=mode==='experiment'?x?.candidate===true:x?.confirmed===true;
+  const valid=!!x&&adaptiveAllows&&signalAllows&&x.liquidityVerified!==false&&(mode==='experiment'?experimentAllows:qualityAllows)&&age<=(x.horizon==='daytrade'?600:3*86400)&&entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.4;
+  if(!valid){if(!adaptiveAllows||!signalAllows)rejected.unconfirmed++;else if(age>(x.horizon==='daytrade'?600:3*86400))rejected.stale++;else if(!(entry>0&&stop>0&&target>0&&Math.abs(entry-stop)>0&&rr>=1.4))rejected.levels++;else if(mode==='quality'&&!memoryAllows)rejected.memory++;else rejected.validation++;}return valid;
  }).sort((a,b)=>{
   const rank=x=>{const v=x.validation||{};return Number(x.priorityScore??x.score)*.35+Number(v.winRate||0)*.25+Math.min(3,Number(v.profitFactor)||0)*8+Math.min(1,Number(v.expectancyR)||0)*12-Math.max(0,Number(v.maxDrawdownR)||0)*1.5-Math.max(0,Number(x.dataAgeSec)||0)/120;};
   return rank(b)-rank(a);
