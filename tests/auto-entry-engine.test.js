@@ -173,6 +173,12 @@ test('manual all-horizon scan shares one three-entry cap across every scanner', 
   assert.match(html, /openedHorizons:new Set\(\),opened:\[\],openedCount:0/);
 });
 
+test('auto-trading panel displays scan rejection diagnostics and counts blocked news checks', () => {
+  assert.ok(html.includes('id="mvPaperDiagnostics"'));
+  assert.ok(html.includes("rej.news||0"));
+  assert.ok(html.includes("rejected.news=(Number(rejected.news)||0)+1"));
+});
+
 test('manual scan diagnostics aggregate candidates, approvals, rejection reasons and opened trades', () => {
   assert.match(html, /candidates:\(Number\(previousDiagnostics\.candidates\)\|\|0\)\+\(candidates\|\|\[\]\)\.length/);
   assert.match(html, /qualified:\(Number\(previousDiagnostics\.qualified\)\|\|0\)\+sorted\.length/);
