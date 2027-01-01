@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signalAt, simulate, metrics, portfolio, variants } from '../scripts/crypto-1h-reversal-benchmark.mjs';
+import { signalAt, simulate, metrics, portfolio, variants, completedHourEnd } from '../scripts/crypto-1h-reversal-benchmark.mjs';
 
 function barsWithShock(direction=-1){
  const out=[];let close=100;
@@ -61,4 +61,16 @@ test('benchmark includes multiple reversal thresholds and holding windows',()=>{
  assert.ok(variants.some(v=>v.z===1.5));
  assert.ok(variants.some(v=>v.z===2.5));
  assert.ok(variants.some(v=>v.hold===4));
+});
+
+
+test('benchmark excludes the currently forming hourly candle',()=>{
+ const now=Date.UTC(2027,0,2,12,34,56);
+ assert.equal(completedHourEnd(now),Date.UTC(2027,0,2,11,59,59));
+});
+
+test('benchmark rejects malformed or non-positive signal candles',()=>{
+ const b=barsWithShock(-1);
+ b[220]={...b[220],low:0};
+ assert.equal(signalAt(b,220,{z:1.5,regime:false}),null);
 });
