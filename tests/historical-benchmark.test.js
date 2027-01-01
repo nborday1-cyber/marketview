@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt, walkForwardWindows, intervalMilliseconds, completedCandleEnd } from '../scripts/historical-benchmark.mjs';
+import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt, walkForwardWindows, intervalMilliseconds, completedCandleEnd, strategyTargetR, baseStrategyId } from '../scripts/historical-benchmark.mjs';
 import { fitSpread, adfTstat, pairSignalAt, completedDayEnd as pairsCompletedDayEnd } from '../scripts/pairs-benchmark.mjs';
 import { carrySignal, carryPnl, parseKlineCsv, parseFundingCsv, unzipCsv } from '../scripts/funding-carry-benchmark.mjs';
 import { crossSectionalScores, selectLongShort, calculateBasketPnl, completedDayEnd as crossSectionalCompletedDayEnd } from '../scripts/cross-sectional-benchmark.mjs';
@@ -10,6 +10,13 @@ test('daily research datasets exclude the currently forming daily candle',()=>{
   const now=Date.UTC(2027,0,2,12,34,56),expected=Date.UTC(2027,0,2)-1;
   assert.equal(pairsCompletedDayEnd(now),expected);
   assert.equal(crossSectionalCompletedDayEnd(now),expected);
+});
+
+test('high-win target variants map to explicit reward multiples',()=>{
+  assert.equal(strategyTargetR('keltner_reentry__tp35'),0.35);
+  assert.equal(strategyTargetR('rsi_pullback__tp80'),0.8);
+  assert.equal(strategyTargetR('keltner_reentry'),1);
+  assert.equal(baseStrategyId('rsi_pullback__tp50'),'rsi_pullback');
 });
 
 test('benchmark data ends at the last fully completed candle',()=>{
