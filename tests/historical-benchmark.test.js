@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ema, rsi, metric, simulate, portfolioMetric, indicators, signalAt, walkForwardWindows, intervalMilliseconds, completedCandleEnd } from '../scripts/historical-benchmark.mjs';
-import { fitSpread, adfTstat, pairSignalAt } from '../scripts/pairs-benchmark.mjs';
+import { fitSpread, adfTstat, pairSignalAt, completedDayEnd as pairsCompletedDayEnd } from '../scripts/pairs-benchmark.mjs';
 import { carrySignal, carryPnl, parseKlineCsv, parseFundingCsv, unzipCsv } from '../scripts/funding-carry-benchmark.mjs';
-import { crossSectionalScores, selectLongShort, calculateBasketPnl } from '../scripts/cross-sectional-benchmark.mjs';
+import { crossSectionalScores, selectLongShort, calculateBasketPnl, completedDayEnd as crossSectionalCompletedDayEnd } from '../scripts/cross-sectional-benchmark.mjs';
 import { deflateRawSync } from 'node:zlib';
 
-test('benchmark data ends at the last fully completed candle',()=>{
+test('daily research datasets exclude the currently forming daily candle',()=>{\n  const now=Date.UTC(2027,0,2,12,34,56),expected=Date.UTC(2027,0,2)-1;\n  assert.equal(pairsCompletedDayEnd(now),expected);\n  assert.equal(crossSectionalCompletedDayEnd(now),expected);\n});\n\ntest('benchmark data ends at the last fully completed candle',()=>{
   const now=Date.UTC(2027,0,2,12,34,56);
   assert.equal(completedCandleEnd(now,'4h'),Date.UTC(2027,0,2,12)-1);
   assert.equal(completedCandleEnd(now,'1d'),Date.UTC(2027,0,2)-1);
