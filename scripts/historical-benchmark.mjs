@@ -18,7 +18,7 @@ const SLIPPAGE_PER_SIDE = Math.max(0, Number(process.env.MV_SLIPPAGE_PER_SIDE ??
 const RISK_FRACTION = 0.01;
 const START_EQUITY = 10_000;
 function intervalMilliseconds(value=INTERVAL) {
-  const match=String(value).match(/^(\\d+)([mhdw])$/i);
+  const match=String(value).match(/^(\d+)([mhdw])$/i);
   if(!match) throw new Error('Unsupported candle interval: '+value);
   const units={m:60_000,h:3_600_000,d:86_400_000,w:604_800_000};
   return Number(match[1])*units[match[2].toLowerCase()];
