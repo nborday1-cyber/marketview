@@ -75,7 +75,7 @@ function simulateSplit(barsBySymbol,symbols,from,to,variant,fee=FEE,slippage=SLI
   return {baskets,legs,skippedBaskets:skipped,winRate:baskets?wins/baskets*100:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?99:0,netUsd:equity-START,returnPct:(equity/START-1)*100,maxDrawdownPct:maxDrawdown*100,endingEquity:equity,maxGrossExposure:GROSS+'x',trades};
 }
 async function fetchHistory(symbol){
-  const end=Date.now(),start=end-YEARS*365.25*86400000,rows=[];let cursor=start;
+  const end=completedDayEnd(),start=end-YEARS*365.25*86400000,rows=[];let cursor=start;
   while(cursor<end){
     const params=new URLSearchParams({symbol,interval:'1d',startTime:String(Math.floor(cursor)),endTime:String(end),limit:'1000'});let payload,last;
     for(const base of BASES){try{const res=await fetch(base+'/api/v3/klines?'+params,{headers:{accept:'application/json'},signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error(base+' HTTP '+res.status);payload=await res.json();break;}catch(e){last=e;}}
@@ -86,7 +86,7 @@ async function fetchHistory(symbol){
   }
   return [...new Map(rows.map(x=>[x.time,x])).values()].sort((a,b)=>a.time-b.time);
 }
-export {volatility,crossSectionalScores,selectLongShort,calculateBasketPnl,simulateSplit};
+export {volatility,crossSectionalScores,selectLongShort,calculateBasketPnl,simulateSplit,completedDayEnd};
 async function main(){
   const raw=new Map();
   for(const symbol of SYMBOLS){try{raw.set(symbol,await fetchHistory(symbol));console.log('loaded',symbol,raw.get(symbol).length);}catch(e){console.warn('skip',symbol,e.message);}}
