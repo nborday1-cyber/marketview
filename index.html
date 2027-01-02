@@ -4325,7 +4325,7 @@ function mvDexUpdateLiveCandle(price){
 async function mvDexPollLive(requestId){
  const coin=mvDexChartCoin;if(!coin||requestId!==mvDexChartRequest)return;
  try{
-  const url='/api/dexscreener/pair?chain='+encodeURIComponent(coin.chainId)+'&pair='+encodeURIComponent(coin.pairAddress);
+  const url='/api/dexscreener/discovery?mode=pair&chain='+encodeURIComponent(coin.chainId)+'&pair='+encodeURIComponent(coin.pairAddress);
   const response=await fetch(url,{cache:'no-store'}),data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Live-data HTTP '+response.status);
   if(requestId!==mvDexChartRequest||!mvDexChartCoin)return;
