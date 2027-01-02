@@ -1,3 +1,4 @@
+export const config = { maxDuration: 60 };
 const BASE="https://public-api.birdeye.so";
 const arr=x=>Array.isArray(x)?x:Array.isArray(x?.items)?x.items:[];
 async function getJson(path,key){const r=await fetch(BASE+path,{headers:{"X-API-KEY":key,"x-chain":"solana",Accept:"application/json"},signal:AbortSignal.timeout(10000)});const body=await r.text();if(!r.ok)throw new Error("Birdeye HTTP "+r.status+": "+body.slice(0,180));const j=JSON.parse(body);if(j.success===false)throw new Error(j.message||"Birdeye API error");return j.data??j;}
