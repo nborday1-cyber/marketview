@@ -202,21 +202,20 @@ test('each horizon risk and position cap can be configured from the UI', () => {
   assert.match(html, /longtermMaxOpen:'mvAutoLongMax'/);
 });
 
-test('demo exposes separate experiment and quality modes with persisted selection', () => {
-  assert.match(html, /const MV_PAPER_MODE_KEY='mv_paper_training_mode_v1'/);
-  assert.match(html, /function mvPaperModeRead\(\)/);
-  assert.match(html, /function mvPaperModeSet\(mode\)/);
-  assert.match(html, /id="mvPaperMode"/);
-  assert.match(html, /mvPaperModeSet\(mvPaperModeRead\(\)==='experiment'\?'quality':'experiment'\)/);
-});
+test('demo auto-trading is locked to quality-only candidates', () => {
+  assert.match(html, /function mvPaperModeRead\(\)\{return 'quality';\}/);
+  assert.match(html, /function mvPaperModeSet\(mode\)\{try\{localStorage\.setItem\(MV_PAPER_MODE_KEY,'quality'\)/);
+  assert.match(html, /KVALITETSLÄGE · ENDAST GODKÄNDA/);
+  assert.match(html, /qualityAllows=v\.qualifies===true&&n>=30/);
+  assert.match(html, /pf>=1\.2&&Number\.isFinite\(exp\)&&exp>=\.10/);
+});;
 
-test('experiment mode permits exploratory candidates while retaining live data and risk-level checks', () => {
-  assert.match(html, /const experimentAllows=x\?\.candidate===true&&Number\(x\?\.score\)>=55&&Number\(x\?\.adaptive\?\.quality\)>=58/);
-  assert.match(html, /mode==='experiment'\?experimentAllows:qualityAllows/);
+test('quality-only demo requires strict strategy validation, adaptive confirmation and fresh levels', () => {
   assert.match(html, /adaptiveAllows&&signalAllows&&x\.liquidityVerified!==false/);
   assert.match(html, /age<=\(x\.horizon==='daytrade'\?600:3\*86400\)/);
   assert.match(html, /entry>0&&stop>0&&target>0&&Math\.abs\(entry-stop\)>0&&rr>=1\.4/);
-});
+  assert.match(html, /mode==='quality'&&lossStreak>=riskCfg\.lossStreak/);
+});;
 
 test('experiment mode uses smaller demo risk and quality mode retains stricter qualification', () => {
   assert.match(html, /daytradeRiskPct:\.2,swingRiskPct:\.15,longtermRiskPct:\.1/);
@@ -237,4 +236,9 @@ test('experiment mode broadens candidate discovery without weakening quality mod
 test('entry diagnostics show completed scans and accumulate news rejections', () => {
   assert.match(html, /checkedAt:Date\.now\(\),candidates:/);
   assert.match(html, /news:\(Number\(previousEntryDiagnostics\.rejected\?\.news\)\|\|0\)\+\(Number\(rejected\.news\)\|\|0\)/);
+});
+
+test('quality-only demo uses the previously agreed conservative $10,000 risk limits', () => {
+  assert.match(html, /const MV_PAPER_START=10000/);
+  assert.match(html, /dailyLossPct:2,maxOpen:3,maxTradesPerDay:5,lossStreak:3,portfolioRiskPct:2,perTradeRiskPct:\.5,daytradeRiskPct:\.5,swingRiskPct:\.5,longtermRiskPct:\.35/);
 });
