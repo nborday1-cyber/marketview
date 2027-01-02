@@ -5686,6 +5686,83 @@ form.addEventListener('submit',e=>{e.preventDefault();const value=input.value.tr
  if(document.body)observer.observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+
+<script id="mv-real-ai-brain-v15">
+(()=> {
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;}
+ function mount(){
+  const host=document.getElementById('agentOutput');
+  if(!host||document.getElementById('mvRealAIBrainCard'))return;
+  const card=node('section');card.id='mvRealAIBrainCard';card.className='intel-card intel-full';
+  const head=node('div');head.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap';
+  const title=node('div');title.append(node('h3','🧠 Real AI Brain · 10 separata modellbedömningar'));title.append(node('p','Nio specialistagenter gör egna modell-anrop. Chief AI väger ihop svaren. Saknade datakällor visas som saknade. Analysläge – inga order skickas.','intel-muted'));
+  const button=node('button','Kör riktig AI-hjärna');button.id='mvRunRealAIBrain';button.className='intel-button';
+  head.append(title,button);card.append(head);
+  const status=node('div','Redo · körs endast när du trycker på knappen.','intel-muted');status.id='mvRealAIBrainStatus';status.style.marginTop='10px';card.append(status);
+  const output=node('div');output.id='mvRealAIBrainOutput';output.style.marginTop='12px';card.append(output);host.append(card);
+  button.addEventListener('click',run);
+ }
+ function getSnapshot(){
+  const bars=(Array.isArray(window.candles)?window.candles:[]).slice(-120).map(c=>({time:Number(c.time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume)||0}));
+  const news=Array.isArray(window.marketViewIntelNews)?window.marketViewIntelNews.slice(0,12).map(x=>({title:String(x.title||x.headline||'').slice(0,240),source:String(x.source||x.publisher||'').slice(0,100),publishedAt:String(x.publishedAt||x.date||x.datetime||'').slice(0,80)})):[];
+  let engine=null;try{engine=typeof runTradingIntelligence==='function'?runTradingIntelligence(window.candles||[],window.marketViewIntelNews||[]):null;}catch(e){}
+  let quality={ok:false,errors:['Data quality check unavailable.'],warnings:[]};try{if(typeof mvValidateCandles==='function')quality=mvValidateCandles(window.candles||[]);}catch(e){}
+  const technical=engine?.technical||{},strategy=engine?.strategy||null,regime=engine?.regime||{};
+  const direction=technical.trend==='Upp'?'LONG':technical.trend==='Ned'?'SHORT':'WAIT';
+  const last=bars[bars.length-1]||null,metrics=regime.metrics||{};
+  const riskBarsOk=bars.length>=60&&bars.slice(-20).every(c=>Number.isFinite(c.high)&&Number.isFinite(c.low)&&c.high>=c.low&&c.close>0);
+  return {
+   locale:'sv',instrument:typeof selected!=='undefined'&&selected?String(selected[0]||'UNKNOWN'):'UNKNOWN',
+   timeframe:typeof range!=='undefined'?String(range):'unknown',observedAt:new Date().toISOString(),
+   lastPrice:last?.close??null,bars,news,
+   technical:{direction,trend:technical.trend||'UNKNOWN',summary:String(technical.detail||technical.reason||'Ingen teknisk sammanfattning.' ).slice(0,900),metrics:technical.metrics||{}},
+   regime:{name:String(regime.name||'UNKNOWN'),detail:String(regime.detail||'').slice(0,600),metrics},
+   strategyGate:{approved:!!strategy,strategyId:strategy?.id||null,strategyName:strategy?.label||null,validation:strategy?.validation||null,test:strategy?.test||null},
+   dataQuality:{ok:!!quality.ok,errors:(quality.errors||[]).slice(0,8),warnings:(quality.warnings||[]).slice(0,8)},
+   riskChecks:{killSwitchActive:!!window.mvKillSwitchActive,basicVolatilityOk:riskBarsOk},
+   portfolio:{available:false,note:'Ingen verifierad portföljanslutning skickades med i detta analysanrop.'}
+  };
+ }
+ function renderCouncil(data){
+  const out=document.getElementById('mvRealAIBrainOutput');if(!out)return;out.replaceChildren();
+  const c=data.council||{},chief=c.chief||{},decision=c.decision||{};
+  const summary=node('section');summary.className='engine-reason '+(decision.verdict==='WAIT'?'engine-warn':'engine-good');
+  summary.append(node('h3','CHIEF AI · '+(decision.verdict||'WAIT')));
+  summary.append(node('p',chief.summary||'Ingen syntes returnerades.'));
+  if(chief.selectedStrategy)summary.append(node('p','Strategi: '+chief.selectedStrategy));
+  const blockers=[...(decision.blockers||[]),...(chief.blockers||[])];if(blockers.length){summary.append(node('b','Blockerare'));const ul=node('ul');blockers.forEach(x=>ul.append(node('li',x)));summary.append(ul);}
+  if((chief.reasons||[]).length){summary.append(node('b','Skäl'));const ul=node('ul');chief.reasons.forEach(x=>ul.append(node('li',x)));summary.append(ul);}
+  if((chief.disagreements||[]).length){summary.append(node('b','Oenigheter'));const ul=node('ul');chief.disagreements.forEach(x=>ul.append(node('li',x)));summary.append(ul);}
+  out.append(summary);
+  const grid=node('div');grid.className='agent-grid';
+  (c.agents||[]).forEach(a=>{
+   const card=node('article');card.className='agent-card';
+   card.append(node('span',a.status||'LIMITED','agent-state '+(['UNAVAILABLE','BLOCKED','LIMITED'].includes(a.status)?'warn':'')));
+   card.append(node('h4',a.name||a.id));card.append(node('p',a.summary||'Ingen sammanfattning.'));
+   for(const [label,items] of [['Evidens',a.evidence],['Invändningar',a.concerns],['Saknas',a.missingData]])if(Array.isArray(items)&&items.length){card.append(node('b',label));const ul=node('ul');items.forEach(x=>ul.append(node('li',x)));card.append(ul);}
+   card.append(node('p','Utmaning: '+(a.challenge||'—')));grid.append(card);
+  });
+  out.append(grid);
+  out.append(node('p','Modell: '+(data.model||'se agentstatus')+' · Provider: '+(data.provider||'se agentstatus')+' · '+(c.agentCount||10)+' bedömningar · '+(c.generatedAt?new Date(c.generatedAt).toLocaleString('sv-SE'):'')+' · ANALYSIS ONLY · Ingen orderexekvering.','intel-muted'));
+ }
+ async function run(){
+  const button=document.getElementById('mvRunRealAIBrain'),status=document.getElementById('mvRealAIBrainStatus');if(!button||button.disabled)return;
+  button.disabled=true;button.textContent='Agenter arbetar…';status.textContent='Skickar separata uppgifter till nio specialister och Chief AI. Det kan ta en stund.';
+  try{
+   const snapshot=getSnapshot();
+   const response=await fetch('/api/smart-money?mode=ai',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({action:'agent-council',snapshot})});
+   const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'AI council HTTP '+response.status);
+   renderCouncil(data);status.textContent='Klart · separata agentanrop genomförda. Granska LIMITED/UNAVAILABLE och saknade datakällor.';
+  }catch(error){status.textContent='AI-hjärnan kunde inte köras: '+String(error.message||error);}
+  finally{button.disabled=false;button.textContent='Kör riktig AI-hjärna';}
+ }
+ const observer=new MutationObserver(()=>mount());
+ if(document.body)observer.observe(document.body,{childList:true,subtree:true});
+ document.addEventListener('DOMContentLoaded',mount);mount();
+})();
+</script>
+
 </body></html>
 <style>
 /* Mobile chart sizing: keep the chart useful without pushing the position tool far below the fold. */
