@@ -474,7 +474,7 @@ async function main() {
       diversified: { status: diversifiedFailures.length ? 'not_qualified' : 'historical_candidate_only', failures: diversifiedFailures, trainingPF: diversified.training?.profitFactor ?? null, validationPF: diversified.validation?.profitFactor ?? null, testTrades: diversified.untouchedTest?.trades ?? 0, testPF: diversified.untouchedTest?.profitFactor ?? null, testNetUsd: diversified.untouchedTest?.netUsd ?? null, testDrawdownPct: diversified.untouchedTest?.realizedMaxDrawdownPct ?? null }
     });
   }
-  const highWinTargetAssessment = [...new Set(assetResults.map(x=>x.strategy).filter(id=>/__tp\\d+$/.test(id)))].map(strategy=>{
+  const highWinTargetAssessment = [...new Set(assetResults.map(x=>x.strategy).filter(id=>id.includes('__tp')))].map(strategy=>{
     const model=Object.fromEntries(['training','validation','untouchedTest'].map(split=>[split,portfolioResults.find(x=>x.strategy===strategy&&x.split===split)]));
     const failures=[];
     if(!model.training||model.training.winRate<70) failures.push('training win rate below 70%');
