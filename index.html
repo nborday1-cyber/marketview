@@ -4398,7 +4398,7 @@ async function mvDexGuardCheck(index,button){
  if(!chain){host.textContent='WARNING · Kedjan stöds inte av Contract Guard: '+String(coin.chainId||'okänd');return;}
  if(button)button.disabled=true;host.textContent='Kontrollerar '+coin.name+' · '+chain+'…';
  try{
-  const url='/api/contract-guard?chain='+encodeURIComponent(chain)+'&address='+encodeURIComponent(coin.tokenAddress);
+  const url='/api/smart-money?mode=contract-guard&chain='+encodeURIComponent(chain)+'&address='+encodeURIComponent(coin.tokenAddress);
   const response=await fetch(url,{cache:'no-store'}),data=await response.json().catch(()=>({}));
   const status=data.status||'WARNING',reasons=Array.isArray(data.reasons)?data.reasons:[data.error||'Ingen verifierbar kontrollinformation.'];
   host.innerHTML='<b>'+mvDexEscape(status)+' · '+mvDexEscape(coin.name)+' ('+mvDexEscape(coin.symbol)+')</b><div style="margin-top:5px">Kedja: '+mvDexEscape(chain)+' · verifierad: NEJ · '+(data.checkedAt?'Kontrollerad '+new Date(data.checkedAt).toLocaleTimeString('sv-SE'):'Ingen verifiering')+'</div><ul style="margin:7px 0 0;padding-left:18px">'+reasons.map(x=>'<li>'+mvDexEscape(x)+'</li>').join('')+'</ul><div style="margin-top:7px">Kontroller: '+mvDexEscape(JSON.stringify(data.checks||{}))+'</div>';
