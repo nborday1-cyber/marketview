@@ -61,12 +61,24 @@ test('a failed chain does not discard successful network results', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
     if (String(url).includes('/networks/eth/')) throw new Error('provider unavailable');
-    return { ok: true, status: 200, text: async () => JSON.stringify({ data: [], included: [] }) };
+    return {
+      ok: true, status: 200,
+      text: async () => JSON.stringify({
+        data: [{
+          attributes: { address: 'pool-ok', name: 'OK / SOL', pool_created_at: '2027-01-02T10:00:00Z', reserve_in_usd: '30000', base_token_price_usd: '0.01' },
+          relationships: { base_token: { data: { id: 'solana_token-ok' } } }
+        }],
+        included: [{ id: 'solana_token-ok', attributes: { address: 'token-ok', name: 'OK', symbol: 'OK' } }]
+      })
+    };
   };
   try {
     const res = response();
     await handler({ method: 'GET', query: { networks: 'solana,eth' } }, res);
-    assert.equal(res.statusCode, 502);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.partial, true);
+    assert.equal(res.body.candidates.length, 1);
+    assert.equal(res.body.candidates[0].tokenAddress, 'token-ok');
     assert.equal(res.body.feedStatus.solana.ok, true);
     assert.equal(res.body.feedStatus.eth.ok, false);
   } finally { globalThis.fetch = originalFetch; }
