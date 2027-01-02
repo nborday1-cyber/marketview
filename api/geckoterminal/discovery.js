@@ -24,7 +24,7 @@ function normalize(network, pool, included) {
   const change = a.price_change_percentage || {};
   const reserve = num(a.reserve_in_usd);
   const price = num(a.base_token_price_usd);
-  if (!price || !reserve) return null;
+  if (!price || !reserve || !tokenId) return null;
   return {
     chainId: network, tokenAddress: token.address || tokenId.split("_").slice(1).join("_"),
     name: token.name || String(a.name || "Unknown pool").split(" / ")[0],
@@ -59,7 +59,7 @@ export default async function handler(req, res) {
     ? req.query.networks.split(",").map(x => x.trim().toLowerCase()).filter(x => NETWORKS.includes(x)).slice(0, 4)
     : NETWORKS;
   if (!networks.length) return res.status(400).json({ error: "No supported networks requested." });
-  const results = await Promise.allSettled(networks.map(async network => {
+  const results = await Promise.all(networks.map(async network => {
     const payload = await getJson("/networks/" + network + "/new_pools?page=1&include=base_token,quote_token");
     const included = new Map(arr(payload.included).map(x => [x.id, x.attributes || {}]));
     return { network, candidates: arr(payload.data).map(pool => normalize(network, pool, included)).filter(Boolean) };
