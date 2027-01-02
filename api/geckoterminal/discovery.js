@@ -46,8 +46,58 @@ function normalize(network, pool, included) {
   };
 }
 
+
+function analyseTrendCandles(raw) {
+  const candles = arr(raw).map(row => ({
+    time: Number(row?.[0]), open: num(row?.[1]), high: num(row?.[2]),
+    low: num(row?.[3]), close: num(row?.[4]), volume: num(row?.[5])
+  })).filter(c => c.time > 0 && c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 && c.high >= Math.max(c.open,c.close) && c.low <= Math.min(c.open,c.close))
+    .sort((a,b)=>a.time-b.time);
+  if (candles.length < 30) return { status:"INSUFFICIENT_DATA", candleCount:candles.length, signal:"NO_TRADE", reasons:["Minst 30 giltiga 5-minutersljus krävs för en första trendbedömning."] };
+  const closes=candles.map(c=>c.close), volumes=candles.map(c=>c.volume);
+  const ema=(values,period)=>{const k=2/(period+1);let value=values.slice(0,period).reduce((s,x)=>s+x,0)/period;for(let i=period;i<values.length;i++)value=values[i]*k+value*(1-k);return value;};
+  const changes=closes.slice(1).map((v,i)=>v-closes[i]);
+  const gains=changes.slice(-14).map(v=>Math.max(0,v)), losses=changes.slice(-14).map(v=>Math.max(0,-v));
+  const avgGain=gains.reduce((s,v)=>s+v,0)/Math.max(1,gains.length), avgLoss=losses.reduce((s,v)=>s+v,0)/Math.max(1,losses.length);
+  const rsi=avgLoss===0?100:100-(100/(1+avgGain/avgLoss));
+  const tr=candles.slice(1).map((c,i)=>Math.max(c.high-c.low,Math.abs(c.high-candles[i].close),Math.abs(c.low-candles[i].close)));
+  const atr=tr.slice(-14).reduce((s,v)=>s+v,0)/Math.max(1,Math.min(14,tr.length));
+  const last=candles[candles.length-1], prior=candles.slice(-21,-1);
+  const priorHigh=Math.max(...prior.map(c=>c.high)), priorLow=Math.min(...prior.map(c=>c.low));
+  const baseVol=volumes.slice(-21,-1).reduce((s,v)=>s+v,0)/Math.max(1,volumes.slice(-21,-1).length);
+  const recentVol=volumes.slice(-3).reduce((s,v)=>s+v,0)/3;
+  const volumeRatio=baseVol>0?recentVol/baseVol:0;
+  const fast=ema(closes,9), slow=ema(closes,21);
+  const breakout=last.close>priorHigh, breakdown=last.close<priorLow;
+  const bullish=fast>slow&&last.close>fast&&rsi>=52&&rsi<=75;
+  const bearish=fast<slow&&last.close<fast&&rsi<=48&&rsi>=25;
+  const signal=breakout&&bullish&&volumeRatio>=1.25?"BULLISH_BREAKOUT":breakdown&&bearish&&volumeRatio>=1.25?"BEARISH_BREAKDOWN":bullish?"BULLISH_TREND":bearish?"BEARISH_TREND":"NO_TRADE";
+  const reasons=[];
+  if(volumeRatio<1.25)reasons.push("Volymen bekräftar ännu inte rörelsen.");
+  if(!breakout&&!breakdown)reasons.push("Ingen bekräftad 20-candles range-breakout.");
+  if(rsi>75||rsi<25)reasons.push("RSI är extremt; undvik att jaga rörelsen.");
+  if(signal==="NO_TRADE"&&!reasons.length)reasons.push("Trendvillkoren är inte samstämmiga.");
+  return {status:"OK",signal,candleCount:candles.length,lastCandleAt:last.time,indicators:{ema9:fast,ema21:slow,rsi14:rsi,atr14:atr,volumeRatio20:volumeRatio,rangeHigh20:priorHigh,rangeLow20:priorLow},reasons,executionEligible:false,note:"Snapshotbaserad trendanalys, inte en validerad strategi eller sannolikhet. Kräver separat säkerhetskontroll och out-of-sample-test."};
+}
+
+async function trendAnalysis(req,res) {
+  const network=String(req.query?.network||"").toLowerCase();
+  const pool=String(req.query?.pool||"");
+  if(!NETWORKS.includes(network)||!/^[1-9A-HJ-NP-Za-km-z]{20,64}$/.test(pool))return res.status(400).json({error:"Ogiltigt network eller pool."});
+  try {
+    const payload=await getJson("/networks/"+network+"/pools/"+encodeURIComponent(pool)+"/ohlcv/minute?aggregate=5&limit=100&currency=usd&token=base");
+    const rows=payload?.data?.attributes?.ohlcv_list;
+    if(!Array.isArray(rows))return res.status(502).json({error:"OHLCV-data saknas från GeckoTerminal."});
+    const analysis=analyseTrendCandles(rows);
+    res.setHeader("Cache-Control","s-maxage=10, stale-while-revalidate=20");
+    return res.status(200).json({network,pool,fetchedAt:Date.now(),source:"GeckoTerminal OHLCV",timeframe:"5m",analysis});
+  } catch(error) {
+    return res.status(502).json({error:"Trenddata kunde inte hämtas.",detail:String(error?.message||error).slice(0,160)});
+  }
+}
+
 export default async function handler(req, res) {
-  if (req.method !== "GET") {
+  if (String(req.query?.mode || "") === "trend") {\n    if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "Method not allowed" }); }\n    return trendAnalysis(req, res);\n  }\n  if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ error: "Method not allowed" });
   }
