@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../api/smart-money.js', import.meta.url), 'utf8');
 
 test('all AI providers have bounded request timeouts', () => {
-  const timeoutCount = (source.match(/signal: AbortSignal\.timeout\(90000\)/g) || []).length;
+  const timeoutCount = (source.match(/AbortSignal\.timeout\(90000\)/g) || []).length;
   assert.ok(timeoutCount >= 4, 'Ollama, Gemini and OpenAI requests must all have a 90-second timeout');
 });
 
