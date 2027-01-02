@@ -5702,6 +5702,10 @@ form.addEventListener('submit',e=>{e.preventDefault();const value=input.value.tr
   const status=node('div','Redo · körs endast när du trycker på knappen.','intel-muted');status.id='mvRealAIBrainStatus';status.style.marginTop='10px';card.append(status);
   const output=node('div');output.id='mvRealAIBrainOutput';output.style.marginTop='12px';card.append(output);host.append(card);
   button.addEventListener('click',run);
+  fetch('/api/smart-money?mode=ai',{cache:'no-store'}).then(r=>r.json()).then(data=>{
+   if(!data.configured){button.disabled=true;status.textContent='AI-modell saknas i denna Vercel-miljö. Lägg till OPENAI_API_KEY eller aktivera en betald Gemini-provider. Gratis Ollama fungerar när MarketView körs lokalt på din dator.';}
+   else status.textContent='AI-provider ansluten · '+(data.message||'Redo att köra separata agenter.');
+  }).catch(()=>{status.textContent='Kunde inte kontrollera AI-providerstatus.';});
  }
  function getSnapshot(){
   const sourceBars=typeof candles!=='undefined'&&Array.isArray(candles)?candles:(Array.isArray(window.candles)?window.candles:[]);const bars=sourceBars.slice(-120).map(c=>({time:Number(c.time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume)||0}));
