@@ -30,6 +30,6 @@ test('meme coin forward-test candidates require at least 15 minutes of pair hist
 test('Contract Guard UI exposes manual chain checks and keeps tokens unverified', () => {
   assert.ok(source.includes('data-mv-contract-check'));
   assert.ok(source.includes("'/api/contract-guard?chain='"));
-  assert.ok(source.includes("verified: NEJ"));
+  assert.ok(source.includes("verifierad: NEJ"));
   assert.ok(source.includes("mvContractGuardResult"));
 });
