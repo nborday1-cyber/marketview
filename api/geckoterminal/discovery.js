@@ -83,7 +83,7 @@ function analyseTrendCandles(raw) {
 async function trendAnalysis(req,res) {
   const network=String(req.query?.network||"").toLowerCase();
   const pool=String(req.query?.pool||"");
-  if(!NETWORKS.includes(network)||!/^[1-9A-HJ-NP-Za-km-z]{20,64}$/.test(pool))return res.status(400).json({error:"Ogiltigt network eller pool."});
+  const validPool=network==="solana"?/^[1-9A-HJ-NP-Za-km-z]{32,64}$/.test(pool):/^0x[0-9a-fA-F]{40}$/.test(pool);\n  if(!NETWORKS.includes(network)||!validPool)return res.status(400).json({error:"Ogiltigt network eller pool."});
   try {
     const payload=await getJson("/networks/"+network+"/pools/"+encodeURIComponent(pool)+"/ohlcv/minute?aggregate=5&limit=100&currency=usd&token=base");
     const rows=payload?.data?.attributes?.ohlcv_list;
