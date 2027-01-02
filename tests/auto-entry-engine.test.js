@@ -217,11 +217,11 @@ test('quality-only demo requires strict strategy validation, adaptive confirmati
   assert.match(html, /mode==='quality'&&lossStreak>=riskCfg\.lossStreak/);
 });;
 
-test('experiment mode uses smaller demo risk and quality mode retains stricter qualification', () => {
-  assert.match(html, /daytradeRiskPct:\.2,swingRiskPct:\.15,longtermRiskPct:\.1/);
-  assert.match(html, /mode==='quality'&&lossStreak>=riskCfg\.lossStreak/);
-  assert.match(html, /n>=30&&Number\.isFinite\(wr\)&&wr>=52&&Number\.isFinite\(pf\)&&pf>=1\.2/);
-});
+test('quality mode enforces strict validation thresholds and loss-streak pause', () => {
+  assert.match(html, /mode==='quality'&&lossStreak>=riskCfg\\.lossStreak/);
+  assert.match(html, /n>=30&&Number\\.isFinite\\(wr\\)&&wr>=52&&Number\\.isFinite\\(pf\\)&&pf>=1\\.2/);
+  assert.match(html, /Number\\.isFinite\\(exp\\)&&exp>=\\.10&&Number\\.isFinite\\(dd\\)&&dd<=8/);
+});;
 
 
 test('experiment mode broadens candidate discovery without weakening quality mode', () => {
