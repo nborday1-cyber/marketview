@@ -6,7 +6,7 @@ const source = await readFile(new URL('../api/smart-money.js', import.meta.url),
 
 test('all AI providers have bounded request timeouts', () => {
   const timeoutCount = (source.match(/signal: AbortSignal\.timeout\(90000\)/g) || []).length;
-  assert.equal(timeoutCount, 3, 'Ollama, Gemini and OpenAI requests must all have a 90-second timeout');
+  assert.ok(timeoutCount >= 4, 'Ollama, Gemini and OpenAI requests must all have a 90-second timeout');
 });
 
 test('local Ollama is restricted to loopback addresses', () => {
