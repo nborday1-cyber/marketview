@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from '../api/contract-guard.js';
+import handler from '../api/smart-money.js';
 
 function response() {
   return { headers: {}, statusCode: 200, body: null,
@@ -18,7 +18,7 @@ const mint = () => {
 
 test('contract guard rejects unsupported chains and malformed addresses', async () => {
   const a=response();
-  await handler({method:'GET',query:{chain:'unknown',address:'x'}},a);
+  await handler({method:'GET',query:{mode:'contract-guard',chain:'unknown',address:'x'}},a);
   assert.equal(a.statusCode,400);
   const b=response();
   await handler({method:'GET',query:{chain:'solana',address:'bad'}},b);
