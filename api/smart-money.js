@@ -185,16 +185,17 @@ async function mvRunBrainCouncil(snapshot,providerConfig){
 async function marketViewAiHandler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return json(res, 405, { error: 'Method not allowed' }); }
+  const geminiKey = process.env.GEMINI_API_KEY;
+  const geminiPaidTier = process.env.MARKETVIEW_GEMINI_PAID_TIER === 'true';
+  const ollamaBase = process.env.OLLAMA_BASE_URL;
+  const ollamaModel = process.env.MARKETVIEW_OLLAMA_MODEL || 'qwen3:8b';
+  const openaiKey = process.env.OPENAI_API_KEY;
+  const model = process.env.MARKETVIEW_GEMINI_MODEL || 'gemini-3.8-flash';
+  if(req.method==='GET')return json(res,200,{configured:!!(ollamaBase||openaiKey||(geminiKey&&geminiPaidTier)),providers:{ollamaLocal:!!ollamaBase,openai:!!openaiKey,geminiPaid:!!(geminiKey&&geminiPaidTier)},message:ollamaBase?'Ollama is configured for local development.':openaiKey?'OpenAI is configured.':geminiKey&&geminiPaidTier?'Paid Gemini is configured.':'No AI model provider is configured for this deployment.'});
+  if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return json(res, 405, { error: 'Method not allowed' }); }
   try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const action = ['strategy-research','agent-council'].includes(body.action) ? body.action : 'chat';
-    const geminiKey = process.env.GEMINI_API_KEY;
-    const geminiPaidTier = process.env.MARKETVIEW_GEMINI_PAID_TIER === 'true';
-    const ollamaBase = process.env.OLLAMA_BASE_URL;
-    const ollamaModel = process.env.MARKETVIEW_OLLAMA_MODEL || 'qwen3:8b';
-    const openaiKey = process.env.OPENAI_API_KEY;
-    const model = process.env.MARKETVIEW_GEMINI_MODEL || 'gemini-3.8-flash';
     if (!ollamaBase && !openaiKey && !(geminiKey && geminiPaidTier)) {
       const message = geminiKey && !geminiPaidTier
         ? 'Gemini API is configured but not enabled for this deployment. Google requires Paid Services for Gemini API clients made available in the EEA. Use local Ollama for no-cost development, or enable Gemini only on a paid Google project.'
