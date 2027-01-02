@@ -21,7 +21,7 @@ test('contract guard rejects unsupported chains and malformed addresses', async 
   await handler({method:'GET',query:{mode:'contract-guard',chain:'unknown',address:'x'}},a);
   assert.equal(a.statusCode,400);
   const b=response();
-  await handler({method:'GET',query:{chain:'solana',address:'bad'}},b);
+  await handler({method:'GET',query:{mode:'contract-guard',chain:'solana',address:'bad'}},b);
   assert.equal(b.statusCode,400);
 });
 
@@ -30,7 +30,7 @@ test('missing RPC configuration returns warning and never marks token verified',
   delete process.env.SOLANA_RPC_URL;
   try {
     const res=response();
-    await handler({method:'GET',query:{chain:'solana',address:'11111111111111111111111111111111'}},res);
+    await handler({method:'GET',query:{mode:'contract-guard',chain:'solana',address:'11111111111111111111111111111111'}},res);
     assert.equal(res.statusCode,503);
     assert.equal(res.body.status,'WARNING');
     assert.equal(res.body.verified,false);
@@ -51,7 +51,7 @@ test('Solana mint checks report authorities and holder concentration without cla
   };
   try {
     const res=response();
-    await handler({method:'GET',query:{chain:'solana',address:'11111111111111111111111111111111'}},res);
+    await handler({method:'GET',query:{mode:'contract-guard',chain:'solana',address:'11111111111111111111111111111111'}},res);
     assert.equal(res.statusCode,200);
     assert.equal(res.body.status,'WARNING');
     assert.equal(res.body.verified,false);
@@ -71,7 +71,7 @@ test('RPC failures remain warnings and cannot approve a token', async () => {
   globalThis.fetch=async()=>({ok:false,status:503,json:async()=>({error:{message:'unavailable'}})});
   try {
     const res=response();
-    await handler({method:'GET',query:{chain:'base',address:'0x1111111111111111111111111111111111111111'}},res);
+    await handler({method:'GET',query:{mode:'contract-guard',chain:'base',address:'0x1111111111111111111111111111111111111111'}},res);
     assert.equal(res.statusCode,502);
     assert.equal(res.body.status,'WARNING');
     assert.equal(res.body.verified,false);
