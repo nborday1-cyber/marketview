@@ -1,0 +1,44 @@
+name: MarketView strategy robustness stress test
+on:
+  workflow_dispatch:
+  push:
+    branches: [marketview-13-ai-trading-intelligence]
+    paths:
+      - 'scripts/historical-benchmark.mjs'
+      - '.github/workflows/strategy-robustness-stress.yml'
+permissions:
+  contents: read
+jobs:
+  stress-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        costs:
+          - { name: baseline, fee: '0.001', slippage: '0.0002' }
+          - { name: double_costs, fee: '0.002', slippage: '0.0004' }
+          - { name: severe_costs, fee: '0.003', slippage: '0.0006' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run regression and syntax checks
+        run: npm run check
+      - name: Five-year multi-asset strategy benchmark
+        run: node scripts/historical-benchmark.mjs
+        env:
+          MV_YEARS: '5'
+          MV_INTERVAL: '4h'
+          MV_MIN_TRADES: '5000'
+          MV_TARGET_SEARCH: '1'
+          MV_FEE_PER_SIDE: ${{ matrix.costs.fee }}
+          MV_SLIPPAGE_PER_SIDE: ${{ matrix.costs.slippage }}
+      - name: Preserve benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: marketview-strategy-stress-${{ matrix.costs.name }}
+          path: artifacts/historical-benchmark.json
+          if-no-files-found: warn
