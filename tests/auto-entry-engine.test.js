@@ -218,9 +218,9 @@ test('quality-only demo requires strict strategy validation, adaptive confirmati
 });;
 
 test('quality mode enforces strict validation thresholds and loss-streak pause', () => {
-  assert.match(html, /mode==='quality'&&lossStreak>=riskCfg\\.lossStreak/);
-  assert.match(html, /n>=30&&Number\\.isFinite\\(wr\\)&&wr>=52&&Number\\.isFinite\\(pf\\)&&pf>=1\\.2/);
-  assert.match(html, /Number\\.isFinite\\(exp\\)&&exp>=\\.10&&Number\\.isFinite\\(dd\\)&&dd<=8/);
+  assert.match(html, /mode==='quality'&&lossStreak>=riskCfg\.lossStreak/);
+  assert.match(html, /n>=30&&Number\.isFinite\(wr\)&&wr>=52&&Number\.isFinite\(pf\)&&pf>=1\.2/);
+  assert.match(html, /Number\.isFinite\(exp\)&&exp>=\.10&&Number\.isFinite\(dd\)&&dd<=8/);
 });;
 
 
