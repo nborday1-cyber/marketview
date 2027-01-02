@@ -15,9 +15,7 @@ function normalize(network, pool, included) {
   const a = pool?.attributes || {};
   const rel = pool?.relationships || {};
   const tokenId = rel.base_token?.data?.id || "";
-  const quoteId = rel.quote_token?.data?.id || "";
   const token = included.get(tokenId) || {};
-  const quote = included.get(quoteId) || {};
   const created = Date.parse(a.pool_created_at || "");
   const tx = a.transactions || {};
   const vol = a.volume_usd || {};
@@ -30,7 +28,7 @@ function normalize(network, pool, included) {
     name: token.name || String(a.name || "Unknown pool").split(" / ")[0],
     symbol: token.symbol || String(a.name || "—").split(" / ")[0],
     pairAddress: a.address || "", dexId: a.dex_id || "geckoterminal",
-    url: poolUrl(a.address, network),
+    url: a.address ? "https://www.geckoterminal.com/" + network + "/pools/" + encodeURIComponent(a.address) : null,
     pairCreatedAt: Number.isFinite(created) ? created : null,
     priceUsd: price, liquidityUsd: reserve,
     volume: { m5: num(vol.m5), h1: num(vol.h1), h6: num(vol.h6), h24: num(vol.h24) },
@@ -47,35 +45,49 @@ function normalize(network, pool, included) {
     discoveryType: "new-pool"
   };
 }
-function poolUrl(address, network) {
-  return address ? "https://www.geckoterminal.com/" + network + "/pools/" + encodeURIComponent(address) : null;
-}
 
 export default async function handler(req, res) {
-  if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "Method not allowed" }); }
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "Method not allowed" });
+  }
   const requested = Number(req.query?.limit);
   const limit = Number.isFinite(requested) ? Math.max(10, Math.min(100, Math.floor(requested))) : 60;
   const networks = typeof req.query?.networks === "string"
     ? req.query.networks.split(",").map(x => x.trim().toLowerCase()).filter(x => NETWORKS.includes(x)).slice(0, 4)
     : NETWORKS;
   if (!networks.length) return res.status(400).json({ error: "No supported networks requested." });
-  const results = await Promise.all(networks.map(async network => {
+
+  const results = await Promise.allSettled(networks.map(async network => {
     const payload = await getJson("/networks/" + network + "/new_pools?page=1&include=base_token,quote_token");
     const included = new Map(arr(payload.included).map(x => [x.id, x.attributes || {}]));
     return { network, candidates: arr(payload.data).map(pool => normalize(network, pool, included)).filter(Boolean) };
   }));
+
   const feedStatus = {};
   const candidates = [];
-  for (const result of results) {
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    const network = networks[i];
     if (result.status === "fulfilled") {
-      feedStatus[result.value.network] = { ok: true, count: result.value.candidates.length };
+      feedStatus[network] = { ok: true, count: result.value.candidates.length };
       candidates.push(...result.value.candidates);
     } else {
-      feedStatus.unknown = { ok: false, error: String(result.reason?.message || result.reason).slice(0, 160) };
+      feedStatus[network] = { ok: false, error: String(result.reason?.message || result.reason).slice(0, 160) };
     }
   }
   candidates.sort((a, b) => (b.pairCreatedAt || 0) - (a.pairCreatedAt || 0));
+  const fetchedAt = Date.now();
   res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=30");
-  if (!candidates.length) return res.status(502).json({ error: "GeckoTerminal kunde inte returnera nya pooler.", feedStatus, fetchedAt: Date.now(), candidates: [] });
-  return res.status(200).json({ fetchedAt: Date.now(), source: "GeckoTerminal public new-pools API", feedStatus, candidates: candidates.slice(0, limit) });
+  if (!candidates.length) {
+    return res.status(502).json({
+      error: "GeckoTerminal kunde inte returnera några nya pooler.",
+      feedStatus, fetchedAt, candidates: []
+    });
+  }
+  return res.status(200).json({
+    fetchedAt, source: "GeckoTerminal public new-pools API",
+    partial: results.some(x => x.status === "rejected"),
+    feedStatus, candidates: candidates.slice(0, limit)
+  });
 }
