@@ -1,6 +1,6 @@
 # Contract Guard
 
-The `/api/contract-guard` endpoint is a conservative, read-only first-pass verifier. It never signs transactions and never submits orders.
+The `/api/smart-money?mode=contract-guard` endpoint is a conservative, read-only first-pass verifier. It never signs transactions and never submits orders.
 
 ## Server configuration
 
