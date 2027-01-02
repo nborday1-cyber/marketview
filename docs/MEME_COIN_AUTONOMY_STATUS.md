@@ -19,9 +19,9 @@ This file is the handover checklist for the autonomous crypto research and demo-
 - [x] Server-side RPC environment variable names documented in `.env.example`.
 - [x] Contract Guard scope and limitations documented in `docs/CONTRACT_GUARD.md`.
 - [x] DexScreener pair-quote route consolidated into `/api/dexscreener/discovery?mode=pair`, reducing API function count to 12 for Vercel Hobby.
-- [x] Full GitHub CI test command passed on commit `601614c6b23fb726eccb51cfd82d5415a7959b5b`.
-- [x] Vercel Preview deployment READY for that commit.
-- [x] Preview smoke checks: app HTML returned HTTP 200; Contract Guard correctly returned HTTP 503 WARNING without `SOLANA_RPC_URL`; malformed pair request correctly returned HTTP 400.
+- [x] Full GitHub CI and MarketView quality gates passed on commit `62bd89753858277e4f797fb953c132cb7cd7e7a6`.
+- [x] Vercel Preview deployment READY for commit `62bd89753858277e4f797fb953c132cb7cd7e7a6`.
+- [x] Preview smoke checks on the latest deployment: app HTML HTTP 200; GeckoTerminal discovery HTTP 200; invalid Trend Hunter pool HTTP 400; valid 5m Trend Hunter request HTTP 200 (a fresh pool correctly returned INSUFFICIENT_DATA / NO_TRADE; an established SOL/USDC pool returned 100 candles and NO_TRADE with explicit RSI/volume reasons); Contract Guard returned HTTP 503 WARNING because `SOLANA_RPC_URL` is not configured.
 
 ## Implemented but still limited
 
