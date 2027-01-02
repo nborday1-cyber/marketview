@@ -26,3 +26,10 @@ test('meme coin discovery never treats market-data screening as contract verific
 test('meme coin forward-test candidates require at least 15 minutes of pair history and no market risk block', () => {
   assert.ok(source.includes("age>=.25&&age<=48&&!blocked"));
 });
+
+test('Contract Guard UI exposes manual chain checks and keeps tokens unverified', () => {
+  assert.ok(source.includes('data-mv-contract-check'));
+  assert.ok(source.includes("fetch('/api/contract-guard?chain='"));
+  assert.ok(source.includes("verified: NEJ"));
+  assert.ok(source.includes("mvContractGuardResult"));
+});
