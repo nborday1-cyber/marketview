@@ -4421,7 +4421,7 @@ async function mvDexTrendCheck(index,button){
  finally{if(button)button.disabled=false;}
 }
 document.getElementById('mvDexCandidates')?.addEventListener('click',e=>{const trend=e.target.closest('[data-mv-trend-check]');if(trend){e.preventDefault();e.stopPropagation();mvDexTrendCheck(trend.dataset.mvTrendCheck,trend);return;}const guard=e.target.closest('[data-mv-contract-check]');if(guard){e.preventDefault();e.stopPropagation();mvDexGuardCheck(guard.dataset.mvContractCheck,guard);return;}const card=e.target.closest('[data-mv-dex-index]');if(card&&!e.target.closest('a'))mvDexOpenChart(card.dataset.mvDexIndex);});
-document.getElementById('mvDexCandidates')?.addEventListener('keydown',e=>{const card=e.target.closest('[data-mv-dex-index]');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();mvDexOpenChart(card.dataset.mvDexIndex);}});
+document.getElementById('mvDexCandidates')?.addEventListener('keydown',e=>{if(e.target.closest('button,a,input,select'))return;const card=e.target.closest('[data-mv-dex-index]');if(card&&(e.key==='Enter'||e.key===' ')){e.preventDefault();mvDexOpenChart(card.dataset.mvDexIndex);}});
 document.getElementById('mvDexChartClose')?.addEventListener('click',mvDexCloseChart);
 document.getElementById('mvDexChartModal')?.addEventListener('click',e=>{if(e.target.id==='mvDexChartModal')mvDexCloseChart();});
 document.getElementById('mvDexChartInterval')?.addEventListener('change',mvDexLoadChart);
